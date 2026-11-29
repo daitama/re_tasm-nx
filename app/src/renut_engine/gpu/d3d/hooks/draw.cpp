@@ -853,7 +853,7 @@ DEADPOOL_RENUT_HOOK_RAW(sub_827E8370) {  // TASM: Deadpool sub_82DA25C0
 }
 
 // void D3DDevice_Resolve(...) [sub_82DA84C0]: ClearZ in f1, ClearStencil at +92.
-DEADPOOL_RENUT_HOOK_RAW(sub_827EDD40) {  // TASM: Deadpool sub_82DA84C0
+DEADPOOL_RENUT_HOOK_RAW(sub_827EEE98) {  // TASM: Deadpool sub_82DA84C0
   const u32 device = ctx.r3.u32, flags = ctx.r4.u32, rect_va = ctx.r5.u32, dest_texture = ctx.r6.u32;
   const u32 point_va = ctx.r7.u32, dest_level = ctx.r8.u32, dest_slice = ctx.r9.u32, color_va = ctx.r10.u32;
   const u32 clear_stencil = LoadU32(ctx.r1.u32 + 92);
@@ -866,5 +866,5 @@ DEADPOOL_RENUT_HOOK_RAW(sub_827EDD40) {  // TASM: Deadpool sub_82DA84C0
   }
   QueueHostResolve(device, flags, has_rect ? &rect : nullptr, dest_texture, dest_x, dest_y, dest_level, dest_slice,
                    color_va, float(ctx.f1.f64), clear_stencil);
-  __imp__sub_827EDD40(ctx, base);
+  __imp__sub_827EEE98(ctx, base);
 }

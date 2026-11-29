@@ -1005,6 +1005,12 @@ void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 parameters) {
     {
       std::lock_guard lock(State().mutex);
       image = crop ? FrontBufferImageLocked(front_buffer, scaler.data()) : FrontBufferImageLocked(front_buffer);
+      {  // tasm-nx diag (temporary): the first swaps' front buffer
+        static int n = 0;
+        if (n < 6 || (n % 600) == 0)
+          RGPU_INFO("[tasm diag] Swap #{}: front buffer {:08X}, host texture {}", n, front_buffer, image.texture ? "found" : "none");
+        ++n;
+      }
       if (image.texture)
         State().last_front_buffer = front_buffer;
       if (!after) {

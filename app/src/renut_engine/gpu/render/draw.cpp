@@ -137,7 +137,8 @@ REXCVAR_DEFINE_STRING(banjo_renut_diag_blend_skip_exclude, "", "Banjo/Renut",
                       "Diagnostic: pixel shader hashes (hex, comma separated) banjo_gpu_blend_skip leaves alone");
 
 // banjo-nx (2026-10-20, from sa2-nx): see DrawStateLocked.
-REXCVAR_DEFINE_BOOL(banjo_renut_chain_reuse, true, "Banjo/Enhancements",
+REXCVAR_DEFINE_BOOL(banjo_renut_chain_reuse, false,  // tasm-nx: off with banjo_renut_all_surface_headers (it reads the live header)
+                    "Banjo/Enhancements",
                     "ON again since 2026-10-26 (incremental draw state; in-run A/B target 20 turns it off for a half): "
                     "its checks are one AND each, nothing is copied for a texture miss, and the replayed draws give "
                     "hints. It was off since package 36r: the console's 36q profile (render thread) had DrawStateLocked "
@@ -12244,6 +12245,8 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
     if (declaration_va) {
       if (declaration_va != g_last_declaration_va) {
         g_last_declaration = FindRecord<VertexDeclarationRecord>(declaration_va, RecordKind::VertexDeclaration);
+        if (!g_last_declaration)  // tasm-nx: Deadpool's, a declaration the game's own D3D made (CreateVertexDeclaration hook)
+          g_last_declaration = const_cast<VertexDeclarationRecord *>(FindGuestDeclarationLocked(declaration_va));
         g_last_declaration_va = g_last_declaration ? declaration_va : 0;
       }
       declaration = g_last_declaration_va == declaration_va ? g_last_declaration : nullptr;
@@ -15560,8 +15563,9 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   const u32 *shader_strides = nullptr;  // see GetStreamSource
   if (declaration_va) {
     if (declaration_va != g_last_declaration_va) {
-      g_last_declaration =
-          FindRecord<VertexDeclarationRecord>(declaration_va, RecordKind::VertexDeclaration);
+      g_last_declaration = FindRecord<VertexDeclarationRecord>(declaration_va, RecordKind::VertexDeclaration);
+      if (!g_last_declaration)  // tasm-nx: Deadpool's, a declaration the game's own D3D made (CreateVertexDeclaration hook)
+        g_last_declaration = const_cast<VertexDeclarationRecord *>(FindGuestDeclarationLocked(declaration_va));
       g_last_declaration_va = g_last_declaration ? declaration_va : 0;
     }
     declaration = g_last_declaration_va == declaration_va ? g_last_declaration : nullptr;

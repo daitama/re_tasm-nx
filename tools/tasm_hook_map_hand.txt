@@ -15,7 +15,7 @@
 82DA64C0 827EC070 D3DDevice_DrawIndexedVertices | PM4 DRAW_INDX indexed, reads IndexBuffer +12812; 28 callers; + 0x418 as in Deadpool
 82DA55B0 827EB138 D3DDevice_EndVertices | `lwz r11,13844(r3); stw r11,48(r3); blr` (Ring = VerticesRingEnd); TASM keeps two identical copies
 82DA55B0 827EB148 D3DDevice_EndIndexedVertices | the second identical copy (Deadpool's linker folded them: its note says "EndVertices / EndIndexedVertices")
-82DA84C0 827EDD40 D3DDevice_Resolve | (device r3, flags r4, rect r5, dest texture r6, point r7, level r8, slice r9, clear colour r10, ClearZ f1 -> f31); flags 0x4000 / 0x8000 tested against the export skip words 0x82DAE424 / 0x82DAE428; DepthStencil +12832
+82DA84C0 827EEE98 D3DDevice_Resolve | tasm-nx run renut4: the public wrapper 827EEE98 (one caller per resolve; it calls the internal 827EDD40 with r6 = r7 = 0 and the arguments shifted: dest r8, point r9, level r10, slice +84, colour +92, stencil +108; the hook at 827EDD40 read the front buffer as the level); internal 827EDD40: (device r3, flags r4, rect r5, dest texture r6, point r7, level r8, slice r9, clear colour r10, ClearZ f1 -> f31); flags 0x4000 / 0x8000 tested against the export skip words 0x82DAE424 / 0x82DAE428; DepthStencil +12832
 82D9CA50 8293E000 D3DDevice_SetPixelShader | writes PixelShader +13068 with the fence-release pattern; 85 callers
 82D9CC58 8293E208 D3DDevice_SetVertexShader | writes VertexShader +13072 with the fence-release pattern; 88 callers
 82D9C6A8 8293DAB8 D3DDevice_SetVertexShaderConstantF | destination r3 + 16*(start+120) = +0x780 + 16*start (Deadpool's vertex constants); 39 callers

@@ -43,7 +43,8 @@
 // Port 174 (from rehatched-nx): see CapturedHeaderVa. Accuracy, so off by default; a game that re-points headers turns it
 // on in its toml, with banjo_renut_chain_reuse and banjo_deko3d_scanout_handover off (both read the live header:
 // rehatched-nx turned them off for Angry Birds).
-REXCVAR_DEFINE_BOOL(banjo_renut_all_surface_headers, false, "Banjo/Renut",
+REXCVAR_DEFINE_BOOL(banjo_renut_all_surface_headers, true,  // tasm-nx (2026-11-29, run renut6): on; TASM re-points heap surface headers (a 14944x32469 header read at replay)
+                    "Banjo/Renut",
                     "From rehatched-nx: the header of every bound surface (not only those on the stack, "
                     "blur_renut_stack_surface_headers) is kept as the game bound it, with each draw, clear and resolve, "
                     "and the render thread reads that (a game that re-points a heap header between EDRAM views drew to "

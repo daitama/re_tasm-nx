@@ -29,6 +29,7 @@
 #include "renut_engine/gpu/banjo_renut_select.h"
 #include "renut_engine/gpu/overlay/app_integration.h"
 #include "renut_engine/gpu/banjo_renut_capture.h"
+#include "renut_engine/gpu/guest/guest_records.h"  // tasm-nx: the record heap reserved before the game
 #endif
 #include "cpu/banjo_enhancements.h"
 #if defined(KATAMARI_BUILTIN_CONFIG)
@@ -248,6 +249,13 @@ public:
         // katamari-nx (2026-10-31): DLC packages in the "dlc" folder next to the NRO / exe installed before the game
         // starts (reNut upstream's installer, renut_engine/dlc_install.cpp, as banjo-nx does).
         renut::dlc::InstallPackages(runtime());
+#if BANJO_RENUT_RENDERER
+        // tasm-nx (2026-11-29): The Amazing Spider-Man takes the guest physical memory it finds free at boot (its own
+        // pools), so by Direct3D_CreateDevice not even 16 MiB was left for the record heap: CreateDevice answered
+        // E_OUTOFMEMORY and the game relaunched itself (XamLoaderLaunchTitle). Reserved here, before the game runs.
+        if (banjo::renut_gpu::Active() && !renut::gpu::records::Init())
+            REXLOG_ERROR("[tasm] the record heap could not be reserved before the game");
+#endif
         // One log line with every enhancement and whether it is active (src/cpu/banjo_enhancements.h).
         banjo::LogEnhancements();
         // tasm-nx: katamari-nx's katamari_diag_game_state (its game state's stage fields at Katamari's addresses) is
