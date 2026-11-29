@@ -1,0 +1,27 @@
+# tasm-nx: Deadpool (XDK 2.0.21173) Renut hooks placed in The Amazing Spider-Man (XDK 2.0.21076) by hand, with evidence.
+# Read by tools/tasm_renut_map.py (merged with the state-table placements). One line per TASM address:
+#   <deadpool address> <tasm address> <name> | <evidence>
+# TASM's Direct3D library sits in two areas: 0x827D0000-0x82800000 and 0x82930000-0x829A0000 (the shader / constant
+# functions are in the second). The draw cluster keeps Deadpool's layout byte for byte (difference 0x5BA450 for all six).
+82D92B70 827DD908 Direct3D_CreateDevice | li r3,0x6080 (the device allocation) at 0x827DD924; stores BehaviorFlags +24392; game callers sub_82715A80, sub_827178D0
+82DA3DC8 827EA2C0 D3DDevice_Swap | the only VdSwap caller (also VdPersistDisplay, VdGetSystemCommandBuffer); SwapCount +16968 x3, PresentFenceTag +15344
+82D97CE8 827E0C58 D3DDevice_SetStreamSource | vertex fetch constant at slot 17-stream (+1780), stream source at (stream+3209)*4 = 12836+4*stream, stride byte at +12904; 76 callers
+82D97E08 827E0E00 D3DDevice_SetIndices | loads the old IndexBuffer +12812, queues its release by fence (+11036/+11040, ring +13928/+13932), stores the new one at +12812
+82DA55C0 827EB170 D3DDevice_BeginVertices | draw cluster (difference 0x5BA450); stride +12904, VS +13072, VerticesRingEnd +13844
+82DA5A80 827EB630 D3DDevice_DrawVerticesUP | calls BeginVertices then memcpy (0x82BF07E0); BeginVertices + 0x4C0 as in Deadpool
+82DA5AC8 827EB678 D3DDevice_BeginIndexedVertices | DrawVerticesUP + 0x48 as in Deadpool; DRAW_INDX with indices
+82DA6008 827EBBB8 D3DDevice_DrawIndexedVerticesUP | calls BeginIndexedVertices then memcpy; + 0x540 as in Deadpool
+82DA60A8 827EBC58 D3DDevice_DrawVertices | PM4 DRAW_INDX (0x22) auto-index; 34 callers; + 0xA0 as in Deadpool
+82DA64C0 827EC070 D3DDevice_DrawIndexedVertices | PM4 DRAW_INDX indexed, reads IndexBuffer +12812; 28 callers; + 0x418 as in Deadpool
+82DA55B0 827EB138 D3DDevice_EndVertices | `lwz r11,13844(r3); stw r11,48(r3); blr` (Ring = VerticesRingEnd); TASM keeps two identical copies
+82DA55B0 827EB148 D3DDevice_EndIndexedVertices | the second identical copy (Deadpool's linker folded them: its note says "EndVertices / EndIndexedVertices")
+82DA84C0 827EDD40 D3DDevice_Resolve | (device r3, flags r4, rect r5, dest texture r6, point r7, level r8, slice r9, clear colour r10, ClearZ f1 -> f31); flags 0x4000 / 0x8000 tested against the export skip words 0x82DAE424 / 0x82DAE428; DepthStencil +12832
+82D9CA50 8293E000 D3DDevice_SetPixelShader | writes PixelShader +13068 with the fence-release pattern; 85 callers
+82D9CC58 8293E208 D3DDevice_SetVertexShader | writes VertexShader +13072 with the fence-release pattern; 88 callers
+82D9C6A8 8293DAB8 D3DDevice_SetVertexShaderConstantF | destination r3 + 16*(start+120) = +0x780 + 16*start (Deadpool's vertex constants); 39 callers
+82D9C780 8293DB90 D3DDevice_SetPixelShaderConstantF | the pixel twin, 0xD8 after SetVertexShaderConstantF as in Deadpool; 39 callers
+82D9CA18 8293DFC8 XGRegisterPixelShader | header init: type 7, refcount 1, 0xFFFF0000 at +20, physical part at +24; called by CreatePixelShader sub_82940F68; SetPixelShader - 0x38 as in Deadpool
+82D9E680 829410E0 XGRegisterVertexShader | memset 872 bytes, type 6, refcount 1, physical part at +32 (Deadpool's hook reads shader + 872); called by CreateVertexShader sub_829411D8 (CreatePixelShader's twin)
+82D9CE70 8293E428 D3DDevice_SetVertexDeclaration | `stw r4,12240(r3)` then a dirty bit (oris 0x8 at +16)
+82D9CF78 8293E570 D3DDevice_CreateVertexDeclaration | counts elements to stream 0xFF, allocates 12*n+56, initialises with sub_8293E480; 17 callers
+82D9ABE0 827E5158 D3DDevice_SetTexture | slot address (sampler+3230)*4 = +12920, fence release of the old texture; 101 callers
