@@ -1,3 +1,186 @@
 # tasm-nx: function boundaries from the analysis tools (tools/pointer_fixpoint.py, tools/gap_sweep.py,
 # tools/built_ptr_scan.py) and jump-table fixes (tools/switch_check.py), each with its evidence. Katamari's entries removed.
+# 2026-11-29 tools/switch_check.py on the first clean codegen: 115 absolute, 11 byte, 10 halfword tables; truncated 0,
+# missed 0, wrong targets 1 (below). Left as they are: sub_82392360 0x82392378 (a call through a table of four function
+# starts at 0x82C773E8, generated as an indirect call: right), bctr 0x8292790C (table 0x82927910, no generated code:
+# unreachable or undiscovered, to look at if a run reaches it), an odd shape at 0x82C57C10 (review if a run stops there).
+
+# sub_82988950: byte table at 0x82011488 indexed by `rlwinm r10,r9,0,26,31` (a 6-bit field, so tools/switch_check.py
+# took 64 cases). The table holds 16: 9 offsets, 7 zero bytes (the default at 0x82988A80), then float constants
+# (3F 69 A5 C3 ...) whose "targets" land on padding (0x82988D14) and inside sub_82988D18: indexes 16-63 never occur. The
+# generator's own 19 cases took three of those float bytes; 16 cases here, the rest trap as a wrong jump would.
+[[switch_tables]]
+address = 0x82988A7C
+register = 10
+labels = [
+    0x82988B04, 0x82988B10, 0x82988B1C, 0x82988B28, 0x82988B34, 0x82988B40, 0x82988B4C, 0x82988B58,
+    0x82988B68, 0x82988A80, 0x82988A80, 0x82988A80, 0x82988A80, 0x82988A80, 0x82988A80, 0x82988A80,
+]
+
 [functions]
+
+# Code pointers into unclaimed gaps, stored in data (vtables, callback tables) or built in code (lis/addi:
+# callbacks passed at run time), accepted by tools/pointer_fixpoint.py pass 1: the scratch listing fits
+# in the gap (or continues only into a registered function it branches to: "then the registered tail"),
+# ends in a terminator and reads no register that is undefined at a function entry. The comment says
+# where the pointer is stored ("pointer at") or built ("built at", inside the code range).
+"0x8210EA30" = { }  # 1 instructions, built at 0x8210E148 (+1 more)
+"0x821A29F8" = { }  # 1 instructions, built at 0x821A1998
+"0x821AAC00" = { }  # 1 instructions, built at 0x821AA990 (+1 more)
+"0x821D2770" = { }  # 27 instructions, built at 0x821D1EB0 (+1 more)
+"0x821FE078" = { }  # 1 instructions, built at 0x821FCC20 (+1 more)
+"0x8225A5A0" = { }  # 1 instructions, built at 0x82259B74 (+1 more)
+"0x822608C8" = { }  # 6 instructions, built at 0x820F2800
+"0x822FC498" = { }  # 2 instructions, pointer at 0x820A26A4
+"0x82314D10" = { }  # 5 in the gap, then the registered tail sub_82314D24, built at 0x823141A0
+"0x82326CA8" = { }  # 22 instructions, pointer at 0x820A2CDC (+1 more)
+"0x8235AEA0" = { }  # 1 instructions, built at 0x8235A800 (+1 more)
+"0x8236CB60" = { }  # 6 instructions, built at 0x820F0B94
+"0x823B58B0" = { }  # 2 instructions, pointer at 0x820A494C
+"0x823C1DE0" = { }  # 1 instructions, pointer at 0x820A4A68
+"0x823C44C0" = { }  # 2 instructions, pointer at 0x820A4A98
+"0x823CC268" = { }  # 1 instructions, pointer at 0x820A4BA0
+"0x823CF690" = { }  # 45 instructions, built at 0x823CEC24 (+1 more)
+"0x823EB5A0" = { }  # 4 instructions, built at 0x823E99E0 (+1 more)
+"0x823EB5B0" = { }  # 4 instructions, built at 0x823E99E8 (+1 more)
+"0x824110A8" = { }  # 1 instructions, pointer at 0x820A5820
+"0x82454A10" = { }  # 5 instructions, built at 0x82443CB0
+"0x824682D0" = { }  # 1 instructions, pointer at 0x8209DE60 (+13 more)
+"0x82468710" = { }  # 4 instructions, built at 0x82468200
+"0x82468720" = { }  # 4 instructions, built at 0x8246813C
+"0x824687B0" = { }  # 1 instructions, pointer at 0x82099970 (+25 more)
+"0x824687C8" = { }  # 42 instructions, pointer at 0x82099978 (+25 more)
+"0x82473478" = { }  # 4 instructions, pointer at 0x8209CF24 (+41 more)
+"0x82484F20" = { }  # 1 instructions, pointer at 0x8209D270 (+11 more)
+"0x8249CF00" = { }  # 4 instructions, built at 0x82491298
+"0x8249CF10" = { }  # 4 instructions, built at 0x82491290
+"0x824BE730" = { }  # 4 instructions, built at 0x824BC274
+"0x824CB418" = { }  # 30 instructions, pointer at 0x820A7374
+"0x824CB490" = { }  # 11 instructions, built at 0x824CACAC
+"0x825A5FC0" = { }  # 1 instructions, built at 0x825A3F20
+"0x825B7D90" = { }  # 30 instructions, pointer at 0x820A8E38
+"0x825B7E08" = { }  # 4 instructions, built at 0x825B7C20
+"0x82606830" = { }  # 1 instructions, built at 0x82605550
+"0x8260A808" = { }  # 8 instructions, built at 0x8260A310
+"0x82610CB8" = { }  # 1 instructions, built at 0x8260F654
+"0x826178D0" = { }  # 1 instructions, built at 0x826175D4
+"0x826AC688" = { }  # 5 instructions, built at 0x826AC3F8
+"0x826CF7A0" = { }  # 1 instructions, built at 0x826CEE64
+"0x82742120" = { }  # 3 instructions, pointer at 0x82C60BC0
+"0x82791D50" = { }  # 6 instructions, built at 0x82792538
+"0x82791F98" = { }  # 6 instructions, built at 0x82792620
+"0x82791FB0" = { }  # 13 instructions, built at 0x8279259C
+"0x82792278" = { }  # 9 in the gap, then the registered tail sub_8279229C, built at 0x8279250C
+"0x827A0A18" = { }  # 21 instructions, built at 0x827A8EE0
+"0x827BA130" = { }  # 12 in the gap, then the registered tail sub_827BA160, built at 0x827BAB18
+"0x827BCAC8" = { }  # 2 instructions, built at 0x827C0018
+"0x827BCBE0" = { }  # 4 instructions, built at 0x827C00B0
+"0x827BDDB8" = { }  # 7 instructions, built at 0x827BFEB8
+"0x827BDE28" = { }  # 28 instructions, built at 0x827BFED4
+"0x827C1700" = { }  # 4 instructions, built at 0x827C1AA0
+"0x827C1850" = { }  # 4 instructions, built at 0x827C1B58
+"0x827C1C08" = { }  # 4 instructions, built at 0x827C259C
+"0x827C6420" = { }  # 39 instructions, built at 0x827C7388
+"0x827C7230" = { }  # 19 in the gap, then the registered tail sub_827C727C, built at 0x827C7460
+"0x827C7290" = { }  # 19 in the gap, then the registered tail sub_827C72DC, built at 0x827C747C
+"0x827CB0D8" = { }  # 1 instructions, built at 0x827CB804
+"0x827CCDE8" = { }  # 23 instructions, built at 0x827CEA60
+"0x827CF110" = { }  # 4 instructions, built at 0x827D1800
+"0x827D20F8" = { }  # 1 instructions, built at 0x827D32EC
+"0x827D2260" = { }  # 1 instructions, built at 0x827D3464
+"0x827D27D0" = { }  # 4 instructions, built at 0x827D30FC
+"0x827D27E0" = { }  # 4 instructions, built at 0x827D30F4
+"0x827D27F0" = { }  # 4 instructions, built at 0x827D3408
+"0x827D2800" = { }  # 4 instructions, built at 0x827D3250
+"0x8288A928" = { }  # 102 instructions, pointer at 0x8200620C
+"0x828ED5A8" = { }  # 2 instructions, pointer at 0x82005E60
+"0x82924A90" = { }  # 19 in the gap, then the registered tail sub_82924ADC, sub_82924AE8, sub_82924AF4, sub_82924B00, sub_82924B0C, sub_82924B18, sub_82924B24, pointer at 0x8200DD58
+"0x82A747F0" = { }  # 1 instructions, pointer at 0x820343A0
+"0x82A8D6E8" = { }  # 1 instructions, built at 0x82A8D748
+"0x82B08930" = { }  # 2 instructions, pointer at 0x8205BE58
+"0x82B12B00" = { }  # 12 in the gap, then the registered tail sub_82B12B30, pointer at 0x8206DF78
+"0x82B15B60" = { }  # 2 instructions, pointer at 0x8206E130
+"0x82B41470" = { }  # 2 instructions, pointer at 0x8206FAA8 (+2 more)
+"0x82B41478" = { }  # 2 instructions, pointer at 0x8206FAD4 (+2 more)
+"0x82B41480" = { }  # 2 instructions, pointer at 0x8206FAA4 (+2 more)
+"0x82B41488" = { }  # 2 instructions, pointer at 0x8206FA94 (+2 more)
+"0x82B41490" = { }  # 2 instructions, pointer at 0x8206FAB4 (+2 more)
+"0x82B41498" = { }  # 2 instructions, pointer at 0x8206FAA0 (+2 more)
+"0x82B414A0" = { }  # 2 instructions, pointer at 0x8206FA9C (+2 more)
+"0x82B414A8" = { }  # 2 instructions, pointer at 0x8206FADC
+"0x82B414B8" = { }  # 2 instructions, pointer at 0x8206FAC4 (+2 more)
+"0x82B414C0" = { }  # 2 instructions, pointer at 0x8206FABC (+2 more)
+"0x82B414C8" = { }  # 2 instructions, pointer at 0x8206FAD8 (+2 more)
+"0x82B414D0" = { }  # 2 instructions, pointer at 0x8206FA98 (+2 more)
+"0x82B414D8" = { }  # 2 instructions, pointer at 0x8206FAB0 (+2 more)
+"0x82B414E0" = { }  # 2 instructions, pointer at 0x8206FAAC (+2 more)
+"0x82B414E8" = { }  # 2 instructions, pointer at 0x8206FAD0 (+2 more)
+"0x82B41550" = { }  # 2 instructions, pointer at 0x8206FA90 (+2 more)
+"0x82B48B78" = { }  # 2 instructions, pointer at 0x8206FE44
+"0x82B48B80" = { }  # 2 instructions, pointer at 0x8206FE10
+"0x82B48B88" = { }  # 2 instructions, pointer at 0x8206FE04
+"0x82B48B90" = { }  # 2 instructions, pointer at 0x8206FE28
+"0x82B48B98" = { }  # 2 instructions, pointer at 0x8206FE24
+"0x82B48BA0" = { }  # 2 instructions, pointer at 0x8206FE0C
+"0x82B48BA8" = { }  # 2 instructions, pointer at 0x8206FE4C
+"0x82B48BB8" = { }  # 2 instructions, pointer at 0x8206FE38
+"0x82B48BC0" = { }  # 2 instructions, pointer at 0x8206FE48
+"0x82B48BC8" = { }  # 2 instructions, pointer at 0x8206FE34
+"0x82B48BD0" = { }  # 2 instructions, pointer at 0x8206FE30
+"0x82B48BD8" = { }  # 2 instructions, pointer at 0x8206FE08
+"0x82B48BE0" = { }  # 2 instructions, pointer at 0x8206FE1C
+"0x82B48BE8" = { }  # 2 instructions, pointer at 0x8206FE20
+"0x82B48BF0" = { }  # 2 instructions, pointer at 0x8206FE00
+"0x82B48BF8" = { }  # 2 instructions, pointer at 0x8206FE18
+"0x82B48C00" = { }  # 2 instructions, pointer at 0x8206FE14
+"0x82B48C08" = { }  # 2 instructions, pointer at 0x8206FE40
+"0x82B4A7C8" = { }  # 2 instructions, pointer at 0x8206FEEC
+"0x82B4A7D0" = { }  # 2 instructions, pointer at 0x8206FED4
+"0x82B4A7D8" = { }  # 2 instructions, pointer at 0x8206FF14
+"0x82B4A7E8" = { }  # 2 instructions, pointer at 0x8206FEF0
+"0x82B4A7F0" = { }  # 2 instructions, pointer at 0x8206FEFC
+"0x82B4A7F8" = { }  # 2 instructions, pointer at 0x8206FF00
+"0x82B4A800" = { }  # 2 instructions, pointer at 0x8206FF10
+"0x82B4A808" = { }  # 2 instructions, pointer at 0x8206FED0
+"0x82B4A810" = { }  # 2 instructions, pointer at 0x8206FEF8
+"0x82B4A818" = { }  # 2 instructions, pointer at 0x8206FEE4
+"0x82B4A820" = { }  # 2 instructions, pointer at 0x8206FEE8
+"0x82B4A828" = { }  # 2 instructions, pointer at 0x8206FEC8
+"0x82B4A830" = { }  # 2 instructions, pointer at 0x8206FEE0
+"0x82B4A838" = { }  # 2 instructions, pointer at 0x8206FF08
+"0x82B4A840" = { }  # 2 instructions, pointer at 0x8206FF04
+"0x82B4A848" = { }  # 2 instructions, pointer at 0x8206FF0C
+"0x82B4A850" = { }  # 2 instructions, pointer at 0x8206FEDC
+"0x82B4A858" = { }  # 2 instructions, pointer at 0x8206FED8
+"0x82B4A860" = { }  # 63 instructions, pointer at 0x8206FF34
+"0x82B5BEF8" = { }  # 6 instructions, pointer at 0x82070DFC
+"0x82B5D6A0" = { }  # 2 instructions, pointer at 0x82070D94
+"0x82B5E8D0" = { }  # 2 instructions, pointer at 0x82070E44
+"0x82B5E8D8" = { }  # 2 instructions, pointer at 0x82070E54
+"0x82B5EDD0" = { }  # 2 instructions, pointer at 0x82070E48
+"0x82B61DB0" = { }  # 11 in the gap, then the registered tail sub_82B61DDC, pointer at 0x82071030
+"0x82B62068" = { }  # 2 instructions, pointer at 0x82070FF0
+"0x82B634E0" = { }  # 2 instructions, pointer at 0x82071094
+"0x82B7EE30" = { }  # 2 instructions, pointer at 0x82076450
+"0x82B7F5F0" = { }  # 2 instructions, pointer at 0x82076490
+"0x82B7F600" = { }  # 2 instructions, pointer at 0x820764A8
+"0x82B814C8" = { }  # 2 instructions, pointer at 0x82076564
+"0x82B814D8" = { }  # 2 instructions, pointer at 0x82076560
+"0x82B814F0" = { }  # 2 instructions, pointer at 0x82076550
+"0x82B814F8" = { }  # 2 instructions, pointer at 0x82076558
+"0x82B81500" = { }  # 2 instructions, pointer at 0x8207656C
+"0x82BF9D40" = { }  # 3 instructions, built at 0x82BF0470
+"0x82C2EBC8" = { }  # 4 instructions, built at 0x82C2FE5C
+"0x82C2EBD8" = { }  # 29 instructions, built at 0x82C2FE68
+"0x82C57B68" = { }  # 43 instructions, built at 0x82AA2BE8 (+7 more)
+
+# 2026-11-29 tools/built_ptr_scan.py after pointer_fixpoint (2 left of 58): two-instruction thunks `lwz r3,20(r3); b ...`
+# absorbed into sub_827C79F0 (its tail b), whose addresses an initialiser builds and stores beside sub_827C79F0's own:
+# 0x827CAFB0 `addi r6,r6,0x79F8` -> `stw r6,232(r3)`, 0x827CAFB8 `addi r5,r5,0x7A00` -> `stw r5,236(r3)` (a callback table
+# in the object at +212..+248).
+"0x827C79F8" = { end = 0x827C7A00 }  # built at 0x827CAFB0, stored at +232
+"0x827C7A00" = { end = 0x827C7A08 }  # built at 0x827CAFB8, stored at +236
+# Their tail-branch targets, two more stubs of the registered sub_82971DD0's shape (`mr r7,r6; mr r6,r5; mr r5,r4;
+# lwz r4,68(r3); lwz r3,72(r3); b ...`), each six instructions; the codegen's next run named them unresolved.
+"0x82971DE8" = { end = 0x82971E00 }
+"0x82971E00" = { end = 0x82971E18 }
