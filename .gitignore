@@ -67,3 +67,7 @@ wiiu/
 *.pirs
 *.live
 xex_info*.txt
+# Switch keys and firmware from the user's console: never committed
+*.keys
+prod.keys
+title.keys
