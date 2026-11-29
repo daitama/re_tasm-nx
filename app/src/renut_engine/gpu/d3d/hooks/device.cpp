@@ -1584,6 +1584,34 @@ DEADPOOL_RENUT_HOOK_RAW(sub_827F40A8) {  // IDirect3DQuery9::GetData  // TASM: D
   ctx.r3.u64 = 0;  // S_OK
 }
 
+// tasm-nx (2026-11-29, run hang1): the query batch's sample-count reset, D3D::... (sub_827F1FC8; called from
+// sub_827F3AD0 and sub_827F5AA0). It fills every 32-byte entry of the batch's buffer (count +32 * +24 / 32 at +40)
+// with 0xFFFFFEED, which the GPU's EVENT_WRITE_ZPD replaces with the depth sample counts (xe_gpu_depth_sample_counts,
+// little-endian). sub_827F3AE8 (from sub_829A0D90 / sub_829A0B98, as gameplay starts) then spins until the last entry
+// is no longer the marker: with Renut no GPU writes it, and the game thread F8000144 spun there for ever (the render
+// thread idle, the last frame on screen). Written here at once as the SDK's emulated GPU writes each finished query
+// (command_processor.cpp, ExecutePacketType3_EVENT_WRITE_ZPD: zeroes, then ZPass_A = Total_A = 1000, its
+// query_occlusion_fake_sample_count default): every query reads as visible.
+DEADPOOL_RENUT_HOOK_RAW(sub_827F1FC8) {  // D3D query batch: reset sample counts (TASM only)
+  const u32 batch = ctx.r3.u32;
+  const auto *b = batch ? GuestPtr<const be_u32>(batch) : nullptr;
+  if (!b)
+    return;
+  const u32 entries = (u32(b[32 / 4]) * u32(b[24 / 4])) >> 5;
+  const u32 data = u32(b[40 / 4]);
+  constexpr u32 kFakeSamples = 1000;
+  const u32 fake_le = __builtin_bswap32(kFakeSamples);  // stored as the GPU does: little-endian
+  for (u32 i = 0; i < entries; ++i) {
+    auto *e = GuestPtr<be_u32>(data + i * 32);
+    if (!e)
+      return;
+    for (u32 w = 0; w < 8; ++w)
+      e[w] = 0u;
+    e[0] = fake_le;  // Total_A
+    e[4] = fake_le;  // ZPass_A
+  }
+}
+
 #if 0  // tasm-nx: Deadpool sub_829ACFF0 not bound: no TASM address (tools/tasm_hook_map_hand.txt, "Open")
 DEADPOOL_RENUT_HOOK_RAW(sub_829ACFF0) {  // D3DQuery_BlockUntilComplete / RHIGetQueryResult
   const u32 query_va = ctx.r3.u32;
