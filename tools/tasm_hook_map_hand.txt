@@ -25,3 +25,27 @@
 82D9CE70 8293E428 D3DDevice_SetVertexDeclaration | `stw r4,12240(r3)` then a dirty bit (oris 0x8 at +16)
 82D9CF78 8293E570 D3DDevice_CreateVertexDeclaration | counts elements to stream 0xFF, allocates 12*n+56, initialises with sub_8293E480; 17 callers
 82D9ABE0 827E5158 D3DDevice_SetTexture | slot address (sampler+3230)*4 = +12920, fence release of the old texture; 101 callers
+82DA25C0 827E8370 D3DDevice_ClearF | (device r3, flags r4, rect r5, colour pointer r6 null-checked, Z f1 -> f31, stencil r8), as Deadpool's raw hook reads them; RenderTargets / DepthStencil fields; about 0x1F00 before Swap as in Deadpool's order
+82DA3288 827E9E00 D3D_SynchronizeToPresentationInterval | called by Present (sub_827EAA28: Sync, then Swap), as Katamari's notes describe Present
+82DA9CB8 827F1110 D3D_CDevice_KickOff | one argument; unless recording a command buffer (+13600) inserts a fence (AllocateInlineData + sub_827F0B00), calls KickOffSegment, throttles with BlockOnFence(fence-2), returns Ring (+48) as Deadpool's KickOff_hook does; 121 callers
+82DA8F18 827F0D88 D3D_CDevice_KickOffSegment | one argument; Ring +48, segment start +15332, CommandBuffer +13920; called by KickOff
+82DAA238 827F13B8 D3D_CDevice_BeginRingBig | reads Ring +48 and RingLimit +52, count r4 << 2, kicks when full; 18 callers
+82DA8E30 827EF700 D3D_RingBufferDeviceAllocate | (device r3, flags r4 bit-tested, pSize r5 read through, alignment r6) as Deadpool's handler takes them
+82DA8988 827EFE10 D3D_CDevice_AllocateInlineData | (device, dwords, alignment): KickOff calls it with li r4,4; li r5,4; calls RingBufferDeviceAllocate
+82DA8BB8 827EFA90 D3D_CDevice_BlockOnFence | (device, fence, type r5, no-kick r7): pending test by read pointer (+11024) and FenceTag (+11036), KickOff unless recording, then polls CBlocker::Check (sub_827DCD98) on a stack blocker
+82D92290 827DCD98 D3D_CBlocker_Check | the poll BlockOnFence loops on (`addi r3,r1,80; bl; cmpwi r3,0`); 11 callers, all waits
+82DAA138 827F12B8 D3DDevice_IsFencePending | one argument (fence); device from the VdGlobalDevice import records 0x82000780 (title) / 0x82000784 chosen by KeGetCurrentProcessType; compares FenceTag +11036
+82DAA380 827DD1A0 D3DDevice_SetRingBufferParameters | (device, parameters): XenonGpu_Initialize(device, parameters + 72) to rebuild the ring, E_OUTOFMEMORY 0x8007000E on failure
+82D938E0 827F3DF8 IDirect3DQuery9::Issue | (query r3, flags r4): device at query +0, type 9 (occlusion) at +4, writes the -275 marker (li); Blur's description of the query layout
+82D93B90 827F40A8 IDirect3DQuery9::GetData | compares the ZPass words with -275 (cmpwi), uses the fence fields
+82D918F8 827E68F8 D3D_DestroyResource | called only by D3DResource_Release (sub_827E6BA0: atomic decrement at +4, destroy at 0); Deadpool's hook releases the host objects unconditionally, so it belongs on the destroy, not the release
+82D9AD70 8293B020 D3D_FVFToVertexDeclaration | FVF in r3 (position mask 0x400E), elements written at r4 + 52, declaration type constants 0x2A23B9 / 0x182886 / 0x2C83A4
+# Candidates, to confirm before binding:
+82DACA68 8298DF38 D3DVertexShader_Bind? | reads declaration + 52 (addi r24,r5,52) and the shader's + 872 data; but r7 is used as an index (r7 * 416), not Deadpool's pPixelShader: possibly an inner function of the public Bind (callers sub_8298E850, sub_8298EA58, sub_8298F518)
+# Open:
+#   82DB06C8 D3DDevice_InsertCallback: not found. sub_827F0B00 is the inner callback/record insert (7 arguments, +13760 stream,
+#            KeSetEvent); sub_827F0D00 inserts a batch (device, array, count). The public 4-argument form is still to find.
+#   829ACFF0 D3DQuery_BlockUntilComplete / RHIGetQueryResult: Deadpool's own game code (UE3 RHI), not the XDK: no TASM counterpart.
+# Found on the way (not Deadpool hooks): D3DDevice_Release sub_827DD118, D3DResource_Release sub_827E6BA0, Present sub_827EAA28,
+# XenonGpu_Initialize sub_827F1800, CreatePixelShader sub_82940F68, CreateVertexShader sub_829411D8, GetVertexDeclaration
+# sub_8293E440, the export skip words 0x82DAE424 / 0x82DAE428 (Resolve), the VdGlobalDevice records 0x82000780 / 0x82000784.
