@@ -14725,6 +14725,15 @@ REXCVAR_DEFINE_INT32(s4ep2_capture_auto_s, 0, "Banjo/Diagnostics",
     .range(0, 3600)
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // ab828155 (after 0.5.1): the Switch input driver's L3 + R3 hook, set by app/src/renut_app.h with this key.
+// tasm-nx (2026-11-30): see S4CaptureDrawLocked.
+REXCVAR_DEFINE_INT32(tasm_capture_draw_from, 0, "TASM/Diagnostics", "Frame capture: first draw whose colour target 0 is read back before it")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(tasm_capture_draw_to, 0, "TASM/Diagnostics", "Frame capture: last such draw (0: none)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(tasm_capture_draw_step, 1, "TASM/Diagnostics", "Frame capture: every this many draws")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(tasm_capture_draw_edram_fmt, -1, "TASM/Diagnostics", "Frame capture: only targets of this EDRAM colour format (-1: any)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(s4ep2_capture_combo, false, "Banjo/Diagnostics",
                     "With s4ep2_frame_capture, on the Switch: both sticks pressed in together (L3 + R3) capture the next "
                     "frame. The presses still reach the game. false: not looked at. Read at start")
@@ -15200,6 +15209,16 @@ void S4CaptureDrawLocked(const GuestDevice &device, const DrawCall &call, const 
         S4DumpSurfaceLocked(p, fmt::format("pass end (before draw {}):", n));
   }
   g_prev = now;
+  // tasm-nx (2026-11-30, diagnostic): colour target 0 before every tasm_capture_draw_step-th draw from
+  // tasm_capture_draw_from to tasm_capture_draw_to (the state the draws before left), to find the draw that writes a value.
+  {
+    static const int from = REXCVAR_GET(tasm_capture_draw_from), to = REXCVAR_GET(tasm_capture_draw_to),
+                     step = std::max(1, int(REXCVAR_GET(tasm_capture_draw_step)));
+    static const int edram_fmt = REXCVAR_GET(tasm_capture_draw_edram_fmt);
+    if (to > 0 && int(n) >= from && int(n) <= to && (int(n) - from) % step == 0 && targets.color_count && targets.colors[0] &&
+        (edram_fmt < 0 || int((u32(targets.colors[0]->color_info_word) >> 16) & 0xFu) == edram_fmt))
+      S4DumpSurfaceLocked(targets.colors[0], fmt::format("before draw {} (tasm_capture_draw_*):", n));
+  }
 
   std::string &x = g_index;
   x += fmt::format("draw {}: vs {:016X} ps {:016X} prim {} count {} {} {} inst {}{} first index {} base vertex {}\n", n,
