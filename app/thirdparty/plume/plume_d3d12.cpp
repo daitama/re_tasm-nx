@@ -3090,6 +3090,11 @@ namespace plume {
         assert(desc.pipelineLayout != nullptr);
 
         topology = toD3D12(desc.primitiveTopology);
+        // tasm-nx (2026-11-30): the reference the command list sets with OMSetStencilRef (checkStencilRef) when this
+        // pipeline is bound. It was never taken from the description, so every stencil test on D3D12 compared against 0:
+        // The Amazing Spider-Man's light volumes (stencil GREATER, reference 127) never passed and its scene had ambient
+        // light only. Vulkan puts desc.stencilReference in the pipeline's depth-stencil state.
+        stencilRef = desc.stencilReference;
 
         const D3D12PipelineLayout *pipelineLayout = static_cast<const D3D12PipelineLayout *>(desc.pipelineLayout);
         const D3D12Shader *vertexShader = static_cast<const D3D12Shader *>(desc.vertexShader);
