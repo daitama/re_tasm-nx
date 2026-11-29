@@ -147,6 +147,13 @@ REXCVAR_DEFINE_INT32(sasrt_texture_long_idle_frames, 0, "SASRT/Graphics",
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // renut-ultimate (2026-11-16, port 145; tw2de_nx's of 2026-11-13, ON at the user's word: "port the speed ups as on by
 // default"): UploadDirtyRowsLocked.
+// tasm-nx (2026-11-29, run renut8): see As16Twin.
+REXCVAR_DEFINE_BOOL(tasm_renut_as16_alias, true, "TASM/Graphics",
+                    "A resolve destination read through its _AS_16_16_16_16 twin format (8_8_8_8 / "
+                    "8_8_8_8_AS_16_16_16_16, 2_10_10_10 / 2_10_10_10_AS_16_16_16_16: the same bytes, only the "
+                    "filtering precision differs) keeps what the resolve wrote; off: thrown away and filled from guest "
+                    "memory, which the resolve never wrote")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_renut_dynamic_texture_rows, true, "Banjo/Renut",
                     "tw2de_nx (exact): a CPU-written (linear, dynamic) texture is uploaded only in the rows whose memory "
                     "pages were written since its last upload (the store cards), not whole every frame (tw2de_nx: two "
@@ -1072,6 +1079,26 @@ bool SameData(const u32 a[6], const u32 b[6]) {
   return a[1] == b[1] && a[2] == b[2] && (a[5] & kDimensionMask) == (b[5] & kDimensionMask);
 }
 
+// tasm-nx (2026-11-29, run renut8): two descriptions of the same memory, size and dimension whose formats are a format and
+// its _AS_16_16_16_16 twin (k_8_8_8_8 6 / 50, k_2_10_10_10 7 / 54, k_10_11_11 16 / 55, k_11_11_10 17 / 56): the same
+// bytes, filtered at 16 bits a channel on the console. The Amazing Spider-Man resolves its 1120x632 scene as 8_8_8_8 and
+// samples it as 8_8_8_8_AS_16_16_16_16: the destination was thrown away for "a fetch of other data" (64 logged in 150 s)
+// and refilled from guest memory, which the resolve never wrote (the dark scene and its green blotches).
+bool As16Twin(const u32 a[6], const u32 b[6]) {
+  static const bool on = REXCVAR_GET(tasm_renut_as16_alias);
+  if (!on)
+    return false;
+  constexpr u32 kFormatBits = 0x3Fu;
+  constexpr u32 kDimensionMask = 0x600u;
+  const u32 fa = a[1] & kFormatBits, fb = b[1] & kFormatBits;
+  const auto twin = [](u32 base, u32 as16) {
+    return (base == 6 && as16 == 50) || (base == 7 && as16 == 54) || (base == 16 && as16 == 55) ||
+           (base == 17 && as16 == 56);
+  };
+  return (twin(fa, fb) || twin(fb, fa)) && ((a[1] ^ b[1]) & ~kFormatBits) == 0 && a[2] == b[2] &&
+         ((a[5] ^ b[5]) & kDimensionMask) == 0;
+}
+
 // sasrt-nx (2026-10-21, sasrt_renut_texture_keep_on_signs): two descriptions that differ only in the component signs (dword 0
 // bits 2-9), both or neither all signed (the only part of the signs Create uses: AllSigned).
 bool SignsOnly(const u32 a[6], const u32 b[6]) {
@@ -1094,7 +1121,7 @@ HostTexture *ResolvedAlias(u32 texture_va, const TextureFetch &fetch, const u32 
   HostTexture *resolved = it->second;
   if (resolved->guest_va == texture_va || !resolved->texture)
     return nullptr;
-  if (SameData(resolved->desc, desc))
+  if (SameData(resolved->desc, desc) || As16Twin(resolved->desc, desc))  // tasm-nx: As16Twin
     return resolved;
   // blur-nx (2026-11-10, port 76; its key 211: blur_renut_expand_alias): an EXPAND resolve sampled as its FLOAT twin, or
   // the other way (16_EXPAND / 16_FLOAT, 16_16_ / 16_16_FLOAT, 16_16_16_16_ / 16_16_16_16_FLOAT): the same memory, size,
@@ -2352,7 +2379,8 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
   // its header only in fields that leave the data alone (the mip range, say)
   // keeps what the resolve wrote.
   if (slot && std::memcmp(slot->desc, desc, sizeof(desc)) != 0 &&
-      !(slot->gpu_written && SameData(slot->desc, desc)) && !SignsOnly(slot->desc, desc)) {  // sasrt-nx: SignsOnly
+      !(slot->gpu_written && (SameData(slot->desc, desc) || As16Twin(slot->desc, desc))) &&  // tasm-nx: As16Twin
+      !SignsOnly(slot->desc, desc)) {  // sasrt-nx: SignsOnly
     // banjo-nx (2026-10-18, the one-frame colour flashes): a texture only the GPU has the content of, thrown away for a
     // fetch constant that reads the memory otherwise; the new one is filled from guest memory, which the resolve never
     // wrote (zero: green through the game's colour encoding on deko3d; stale on Vulkan).

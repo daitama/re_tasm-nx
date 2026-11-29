@@ -18804,12 +18804,30 @@ void DepthHandOverBeforeBindLocked(HostSurface *surface, const plume::RenderRect
 // back bit for bit. 'rect' is the source rect and (host_x, host_y) its place in the destination, in host pixels.
 // sasrt-nx (2026-10-20, sasrt_renut_fixed16_clamp): a resolve of a 16-bit fixed-point target, drawn with the console's -32..32
 // (shaders/host/resolve_clamp_ps.hlsl); as DrawResolveCopy otherwise, on every back end.
+// tasm-nx (2026-11-29): the console's k_16_16 / k_16_16_16_16 colour targets hold -32..32 in 16-bit fixed point; a
+// resolve scales by 2^bias, saturates to that range and stores the 16-bit words, which a normalized k_16_16_16_16
+// texture read returns as a fraction (the value / 32 signed). Renut held the value itself in FP16, scaled and never
+// saturated: The Amazing Spider-Man resolves its scene and bloom chain with bias +11 (and +16) into such textures and
+// reads them with an adjust of -11 (-15), so they came out tens of times too bright (the glow) and the exposure
+// computed from them darkened the frame. Greater than 0: those resolves drawn as clamp(value * 2^bias, -32, 32) * this.
+REXCVAR_DEFINE_DOUBLE(tasm_renut_fixed16_norm, 0.03125, "TASM/Graphics",
+                      "Resolves of 16-bit fixed-point targets into normalized 16_16 / 16_16_16_16 textures: the value "
+                      "times 2^bias, saturated to -32..32, times this (1/32: the console's signed fraction). 0: off, "
+                      "as before. TASM: 1/32 (runs norm_0.03125 / norm_0.015625: the glow blotches gone). Read at start")
+    .lifecycle(::rex::cvar::Lifecycle::kInitOnly);
+inline float TasmFixed16Norm() {
+  static const float n = float(REXCVAR_GET(tasm_renut_fixed16_norm));
+  return n;
+}
+inline bool TasmNormalizedDest16(const HostTexture *dest) {
+  return dest && (dest->guest_format == GpuTextureFormat::Fmt16_16_16_16 || dest->guest_format == GpuTextureFormat::Fmt16_16);
+}
 bool ResolveFixed16Locked(HostSurface *surface, HostTexture *dest, const plume::RenderRect &rect, uint32_t host_x,
-                          uint32_t host_y, float color_scale = 1.0f) {
+                          uint32_t host_y, float color_scale = 1.0f, bool tasm_norm = false) {
   auto &s = State();
   // asura-nx (asura_renut_fixed16_bias): a destination in a convertible format, the resolve's exponent scale after the
   // clamp, and an unsigned destination's lower bound (resolve_clamp_scaled_ps). Off: as before.
-  const bool scaled = AsuraFixed16BiasOn();
+  const bool scaled = AsuraFixed16BiasOn() || tasm_norm;  // tasm-nx: the same pipeline
   if (!dest->texture || !dest->render_target ||
       (dest->host_format != surface->format && !(scaled && ConvertibleResolveFormat(dest->host_format))) ||
       dest->dimension != TextureDimension::Tex2D || dest->stacked || !s.present_vs)
@@ -18884,7 +18902,11 @@ bool ResolveFixed16Locked(HostSurface *surface, HostTexture *dest, const plume::
   push.translate[1] = float(rect.top - int32_t(host_y));
   push.texture_index = source_slot;
   push.sampler_index = kPointClampSamplerSlot;
-  if (scaled) {
+  if (tasm_norm) {
+    push.scale[1] = color_scale;        // tasm-nx: the bias before the clamp
+    push.scale[0] = TasmFixed16Norm();  // and the normalization after it
+    push.param0 = -32.0f;
+  } else if (scaled) {
     push.scale[0] = color_scale;  // asura-nx: the resolve's exponent bias, after the clamp
     // the clamp's lower bound, 0 for an unsigned destination (16_16 / 16_16_16_16), else -32
     push.param0 =
@@ -20347,6 +20369,10 @@ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearR
             RGPU_INFO("[renut] resolve of a {}x{} {}x view drawn from the {}x{} target of its sample grid "
                       "(blur_renut_sample_grid_resolve)", surface->width, surface->height, grid_x * 2,
                       grid_alias->width, grid_alias->height);
+        } else if (TasmFixed16Norm() > 0.0f && IsFixed16Surface(surface) && TasmNormalizedDest16(dest) &&
+                   !multisampled && slice == 0 && z == 0 && dest_level == 0 &&
+                   ResolveFixed16Locked(surface, dest, rect, host_x, host_y, exp_scale, true)) {
+          // tasm-nx (tasm_renut_fixed16_norm): biased, saturated and normalized as the console stores it.
         } else if (AsuraFixed16BiasOn() && IsFixed16Surface(surface) && !multisampled && slice == 0 && z == 0 &&
                    dest_level == 0 && banjo::renut_gpu::Fixed16ClampOn() &&
                    ResolveFixed16Locked(surface, dest, rect, host_x, host_y, exp_scale)) {
@@ -20473,6 +20499,9 @@ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearR
               sib.bottom = rect.bottom;
             }
           }
+        } else if (TasmFixed16Norm() > 0.0f && IsFixed16Surface(surface) && TasmNormalizedDest16(dest) && slice == 0 &&
+                   z == 0 && dest_level == 0 && ResolveFixed16Locked(surface, dest, rect, host_x, host_y, 1.0f, true)) {
+          // tasm-nx (tasm_renut_fixed16_norm): saturated and normalized as the console stores it.
         } else if (IsFixed16Surface(surface) && slice == 0 && z == 0 && banjo::renut_gpu::Fixed16ClampOn() &&
                    ResolveFixed16Locked(surface, dest, rect, host_x, host_y)) {
           // sasrt-nx (2026-10-20): drawn with the fixed-point range.
