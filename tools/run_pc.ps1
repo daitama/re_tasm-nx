@@ -5,12 +5,12 @@
 # -Visible: the window is shown (not minimised): Renut presents (and so captures and paces by vsync) only with a
 # swapchain, which a minimised window does not get.
 # -Game (blur-nx, 2026-11-18): another game folder (a web installer's game_root, with its .lz4b files, for example) in
-# place of Katamari's (passing --game_data_root in -Extra too would give the key twice).
+# place of the default (tasm-nx: ..\game\disc beside the repository; passing --game_data_root in -Extra too would give the key twice).
 # ilomilo-nx (2026-11-25; renut-ultimate port 291): -UserData, another profile/save folder in place of out/pc_user
 # (a fresh profile: an empty folder); -License N passes --license_mask=N (an XBLA game: 1 the full game, 0 the
 # trial; the SDK's default is 0). Not given: not passed.
 param([int]$Seconds = 90, [string]$Name = "run", [int]$Every = 15, [string]$Extra = "", [switch]$Visible,
-      [string]$Game = "D:/beautifulkatamari/game", [int]$License = -1, [string]$UserData = "")
+      [string]$Game = "$PSScriptRoot/../../game/disc", [int]$License = -1, [string]$UserData = "")
 $root = Split-Path -Parent $PSScriptRoot
 $dir = Join-Path $root "app\out\pc"
 $exe = Join-Path $dir "renut.exe"
