@@ -14734,6 +14734,10 @@ REXCVAR_DEFINE_INT32(tasm_capture_draw_step, 1, "TASM/Diagnostics", "Frame captu
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(tasm_capture_draw_edram_fmt, -1, "TASM/Diagnostics", "Frame capture: only targets of this EDRAM colour format (-1: any)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_STRING(tasm_capture_draw_ps, "", "TASM/Diagnostics",
+                      "Frame capture: colour target 0 before every draw of this pixel shader hash (hex) and before the draw after "
+                      "it, whatever its number (the numbers move from frame to frame). Empty: not used")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(s4ep2_capture_combo, false, "Banjo/Diagnostics",
                     "With s4ep2_frame_capture, on the Switch: both sticks pressed in together (L3 + R3) capture the next "
                     "frame. The presses still reach the game. false: not looked at. Read at start")
@@ -15218,6 +15222,18 @@ void S4CaptureDrawLocked(const GuestDevice &device, const DrawCall &call, const 
     if (to > 0 && int(n) >= from && int(n) <= to && (int(n) - from) % step == 0 && targets.color_count && targets.colors[0] &&
         (edram_fmt < 0 || int((u32(targets.colors[0]->color_info_word) >> 16) & 0xFu) == edram_fmt))
       S4DumpSurfaceLocked(targets.colors[0], fmt::format("before draw {} (tasm_capture_draw_*):", n));
+    // tasm_capture_draw_ps: before each draw of that pixel shader and before the next draw (what it wrote).
+    static const uint64_t ps_hash = [] {
+      const std::string text = REXCVAR_GET(tasm_capture_draw_ps);
+      return text.empty() ? uint64_t(0) : uint64_t(std::strtoull(text.c_str(), nullptr, 16));
+    }();
+    static bool after_match = false;
+    if (n == 0)
+      after_match = false;
+    const bool match = ps_hash && ps && ps->hash == ps_hash;
+    if ((match || after_match) && targets.color_count && targets.colors[0])
+      S4DumpSurfaceLocked(targets.colors[0], fmt::format("before draw {} (tasm_capture_draw_*):", n));
+    after_match = match;
   }
 
   std::string &x = g_index;

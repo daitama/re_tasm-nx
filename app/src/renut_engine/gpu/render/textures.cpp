@@ -148,6 +148,11 @@ REXCVAR_DEFINE_INT32(sasrt_texture_long_idle_frames, 0, "SASRT/Graphics",
 // renut-ultimate (2026-11-16, port 145; tw2de_nx's of 2026-11-13, ON at the user's word: "port the speed ups as on by
 // default"): UploadDirtyRowsLocked.
 // tasm-nx (2026-11-29, run renut8): see As16Twin.
+// tasm-nx (2026-11-30, DIAGNOSTIC, temporary): the green neon search. Cube views read 0 for green.
+REXCVAR_DEFINE_BOOL(tasm_diag_cube_zero_g, false, "TASM/Graphics",
+                    "DIAGNOSTIC: every cube texture view reads 0 for its green channel")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 REXCVAR_DEFINE_BOOL(tasm_renut_as16_alias, true, "TASM/Graphics",
                     "A resolve destination read through its _AS_16_16_16_16 twin format (8_8_8_8 / "
                     "8_8_8_8_AS_16_16_16_16, 2_10_10_10 / 2_10_10_10_AS_16_16_16_16: the same bytes, only the "
@@ -989,6 +994,8 @@ bool Create(HostTexture &t, const TextureFetch &fetch, bool render_target,
 
   view_desc.mipLevels = t.mip_levels;
   view_desc.componentMapping = SwizzleMapping(fetch.Swizzle(), swap_red_blue, format);
+  if (t.dimension == TextureDimension::Cube && REXCVAR_GET(tasm_diag_cube_zero_g))
+    view_desc.componentMapping.g = plume::RenderSwizzle::ZERO;
   t.view_desc = view_desc;
   t.view_swizzle = fetch.Swizzle();
   t.view_swap_red_blue = swap_red_blue;
