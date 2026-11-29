@@ -1,3 +1,32 @@
 # tasm-nx: named functions and function boundaries of The Amazing Spider-Man, each with its evidence
 # (docs/tasm-notes.md, "Codegen").
 [functions]
+# First codegen (2026-11-29): seven "target not in any function", each reached only by a tail jump (tools/ppc_dis.py on
+# out/renut_image.bin), the same kind as Katamari's first run (codegen-crash-fixes.md section 1):
+#   0x82975430 / 0x82975468 / 0x829754A0: three consecutive table accessors (`addi r11,r4,-256; lwz r10,384(r3);
+#     cmplw; lwz r10,420(r3); mulli r11,r11,396; add ...`, `li r3,-1; blr` or a tail `mr r4,r5; b 0x8297A1x0`),
+#     reached from `cmplwi cr6,r4,256; blt; b <target>` at 0x8287AC7C / 0x8287ACDC / 0x8287AD38.
+#   0x82AB3AF0: `lwz r11,36(r3); cmplwi; beq; ... lwz r10,116(r11); mtctr; bctr` (a virtual call through a member),
+#     after the previous function's bctr; reached from 0x82AABDDC (`bnelr cr6; b 0x82AB3AF0`).
+#   0x82B5F6C0 / 0x82B61338 / 0x82B62670: one-instruction thunks `b 0x82B5E8E8` with a zero word of padding after,
+#     reached from adjusted-this stubs (`addi r3,r3,-32; b <target>`) at 0x82B5F79C / 0x82B61ABC / 0x82B62744.
+"0x82975430" = { }
+"0x82975468" = { }
+"0x829754A0" = { }
+"0x82AB3AF0" = { }
+"0x82B5F6C0" = { end = 0x82B5F6C4 }
+"0x82B61338" = { end = 0x82B6133C }
+"0x82B62670" = { end = 0x82B62674 }
+# Second codegen: three "Unresolved conditional branch", Katamari's 0x82685520 kind (katamari-notes.md, "Code
+# generation"): the real entry was absorbed into the function before it (after that one's tail `b`), and the scanner
+# started a function at the entry's `bne` target, whose `bge` / `bne` back into the entry's tail then left its function.
+# Each is declared as one function over its whole body (the generator writes no fall-through into a next function):
+#   0x82791CA8: `lis/addi r11 = 0x82D25FA8; lwz r10,92(r11); and; cmplwi; bne 0x82791CCC; lfs f1,7724(0x82000000); blr`,
+#     then 0x82791CCC `cmplw r3,44(r11); bge 0x82791CC0` (the default value) and the indexed float lookup, to the blr at
+#     0x82791CF0 (a float table getter with a default).
+#   0x82791D68: the same shape over 48(r11) / 16(r11) / 20(r11), to the blr at 0x82791DB0.
+#   0x82B482B8: `lwz r11,168(r3); beq; mr r3,r11; blr` / `lwz 88(r3)` / `lwz 172(r3); bne 0x82B482C4` and a virtual tail
+#     call (slot 28), to the bctr at 0x82B482F8.
+"0x82791CA8" = { end = 0x82791CF4 }
+"0x82791D68" = { end = 0x82791DB4 }
+"0x82B482B8" = { end = 0x82B482FC }
