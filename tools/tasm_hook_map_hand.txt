@@ -49,3 +49,6 @@
 # Found on the way (not Deadpool hooks): D3DDevice_Release sub_827DD118, D3DResource_Release sub_827E6BA0, Present sub_827EAA28,
 # XenonGpu_Initialize sub_827F1800, CreatePixelShader sub_82940F68, CreateVertexShader sub_829411D8, GetVertexDeclaration
 # sub_8293E440, the export skip words 0x82DAE424 / 0x82DAE428 (Resolve), the VdGlobalDevice records 0x82000780 / 0x82000784.
+# Internal functions Deadpool's handlers call through __imp__ (not hooks; tools/tasm_apply_hooks.py moves the calls):
+82DAEB28 829851C0 D3D_InitializePresentationParameters | (device, present parameters) -> BOOL, checked; called by the device initialiser sub_82985440 (from CreateDevice) and by SetRingBufferParameters, right before InitializeApiState as in Deadpool's CreateDevice
+82DAE158 829847F0 D3D_InitializeApiState | the only reader of TASM's render / sampler state tables (0x82C68690 / 0x82C68B50)

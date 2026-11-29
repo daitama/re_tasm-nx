@@ -169,6 +169,10 @@ const VertexDeclarationRecord *ShaderFetchDeclarationLocked(ShaderRecord &vs);
 // State().mutex.
 const VertexDeclarationRecord *DeclarationWithShaderInputsLocked(const VertexDeclarationRecord *declaration,
                                                                  ShaderRecord &vs);
+// Guest-allocated vertex declarations (Deadpool's CreateVertexDeclaration / FVFToVertexDeclaration).
+// Requires State().mutex.
+const VertexDeclarationRecord *FindGuestDeclarationLocked(u32 declaration_va);
+void ReleaseGuestDeclarationLocked(u32 declaration_va);
 
 // The shader's host object, building it on first call. nullptr if the shader
 // is missing from the cache or creation failed. Requires State().mutex.

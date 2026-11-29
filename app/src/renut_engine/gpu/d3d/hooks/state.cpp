@@ -772,3 +772,254 @@ BANJO_RENUT_HOOK(sub_824DDDB8, GetSamplerStateHook<16>);  // D3DDevice_GetSample
 BANJO_RENUT_HOOK(sub_824DDE10, GetSamplerStateHook<17>);  // D3DDevice_GetSamplerState_VGradientExpBias  // katamari-nx: N&B sub_82636D70, sampler state 17 getter (state tables, this game index 17)
 BANJO_RENUT_HOOK(sub_824DDE68, GetSamplerStateHook<18>);  // D3DDevice_GetSamplerState_WhiteBorderColorW  // katamari-nx: N&B sub_82636DC8, sampler state 18 getter (state tables, this game index 18)
 BANJO_RENUT_HOOK(sub_824DDEC8, GetSamplerStateHook<19>);  // D3DDevice_GetSamplerState_PointBorderEnable  // katamari-nx: N&B sub_82636E28, sampler state 19 getter (state tables, this game index 19)
+
+// ---------------------------------------------------------------------------
+// Deadpool D3D state, shader, constant, stream & texture hooks (XDK 21173)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+constexpr u32 kDeadpoolVertexFOffset =
+    u32(offsetof(d3d::Device, m_Constants) + offsetof(d3d::Constants, VertexShaderF));
+constexpr u32 kDeadpoolPixelFOffset =
+    u32(offsetof(d3d::Device, m_Constants) + offsetof(d3d::Constants, PixelShaderF));
+static_assert(kDeadpoolVertexFOffset == 0x780 && kDeadpoolPixelFOffset == 0x1780);
+
+void SetDeadpoolShaderConstantF(u32 device_va, u32 start, u32 data_va, u32 count, u64 pending_mask,
+                                bool pixel) {
+  native::Device d = native::DeviceAt(device_va);
+  if (!d)
+    return;
+  if (count && start < 256 && count <= 256 - start) {
+    if (const u8 *src = GuestPtr<const u8>(data_va)) {
+      const u32 base_off = pixel ? kDeadpoolPixelFOffset : kDeadpoolVertexFOffset;
+      std::memcpy(d.bytes + base_off + start * 16u, src, count * 16u);
+    }
+  }
+  const u32 pending_word = pixel ? 1u : 0u;
+  d.SetPending(pending_word, d.Pending(pending_word) | pending_mask);
+}
+
+void ApplyDeadpoolShaderConstants(native::Device device, bool pixel, const u8 *table) {
+  if (!table)
+    return;
+  const u64 float_clear = u64(*reinterpret_cast<const be_u64 *>(table));
+  const u32 pending_word = pixel ? 1u : 0u;
+  device.SetPending(pending_word, device.Pending(pending_word) & ~float_clear);
+  if (u64(*reinterpret_cast<const be_u64 *>(table + 8)) != 0)
+    device.Dirty(4, u64(1) << 56);
+  const u32 size = u32(*reinterpret_cast<const be_u32 *>(table + 16));
+  const u8 *p = table + 20;
+  const u8 *const end = p + size;
+  while (p < end) {
+    const u16 count = u16(*reinterpret_cast<const be_u16 *>(p + 2));
+    p += 4;
+    if (count == 0)
+      break;
+    p += 4;
+  }
+  while (p < end) {
+    const u16 off = u16(*reinterpret_cast<const be_u16 *>(p));
+    const u16 count = u16(*reinterpret_cast<const be_u16 *>(p + 2));
+    p += 4;
+    if (count == 0)
+      break;
+    const u32 bytes = u32(count) * 4u;
+    const u32 dst_off = native::off::TextureFetch + off;
+    std::memcpy(device.bytes + dst_off, p, bytes);
+    device.TouchRange(dst_off, bytes);
+    p += bytes;
+  }
+  while (p < end) {
+    const u16 off = u16(*reinterpret_cast<const be_u16 *>(p));
+    const u16 count = u16(*reinterpret_cast<const be_u16 *>(p + 2));
+    p += 4;
+    if (count == 0)
+      break;
+    u32 dst_off = native::off::TextureFetch + off;
+    for (u16 i = 0; i < count; ++i) {
+      const u32 mask = u32(*reinterpret_cast<const be_u32 *>(p));
+      const u32 bits = u32(*reinterpret_cast<const be_u32 *>(p + 4));
+      device.SetW(dst_off, (device.W(dst_off) & mask) | bits);
+      dst_off += 4;
+      p += 8;
+    }
+  }
+}
+
+void DeadpoolSetTexture_hook(u32 device, u32 sampler, u32 texture) {
+  native::Device d = native::DeviceAt(device);
+  native::SetTexture(d, sampler, texture);
+  if (!texture && d && sampler < d3d::kTextureFetchSlots) {
+    const u32 fetch0 = native::off::TextureFetch + sampler * 24u;
+    d.SetW(fetch0, d.W(fetch0) & ~3u);
+  }
+}
+
+void DeadpoolSetVertexShader_hook(u32 device_va, u32 shader_va) {
+  native::Device d = native::DeviceAt(device_va);
+  if (!d)
+    return;
+  if (shader_va)
+    d.Dirty(2, 0x80000ULL);
+  if (const u32 previous = d.W(d3d::kDeviceOffsetVertexShader))
+    native::TagResourceFence(d, previous, false);
+  d.SetW(d3d::kDeviceOffsetVertexShader, shader_va);
+  d.SetB(native::off::Flags2, d.B(native::off::Flags2) & 0x7Fu);
+  if (shader_va && shader_va + 872u != 0) {
+    if (const auto *off_ptr = GuestPtr<const be_u32>(shader_va + 892u)) {
+      if (const u32 rel = u32(*off_ptr))
+        ApplyDeadpoolShaderConstants(d, false, GuestPtr<const u8>(shader_va + 872u + rel));
+    }
+  }
+}
+
+void DeadpoolSetPixelShader_hook(u32 device_va, u32 shader_va) {
+  native::Device d = native::DeviceAt(device_va);
+  if (!d)
+    return;
+  if (const u32 previous = d.W(d3d::kDeviceOffsetPixelShader))
+    native::TagResourceFence(d, previous, false);
+  d.SetW(d3d::kDeviceOffsetPixelShader, shader_va);
+  d.Dirty(2, 0x120000ULL);
+  if (shader_va) {
+    if (const auto *off_ptr = GuestPtr<const be_u32>(shader_va + 60u)) {
+      if (const u32 rel = u32(*off_ptr))
+        ApplyDeadpoolShaderConstants(d, true, GuestPtr<const u8>(shader_va + 40u + rel));
+    }
+  }
+}
+
+}  // namespace
+
+// void D3DDevice_SetVertexShaderConstantF(D3DDevice*, UINT, const float*, UINT, UINT64) [sub_82D9C6A8]
+DEADPOOL_RENUT_HOOK_RAW(sub_8293DAB8) {  // TASM: Deadpool sub_82D9C6A8
+  SetDeadpoolShaderConstantF(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u64, false);
+}
+
+// void D3DDevice_SetPixelShaderConstantF(D3DDevice*, UINT, const float*, UINT, UINT64) [sub_82D9C780]
+DEADPOOL_RENUT_HOOK_RAW(sub_8293DB90) {  // TASM: Deadpool sub_82D9C780
+  SetDeadpoolShaderConstantF(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u64, true);
+}
+
+DEADPOOL_RENUT_HOOK(sub_827E0E00, D3DDevice_SetIndices_hook);            // D3DDevice_SetIndices  // TASM: Deadpool sub_82D97E08
+DEADPOOL_RENUT_HOOK(sub_827E0C58, D3DDevice_SetStreamSource_hook);       // D3DDevice_SetStreamSource  // TASM: Deadpool sub_82D97CE8
+DEADPOOL_RENUT_HOOK(sub_8293E000, DeadpoolSetPixelShader_hook);          // D3DDevice_SetPixelShader  // TASM: Deadpool sub_82D9CA50
+DEADPOOL_RENUT_HOOK(sub_8293E208, DeadpoolSetVertexShader_hook);         // D3DDevice_SetVertexShader  // TASM: Deadpool sub_82D9CC58
+DEADPOOL_RENUT_HOOK(sub_827E5158, DeadpoolSetTexture_hook);              // D3DDevice_SetTexture  // TASM: Deadpool sub_82D9ABE0
+DEADPOOL_RENUT_HOOK(sub_8293E428, D3DDevice_SetVertexDeclaration_hook);  // D3DDevice_SetVertexDeclaration  // TASM: Deadpool sub_82D9CE70
+
+// Deadpool render state setters (0x8359BB28, indices 10-100).
+DEADPOOL_RENUT_HOOK(sub_827DEDD0, SetRenderStateHook<10>);   // D3DDevice_SetRenderState_ZEnable  // TASM: Deadpool sub_82D96000
+DEADPOOL_RENUT_HOOK(sub_827DEE40, SetRenderStateHook<11>);   // D3DDevice_SetRenderState_ZFunc  // TASM: Deadpool sub_82D96070
+DEADPOOL_RENUT_HOOK(sub_827DEE10, SetRenderStateHook<12>);   // D3DDevice_SetRenderState_ZWriteEnable  // TASM: Deadpool sub_82D96040
+DEADPOOL_RENUT_HOOK(sub_827DE660, SetRenderStateHook<13>);   // D3DDevice_SetRenderState_FillMode  // TASM: Deadpool sub_82D95908
+DEADPOOL_RENUT_HOOK(sub_827DE630, SetRenderStateHook<14>);   // D3DDevice_SetRenderState_CullMode  // TASM: Deadpool sub_82D958D8
+DEADPOOL_RENUT_HOOK(sub_827DE740, SetRenderStateHook<15>);   // D3DDevice_SetRenderState_AlphaBlendEnable  // TASM: Deadpool sub_82D95970
+DEADPOOL_RENUT_HOOK(sub_827DEAD0, SetRenderStateHook<16>);   // D3DDevice_SetRenderState_SeparateAlphaBlendEnable  // TASM: Deadpool sub_82D95D00
+DEADPOOL_RENUT_HOOK(sub_827DEBF8, SetRenderStateHook<17>);   // D3DDevice_SetRenderState_BlendFactor  // TASM: Deadpool sub_82D95E28
+DEADPOOL_RENUT_HOOK(sub_827DE860, SetRenderStateHook<18>);   // D3DDevice_SetRenderState_SrcBlend  // TASM: Deadpool sub_82D95A90
+DEADPOOL_RENUT_HOOK(sub_827DE8F0, SetRenderStateHook<19>);   // D3DDevice_SetRenderState_DestBlend  // TASM: Deadpool sub_82D95B20
+DEADPOOL_RENUT_HOOK(sub_827DE7D0, SetRenderStateHook<20>);   // D3DDevice_SetRenderState_BlendOp  // TASM: Deadpool sub_82D95A00
+DEADPOOL_RENUT_HOOK(sub_827DE9F0, SetRenderStateHook<21>);   // D3DDevice_SetRenderState_SrcBlendAlpha  // TASM: Deadpool sub_82D95C20
+DEADPOOL_RENUT_HOOK(sub_827DEA60, SetRenderStateHook<22>);   // D3DDevice_SetRenderState_DestBlendAlpha  // TASM: Deadpool sub_82D95C90
+DEADPOOL_RENUT_HOOK(sub_827DE980, SetRenderStateHook<23>);   // D3DDevice_SetRenderState_BlendOpAlpha  // TASM: Deadpool sub_82D95BB0
+DEADPOOL_RENUT_HOOK(sub_827DE690, SetRenderStateHook<24>);   // D3DDevice_SetRenderState_AlphaTestEnable  // TASM: Deadpool sub_82D95938
+DEADPOOL_RENUT_HOOK(sub_827DEB68, SetRenderStateHook<25>);   // D3DDevice_SetRenderState_AlphaRef  // TASM: Deadpool sub_82D95D98
+DEADPOOL_RENUT_HOOK(sub_827DEBC8, SetRenderStateHook<26>);   // D3DDevice_SetRenderState_AlphaFunc  // TASM: Deadpool sub_82D95DF8
+DEADPOOL_RENUT_HOOK(sub_827DEE78, SetRenderStateHook<27>);   // D3DDevice_SetRenderState_StencilEnable  // TASM: Deadpool sub_82D960A8
+DEADPOOL_RENUT_HOOK(sub_827DEEB8, SetRenderStateHook<28>);   // D3DDevice_SetRenderState_TwoSidedStencilMode  // TASM: Deadpool sub_82D960E8
+DEADPOOL_RENUT_HOOK(sub_827DEF20, SetRenderStateHook<29>);   // D3DDevice_SetRenderState_StencilFail  // TASM: Deadpool sub_82D96150
+DEADPOOL_RENUT_HOOK(sub_827DEF58, SetRenderStateHook<30>);   // D3DDevice_SetRenderState_StencilZFail  // TASM: Deadpool sub_82D96188
+DEADPOOL_RENUT_HOOK(sub_827DEF90, SetRenderStateHook<31>);   // D3DDevice_SetRenderState_StencilPass  // TASM: Deadpool sub_82D961C0
+DEADPOOL_RENUT_HOOK(sub_827DEEF0, SetRenderStateHook<32>);   // D3DDevice_SetRenderState_StencilFunc  // TASM: Deadpool sub_82D96120
+DEADPOOL_RENUT_HOOK(sub_827DF090, SetRenderStateHook<33>);   // D3DDevice_SetRenderState_StencilRef  // TASM: Deadpool sub_82D962C0
+DEADPOOL_RENUT_HOOK(sub_827DF0B0, SetRenderStateHook<34>);   // D3DDevice_SetRenderState_StencilMask  // TASM: Deadpool sub_82D962E0
+DEADPOOL_RENUT_HOOK(sub_827DF0D0, SetRenderStateHook<35>);   // D3DDevice_SetRenderState_StencilWriteMask  // TASM: Deadpool sub_82D96300
+DEADPOOL_RENUT_HOOK(sub_827DEFF0, SetRenderStateHook<36>);   // D3DDevice_SetRenderState_CCWStencilFail  // TASM: Deadpool sub_82D96220
+DEADPOOL_RENUT_HOOK(sub_827DF028, SetRenderStateHook<37>);   // D3DDevice_SetRenderState_CCWStencilZFail  // TASM: Deadpool sub_82D96258
+DEADPOOL_RENUT_HOOK(sub_827DF060, SetRenderStateHook<38>);   // D3DDevice_SetRenderState_CCWStencilPass  // TASM: Deadpool sub_82D96290
+DEADPOOL_RENUT_HOOK(sub_827DEFC0, SetRenderStateHook<39>);   // D3DDevice_SetRenderState_CCWStencilFunc  // TASM: Deadpool sub_82D961F0
+DEADPOOL_RENUT_HOOK(sub_827DF0F0, SetRenderStateHook<40>);   // D3DDevice_SetRenderState_CCWStencilRef  // TASM: Deadpool sub_82D96320
+DEADPOOL_RENUT_HOOK(sub_827DF110, SetRenderStateHook<41>);   // D3DDevice_SetRenderState_CCWStencilMask  // TASM: Deadpool sub_82D96340
+DEADPOOL_RENUT_HOOK(sub_827DF130, SetRenderStateHook<42>);   // D3DDevice_SetRenderState_CCWStencilWriteMask  // TASM: Deadpool sub_82D96360
+DEADPOOL_RENUT_HOOK(sub_827DF150, SetRenderStateHook<43>);   // D3DDevice_SetRenderState_ClipPlaneEnable  // TASM: Deadpool sub_82D96380
+DEADPOOL_RENUT_HOOK(sub_827DF480, SetRenderStateHook<44>);   // D3DDevice_SetRenderState_PointSize  // TASM: Deadpool sub_82D966B0
+DEADPOOL_RENUT_HOOK(sub_827DF4D8, SetRenderStateHook<45>);   // D3DDevice_SetRenderState_PointSizeMin  // TASM: Deadpool sub_82D96708
+DEADPOOL_RENUT_HOOK(sub_827DF470, SetRenderStateHook<46>);   // D3DDevice_SetRenderState_PointSpriteEnable  // TASM: Deadpool sub_82D966A0
+DEADPOOL_RENUT_HOOK(sub_827DF528, SetRenderStateHook<47>);   // D3DDevice_SetRenderState_PointSizeMax  // TASM: Deadpool sub_82D96758
+DEADPOOL_RENUT_HOOK(sub_827DF320, SetRenderStateHook<48>);   // D3DDevice_SetRenderState_MultiSampleAntiAlias  // TASM: Deadpool sub_82D96550
+DEADPOOL_RENUT_HOOK(sub_827DF350, SetRenderStateHook<49>);   // D3DDevice_SetRenderState_MultiSampleMask  // TASM: Deadpool sub_82D96580
+DEADPOOL_RENUT_HOOK(sub_827E1768, SetRenderStateHook<50>);   // D3DDevice_SetRenderState_ScissorTestEnable  // TASM: Deadpool sub_82D98410
+DEADPOOL_RENUT_HOOK(sub_827DF1B0, SetRenderStateHook<51>);   // D3DDevice_SetRenderState_SlopeScaleDepthBias  // TASM: Deadpool sub_82D963E0
+DEADPOOL_RENUT_HOOK(sub_827DF278, SetRenderStateHook<52>);   // D3DDevice_SetRenderState_DepthBias  // TASM: Deadpool sub_82D964A8
+DEADPOOL_RENUT_HOOK(sub_827DF370, SetRenderStateHook<53>);   // D3DDevice_SetRenderState_ColorWriteEnable  // TASM: Deadpool sub_82D965A0
+DEADPOOL_RENUT_HOOK(sub_827DF3B0, SetRenderStateHook<54>);   // D3DDevice_SetRenderState_ColorWriteEnable1  // TASM: Deadpool sub_82D965E0
+DEADPOOL_RENUT_HOOK(sub_827DF3F0, SetRenderStateHook<55>);   // D3DDevice_SetRenderState_ColorWriteEnable2  // TASM: Deadpool sub_82D96620
+DEADPOOL_RENUT_HOOK(sub_827DF430, SetRenderStateHook<56>);   // D3DDevice_SetRenderState_ColorWriteEnable3  // TASM: Deadpool sub_82D96660
+DEADPOOL_RENUT_HOOK(sub_827DFD58, SetRenderStateHook<57>);   // D3DDevice_SetRenderState_TessellationMode  // TASM: Deadpool sub_82D96E28
+DEADPOOL_RENUT_HOOK(sub_827DFCE8, SetRenderStateHook<58>);   // D3DDevice_SetRenderState_MinTessellationLevel  // TASM: Deadpool sub_82D96DB8
+DEADPOOL_RENUT_HOOK(sub_827DFD20, SetRenderStateHook<59>);   // D3DDevice_SetRenderState_MaxTessellationLevel  // TASM: Deadpool sub_82D96DF0
+DEADPOOL_RENUT_HOOK(sub_827DF5F8, SetRenderStateHook<60>);   // D3DDevice_SetRenderState_Wrap0  // TASM: Deadpool sub_82D967A8
+DEADPOOL_RENUT_HOOK(sub_827DF618, SetRenderStateHook<61>);   // D3DDevice_SetRenderState_Wrap1  // TASM: Deadpool sub_82D967C8
+DEADPOOL_RENUT_HOOK(sub_827DF640, SetRenderStateHook<62>);   // D3DDevice_SetRenderState_Wrap2  // TASM: Deadpool sub_82D967F0
+DEADPOOL_RENUT_HOOK(sub_827DF668, SetRenderStateHook<63>);   // D3DDevice_SetRenderState_Wrap3  // TASM: Deadpool sub_82D96818
+DEADPOOL_RENUT_HOOK(sub_827DF690, SetRenderStateHook<64>);   // D3DDevice_SetRenderState_Wrap4  // TASM: Deadpool sub_82D96840
+DEADPOOL_RENUT_HOOK(sub_827DF6B8, SetRenderStateHook<65>);   // D3DDevice_SetRenderState_Wrap5  // TASM: Deadpool sub_82D96868
+DEADPOOL_RENUT_HOOK(sub_827DF6E0, SetRenderStateHook<66>);   // D3DDevice_SetRenderState_Wrap6  // TASM: Deadpool sub_82D96890
+DEADPOOL_RENUT_HOOK(sub_827DF708, SetRenderStateHook<67>);   // D3DDevice_SetRenderState_Wrap7  // TASM: Deadpool sub_82D968B8
+DEADPOOL_RENUT_HOOK(sub_827DF728, SetRenderStateHook<68>);   // D3DDevice_SetRenderState_Wrap8  // TASM: Deadpool sub_82D968D8
+DEADPOOL_RENUT_HOOK(sub_827DF748, SetRenderStateHook<69>);   // D3DDevice_SetRenderState_Wrap9  // TASM: Deadpool sub_82D968F8
+DEADPOOL_RENUT_HOOK(sub_827DF770, SetRenderStateHook<70>);   // D3DDevice_SetRenderState_Wrap10  // TASM: Deadpool sub_82D96920
+DEADPOOL_RENUT_HOOK(sub_827DF798, SetRenderStateHook<71>);   // D3DDevice_SetRenderState_Wrap11  // TASM: Deadpool sub_82D96948
+DEADPOOL_RENUT_HOOK(sub_827DF7C0, SetRenderStateHook<72>);   // D3DDevice_SetRenderState_Wrap12  // TASM: Deadpool sub_82D96970
+DEADPOOL_RENUT_HOOK(sub_827DF7E8, SetRenderStateHook<73>);   // D3DDevice_SetRenderState_Wrap13  // TASM: Deadpool sub_82D96998
+DEADPOOL_RENUT_HOOK(sub_827DF810, SetRenderStateHook<74>);   // D3DDevice_SetRenderState_Wrap14  // TASM: Deadpool sub_82D969C0
+DEADPOOL_RENUT_HOOK(sub_827DF838, SetRenderStateHook<75>);   // D3DDevice_SetRenderState_Wrap15  // TASM: Deadpool sub_82D969E8
+DEADPOOL_RENUT_HOOK(sub_827DF958, SetRenderStateHook<76>);   // D3DDevice_SetRenderState_ViewportEnable  // TASM: Deadpool sub_82D96B08
+DEADPOOL_RENUT_HOOK(sub_827DFA88, SetRenderStateHook<77>);   // D3DDevice_SetRenderState_HighPrecisionBlendEnable  // TASM: Deadpool sub_82D96B58
+DEADPOOL_RENUT_HOOK(sub_827DFB20, SetRenderStateHook<78>);   // D3DDevice_SetRenderState_HighPrecisionBlendEnable1  // TASM: Deadpool sub_82D96BF0
+DEADPOOL_RENUT_HOOK(sub_827DFBB8, SetRenderStateHook<79>);   // D3DDevice_SetRenderState_HighPrecisionBlendEnable2  // TASM: Deadpool sub_82D96C88
+DEADPOOL_RENUT_HOOK(sub_827DFC50, SetRenderStateHook<80>);   // D3DDevice_SetRenderState_HighPrecisionBlendEnable3  // TASM: Deadpool sub_82D96D20
+DEADPOOL_RENUT_HOOK(sub_827DFD90, SetRenderStateHook<81>);   // D3DDevice_SetRenderState_HalfPixelOffset  // TASM: Deadpool sub_82D96E60
+DEADPOOL_RENUT_HOOK(sub_827DFDC8, SetRenderStateHook<82>);   // D3DDevice_SetRenderState_PrimitiveResetEnable  // TASM: Deadpool sub_82D96E98
+DEADPOOL_RENUT_HOOK(sub_827DFDF8, SetRenderStateHook<83>);   // D3DDevice_SetRenderState_PrimitiveResetIndex  // TASM: Deadpool sub_82D96EC8
+DEADPOOL_RENUT_HOOK(sub_827DFE20, SetRenderStateHook<84>);   // D3DDevice_SetRenderState_AlphaToMaskEnable  // TASM: Deadpool sub_82D96EF0
+DEADPOOL_RENUT_HOOK(sub_827DFE50, SetRenderStateHook<85>);   // D3DDevice_SetRenderState_AlphaToMaskOffsets  // TASM: Deadpool sub_82D96F20
+DEADPOOL_RENUT_HOOK(sub_827DFE78, SetRenderStateHook<86>);   // D3DDevice_SetRenderState_GuardBand_X  // TASM: Deadpool sub_82D96F48
+DEADPOOL_RENUT_HOOK(sub_827DFEA8, SetRenderStateHook<87>);   // D3DDevice_SetRenderState_GuardBand_Y  // TASM: Deadpool sub_82D96F78
+DEADPOOL_RENUT_HOOK(sub_827DFED8, SetRenderStateHook<88>);   // D3DDevice_SetRenderState_DiscardBand_X  // TASM: Deadpool sub_82D96FA8
+DEADPOOL_RENUT_HOOK(sub_827DFF00, SetRenderStateHook<89>);   // D3DDevice_SetRenderState_DiscardBand_Y  // TASM: Deadpool sub_82D96FD0
+DEADPOOL_RENUT_HOOK(sub_827DFFC8, SetRenderStateHook<90>);   // D3DDevice_SetRenderState_HiStencilEnable  // TASM: Deadpool sub_82D97098
+DEADPOOL_RENUT_HOOK(sub_827DFFF8, SetRenderStateHook<91>);   // D3DDevice_SetRenderState_HiStencilWriteEnable  // TASM: Deadpool sub_82D970C8
+DEADPOOL_RENUT_HOOK(sub_827E0028, SetRenderStateHook<92>);   // D3DDevice_SetRenderState_HiStencilFunc  // TASM: Deadpool sub_82D970F8
+DEADPOOL_RENUT_HOOK(sub_827E0058, SetRenderStateHook<93>);   // D3DDevice_SetRenderState_HiStencilRef  // TASM: Deadpool sub_82D97128
+DEADPOOL_RENUT_HOOK(sub_827E0078, SetRenderStateHook<94>);   // D3DDevice_SetRenderState_PresentInterval  // TASM: Deadpool sub_82D97148
+DEADPOOL_RENUT_HOOK(sub_827E0088, SetRenderStateHook<95>);   // D3DDevice_SetRenderState_PresentImmediateThreshold  // TASM: Deadpool sub_82D97158
+DEADPOOL_RENUT_HOOK(sub_827DFF30, SetRenderStateHook<96>);   // D3DDevice_SetRenderState_HiZEnable  // TASM: Deadpool sub_82D97000
+DEADPOOL_RENUT_HOOK(sub_827DFF60, SetRenderStateHook<97>);   // D3DDevice_SetRenderState_HiZWriteEnable  // TASM: Deadpool sub_82D97030
+DEADPOOL_RENUT_HOOK(sub_827DECF8, SetRenderStateHook<98>);   // D3DDevice_SetRenderState_LastPixel  // TASM: Deadpool sub_82D95F28
+DEADPOOL_RENUT_HOOK(sub_827DED30, SetRenderStateHook<99>);   // D3DDevice_SetRenderState_LineWidth  // TASM: Deadpool sub_82D95F60
+DEADPOOL_RENUT_HOOK(sub_827DEDA0, SetRenderStateHook<100>);  // D3DDevice_SetRenderState_Buffer2Frames  // TASM: Deadpool sub_82D95FD0
+
+// Deadpool sampler state setters (0x8359BFE8, indices 0-19).
+DEADPOOL_RENUT_HOOK(sub_827E0820, SetSamplerStateHook<0>);   // D3DDevice_SetSamplerState_AddressU  // TASM: Deadpool sub_82D978F0
+DEADPOOL_RENUT_HOOK(sub_827E0870, SetSamplerStateHook<1>);   // D3DDevice_SetSamplerState_AddressV  // TASM: Deadpool sub_82D97940
+DEADPOOL_RENUT_HOOK(sub_827E08C0, SetSamplerStateHook<2>);   // D3DDevice_SetSamplerState_AddressW  // TASM: Deadpool sub_82D97990
+DEADPOOL_RENUT_HOOK(sub_827E07B0, SetSamplerStateHook<3>);   // D3DDevice_SetSamplerState_BorderColor  // TASM: Deadpool sub_82D97880
+DEADPOOL_RENUT_HOOK(sub_827E0250, SetSamplerStateHook<4>);   // D3DDevice_SetSamplerState_MagFilter  // TASM: Deadpool sub_82D97320
+DEADPOOL_RENUT_HOOK(sub_827E00A8, SetSamplerStateHook<5>);   // D3DDevice_SetSamplerState_MinFilter  // TASM: Deadpool sub_82D97178
+DEADPOOL_RENUT_HOOK(sub_827E03F0, SetSamplerStateHook<6>);   // D3DDevice_SetSamplerState_MipFilter  // TASM: Deadpool sub_82D974C0
+DEADPOOL_RENUT_HOOK(sub_827E0610, SetSamplerStateHook<7>);   // D3DDevice_SetSamplerState_MipMapLodBias  // TASM: Deadpool sub_82D976E0
+DEADPOOL_RENUT_HOOK(sub_827E06B0, SetSamplerStateHook<8>);   // D3DDevice_SetSamplerState_MaxMipLevel  // TASM: Deadpool sub_82D97780
+DEADPOOL_RENUT_HOOK(sub_827E04F0, SetSamplerStateHook<9>);   // D3DDevice_SetSamplerState_MaxAnisotropy  // TASM: Deadpool sub_82D975C0
+DEADPOOL_RENUT_HOOK(sub_827E0350, SetSamplerStateHook<10>);  // D3DDevice_SetSamplerState_MagFilterZ  // TASM: Deadpool sub_82D97420
+DEADPOOL_RENUT_HOOK(sub_827E01A8, SetSamplerStateHook<11>);  // D3DDevice_SetSamplerState_MinFilterZ  // TASM: Deadpool sub_82D97278
+DEADPOOL_RENUT_HOOK(sub_827E0448, SetSamplerStateHook<12>);  // D3DDevice_SetSamplerState_SeparateZFilterEnable  // TASM: Deadpool sub_82D97518
+DEADPOOL_RENUT_HOOK(sub_827E0730, SetSamplerStateHook<13>);  // D3DDevice_SetSamplerState_MinMipLevel  // TASM: Deadpool sub_82D97800
+DEADPOOL_RENUT_HOOK(sub_827E0910, SetSamplerStateHook<14>);  // D3DDevice_SetSamplerState_TrilinearThreshold  // TASM: Deadpool sub_82D979E0
+DEADPOOL_RENUT_HOOK(sub_827E0568, SetSamplerStateHook<15>);  // D3DDevice_SetSamplerState_AnisotropyBias  // TASM: Deadpool sub_82D97638
+DEADPOOL_RENUT_HOOK(sub_827E0968, SetSamplerStateHook<16>);  // D3DDevice_SetSamplerState_HGradientExpBias  // TASM: Deadpool sub_82D97A38
+DEADPOOL_RENUT_HOOK(sub_827E09C0, SetSamplerStateHook<17>);  // D3DDevice_SetSamplerState_VGradientExpBias  // TASM: Deadpool sub_82D97A90
+DEADPOOL_RENUT_HOOK(sub_827E0A18, SetSamplerStateHook<18>);  // D3DDevice_SetSamplerState_WhiteBorderColorW  // TASM: Deadpool sub_82D97AE8
+DEADPOOL_RENUT_HOOK(sub_827E0A70, SetSamplerStateHook<19>);  // D3DDevice_SetSamplerState_PointBorderEnable  // TASM: Deadpool sub_82D97B40
