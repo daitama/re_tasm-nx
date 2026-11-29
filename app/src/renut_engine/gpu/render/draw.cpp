@@ -86,6 +86,9 @@ extern "C" char *fake_heap_end;  // libnx: the end of the malloc heap
 #if defined(PLUME_DEKO3D)
 #include <plume_deko3d.h>  // banjo-nx (2026-10-17): Deko3DBindMemExport
 #endif
+#if defined(_WIN32)
+#include <plume_d3d12.h>  // tasm-nx (2026-11-29): the frame captures' images on D3D12 (S4DumpTextureLocked)
+#endif
 #include "renut_engine/gpu/banjo_renut_record.h"  // banjo-nx (package 28b)
 #include <rex/cvar.h>
 // asura-nx (v1.0.2): a whole depth clear to 1.0 clears only the box drawn since the last one, and a whole float-only
@@ -14936,9 +14939,12 @@ uint32_t S4DumpTextureLocked(plume::RenderTexture *tex, HostSurface *surface, Ho
     g_index += fmt::format("  (no texture: {})\n", label);
     return 0;
   }
-#if defined(PLUME_DEKO3D)
-  if (!IsDeko3D()) {
-    g_index += "  (not deko3d: images are not read back)\n";
+// tasm-nx (2026-11-29): D3D12 too (the PC build), for visual reports on PC: the same copies into readback buffers;
+// only the texture's description and validity come from its back end's own type.
+#if defined(PLUME_DEKO3D) || defined(_WIN32)
+  const bool d3d12 = ActiveBackend() == Backend::D3D12;
+  if (!IsDeko3D() && !d3d12) {
+    g_index += "  (not deko3d or D3D12: images are not read back)\n";
     return 0;
   }
   if (surface && surface->texture.get() != tex)
@@ -14954,19 +14960,40 @@ uint32_t S4DumpTextureLocked(plume::RenderTexture *tex, HostSurface *surface, Ho
     g_index += fmt::format("  image {} (unchanged since read back): {}\n", it->second.image, label);
     return it->second.image;
   }
-  const auto *t = static_cast<const plume::Deko3DTexture *>(tex);
+  bool tex_valid = false;
+  const plume::RenderTextureDesc *tex_desc = nullptr;
+#if defined(_WIN32)
+  if (d3d12) {
+    const auto *t = static_cast<const plume::D3D12Texture *>(tex);
+    tex_valid = t->d3d != nullptr;
+    tex_desc = &t->desc;
+  }
+#endif
+#if defined(PLUME_DEKO3D)
+  if (IsDeko3D()) {
+    const auto *t = static_cast<const plume::Deko3DTexture *>(tex);
+    tex_valid = t->valid;
+    tex_desc = &t->desc;
+  }
+#endif
   const uint32_t n = ++g_images;
   g_dumped[tex] = {v, n};
-  if (!t->valid) {
+  if (!tex_valid || !tex_desc) {
     g_index += fmt::format("image {}: {} | invalid texture\n", n, label);
     return n;
   }
-  const plume::RenderTextureDesc &d = t->desc;
+  const plume::RenderTextureDesc &d = *tex_desc;
   std::string line = fmt::format("image {}: {} | {:p} {}x{}x{} levels {} layers {} host fmt {} samples {} dim {}", n, label,
                                  static_cast<const void *>(tex), d.width, d.height, d.depth, d.mipLevels, d.arraySize,
                                  int(d.format), u32(d.multisampling.sampleCount), int(d.dimension));
   if (u32(d.multisampling.sampleCount) > 1) {
     g_index += line + " | multisampled: not read back\n";
+    return n;
+  }
+  // tasm-nx (2026-11-29): a depth/stencil image is two planes on D3D12; one copy of it removed the device (0x887A0005).
+  if (d3d12 && (d.format == plume::RenderFormat::D32_FLOAT_S8_UINT || d.format == plume::RenderFormat::D24_UNORM_S8_UINT ||
+                d.format == plume::RenderFormat::D32_FLOAT || d.format == plume::RenderFormat::D16_UNORM)) {
+    g_index += line + " | depth on D3D12: not read back\n";
     return n;
   }
   VideoState &s = State();
@@ -18804,19 +18831,21 @@ void DepthHandOverBeforeBindLocked(HostSurface *surface, const plume::RenderRect
 // back bit for bit. 'rect' is the source rect and (host_x, host_y) its place in the destination, in host pixels.
 // sasrt-nx (2026-10-20, sasrt_renut_fixed16_clamp): a resolve of a 16-bit fixed-point target, drawn with the console's -32..32
 // (shaders/host/resolve_clamp_ps.hlsl); as DrawResolveCopy otherwise, on every back end.
-// tasm-nx (2026-11-29): the console's k_16_16 / k_16_16_16_16 colour targets hold -32..32 in 16-bit fixed point; a
-// resolve scales by 2^bias, saturates to that range and stores the 16-bit words, which a normalized k_16_16_16_16
-// texture read returns as a fraction (the value / 32 signed). Renut held the value itself in FP16, scaled and never
-// saturated: The Amazing Spider-Man resolves its scene and bloom chain with bias +11 (and +16) into such textures and
-// reads them with an adjust of -11 (-15), so they came out tens of times too bright (the glow) and the exposure
-// computed from them darkened the frame. Greater than 0: those resolves drawn as clamp(value * 2^bias, -32, 32) * this.
-REXCVAR_DEFINE_DOUBLE(tasm_renut_fixed16_norm, 0.03125, "TASM/Graphics",
-                      "Resolves of 16-bit fixed-point targets into normalized 16_16 / 16_16_16_16 textures: the value "
-                      "times 2^bias, saturated to -32..32, times this (1/32: the console's signed fraction). 0: off, "
-                      "as before. TASM: 1/32 (runs norm_0.03125 / norm_0.015625: the glow blotches gone). Read at start")
+// tasm-nx (2026-11-29): the console's k_16_16 / k_16_16_16_16 colour targets hold -32..32 in 16-bit fixed point. The
+// Amazing Spider-Man resolves them with an exponent bias (+11) into 16_16_16_16 textures it reads with the opposite
+// adjust (-11): a precision trick, the value kept as v * 2^11 in 16 bits (its light buffer: 0.086 stored as 175, read
+// back as 0.086; frame capture cap3, images 88/89). Renut's biased copy (DrawCopyFromSlotLocked) scaled the FP16 value
+// without the target's -32..32: its emissive signs, far past 32 in FP16, became infinity times 2^11 (the green glow
+// blotches). On: those resolves drawn as clamp(value, -32, 32) * 2^bias, kept within FP16's finite range (the console's
+// 16-bit saturation). (A first form divided by 32 as a normalized read would: the light buffer read 0.0005, the scene
+// black; capture cap3.)
+REXCVAR_DEFINE_BOOL(tasm_renut_fixed16_biased, true, "TASM/Graphics",
+                    "Biased resolves of 16-bit fixed-point targets into 16_16 / 16_16_16_16 textures: the value "
+                    "clamped to the console's -32..32, then times 2^bias, within FP16's finite range. false: scaled "
+                    "unclamped, as before. Read at start")
     .lifecycle(::rex::cvar::Lifecycle::kInitOnly);
-inline float TasmFixed16Norm() {
-  static const float n = float(REXCVAR_GET(tasm_renut_fixed16_norm));
+inline float TasmFixed16Norm() {  // > 0: tasm_renut_fixed16_biased on
+  static const float n = REXCVAR_GET(tasm_renut_fixed16_biased) ? 1.0f : 0.0f;
   return n;
 }
 inline bool TasmNormalizedDest16(const HostTexture *dest) {
@@ -18903,8 +18932,7 @@ bool ResolveFixed16Locked(HostSurface *surface, HostTexture *dest, const plume::
   push.texture_index = source_slot;
   push.sampler_index = kPointClampSamplerSlot;
   if (tasm_norm) {
-    push.scale[1] = color_scale;        // tasm-nx: the bias before the clamp
-    push.scale[0] = TasmFixed16Norm();  // and the normalization after it
+    push.scale[0] = color_scale;  // tasm-nx: the bias after the -32..32 clamp (the shader keeps it within FP16)
     push.param0 = -32.0f;
   } else if (scaled) {
     push.scale[0] = color_scale;  // asura-nx: the resolve's exponent bias, after the clamp
@@ -20372,7 +20400,7 @@ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearR
         } else if (TasmFixed16Norm() > 0.0f && IsFixed16Surface(surface) && TasmNormalizedDest16(dest) &&
                    !multisampled && slice == 0 && z == 0 && dest_level == 0 &&
                    ResolveFixed16Locked(surface, dest, rect, host_x, host_y, exp_scale, true)) {
-          // tasm-nx (tasm_renut_fixed16_norm): biased, saturated and normalized as the console stores it.
+          // tasm-nx (tasm_renut_fixed16_biased): clamped to -32..32, then biased, as the console stores it.
         } else if (AsuraFixed16BiasOn() && IsFixed16Surface(surface) && !multisampled && slice == 0 && z == 0 &&
                    dest_level == 0 && banjo::renut_gpu::Fixed16ClampOn() &&
                    ResolveFixed16Locked(surface, dest, rect, host_x, host_y, exp_scale)) {
@@ -20499,9 +20527,6 @@ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearR
               sib.bottom = rect.bottom;
             }
           }
-        } else if (TasmFixed16Norm() > 0.0f && IsFixed16Surface(surface) && TasmNormalizedDest16(dest) && slice == 0 &&
-                   z == 0 && dest_level == 0 && ResolveFixed16Locked(surface, dest, rect, host_x, host_y, 1.0f, true)) {
-          // tasm-nx (tasm_renut_fixed16_norm): saturated and normalized as the console stores it.
         } else if (IsFixed16Surface(surface) && slice == 0 && z == 0 && banjo::renut_gpu::Fixed16ClampOn() &&
                    ResolveFixed16Locked(surface, dest, rect, host_x, host_y)) {
           // sasrt-nx (2026-10-20): drawn with the fixed-point range.
