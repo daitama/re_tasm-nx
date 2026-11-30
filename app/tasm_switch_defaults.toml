@@ -7,7 +7,7 @@
 #   - masseffect_* / banjo_ring_* / the native renderer's banjo_gpu_* keys (TASM runs Renut's renderer) and the
 #     "not built" keys (banjo_d3d_*, disable_msaa);
 #   - Katamari's fur shell, portrait, store card and terrain keys; msaa_level 4 (the plan: MSAA off unless decided);
-#   - banjo_renut_smaa (needs TASM's final composite pixel shader in banjo_renut_smaa_after_ps first);
+#   - banjo_renut_smaa (left at the code's default, on: banjo_renut_smaa_after_ps is TASM's composite since 2026-11-30);
 #   - the keys that change the picture or the CPU path and differ from the code's defaults (post-process precision,
 #     host mips, shadow resolution, the hot guard): the defaults the PC runs validated, until a Switch A/B says
 #     otherwise. Docked rendering stays at the default 720p (the plan: 30 FPS, dynamic resolution at or below 720p).

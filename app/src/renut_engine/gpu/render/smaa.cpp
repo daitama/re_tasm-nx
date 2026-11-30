@@ -562,7 +562,10 @@ bool SmaaRunLocked(HostSurface *surface) {
   if (!surface || surface->depth || !surface->texture || surface->samples != plume::RenderSampleCount::COUNT_1 ||
       (surface->format != plume::RenderFormat::R8G8B8A8_UNORM &&
        surface->format != plume::RenderFormat::B8G8R8A8_UNORM &&
-       surface->format != plume::RenderFormat::R16G16B16A16_FLOAT))
+       surface->format != plume::RenderFormat::R16G16B16A16_FLOAT &&
+       // tasm-nx (2026-11-30): TASM composites (ps 109075EAAE9BDF92) into its 2_10_10_10 EDRAM frame target, which
+       // Renut makes R10G10B10A2_UNORM: SMAA ran on no frame.
+       surface->format != plume::RenderFormat::R10G10B10A2_UNORM))
     return false;
   // Once a frame: a second composite in the same frame would soften the image twice.
   const uint64_t frame = TextureFrameLocked();

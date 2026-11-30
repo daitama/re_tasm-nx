@@ -369,10 +369,11 @@ REXCVAR_DEFINE_INT32(banjo_renut_smaa_quality, 1, "Banjo/Enhancements",
 REXCVAR_DEFINE_DOUBLE(banjo_renut_smaa_threshold, 0.1, "Banjo/Enhancements",
                       "banjo_renut_smaa's luma edge threshold (SMAA's presets: 0.15 low, 0.1 medium and high, 0.05 "
                       "ultra): lower finds more edges (and softens more texture detail)");
-REXCVAR_DEFINE_STRING(banjo_renut_smaa_after_ps, "981A6A58F2ABFA42", "Banjo/Enhancements",
+REXCVAR_DEFINE_STRING(banjo_renut_smaa_after_ps, "109075EAAE9BDF92", "Banjo/Enhancements",
                       "banjo_renut_smaa: pixel shaders (16-digit hex hashes, comma separated) whose draw is the frame's "
-                      "final composite; SMAA runs on its target right after it, once a frame. N&B: 981A6A58F2ABFA42, "
-                      "the bloom and depth-of-field composite before the HUD (emulator trace of 2026-10-21)");
+                      "final composite; SMAA runs on its target right after it, once a frame. tasm-nx (2026-11-30): "
+                      "109075EAAE9BDF92, TASM's composite of the scene and its bloom into the 2_10_10_10 frame target "
+                      "before the HUD (frame capture smaa1, draw 741 of 744). The base's N&B one was 981A6A58F2ABFA42");
 // banjo-nx (2026-10-21, internal resolution, the user's request; sa2-nx and Peggle 2 switch resolution by mode too).
 REXCVAR_DEFINE_INT32(banjo_renut_render_height_handheld, 720, "Banjo/Enhancements",
                      "NOT exact, the user's request (2026-10-21): on deko3d, the height of the 3D image in handheld mode: "
