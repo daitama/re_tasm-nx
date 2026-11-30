@@ -4711,6 +4711,7 @@ struct alignas(64) GeometryObject {
   GeometryAnswer answer[2];  // lines 1 and 2
 };
 static_assert(sizeof(GeometryAnswer) == 64 && sizeof(GeometryObject) == 192);
+static bool GuestBytesReadable(const u8 *p, size_t len);  // tasm-nx: below; the index reads use it too
 namespace {
 // banjo-nx (2026-10-28, the heap): 32,768 (65,536): the d4 console run made 1,648 in twelve minutes of title and city,
 // and static tables come out of the heap a loader gives the NRO; the geometry objects below took the room.
@@ -5687,6 +5688,11 @@ struct Geometry {
 bool ReadIndices(const u8 *src, u32 count, bool is32, u32 endian) {
   if (!src || count > kMaxDrawIndices)
     return false;
+  // tasm-nx (2026-12-01): an index buffer the game freed while its draw waited for the kick faulted the render thread
+  // on the console (rex_crash.log: PrepareGeometry/SwapEndian reading unmapped guest 0x3F800000 and 0x4B737150). The draw
+  // is skipped, as the vertex ranges' check does with their unreadable part. Host (Draw*UP) indices are always readable.
+  if (banjo::renut_gpu::VertexReadableCheckOn() && !GuestBytesReadable(src, size_t(count) * (is32 ? 4 : 2)))
+    return false;
   g_indices.resize(count);
   if (is32) {
     SwapEndian(endian, src, g_indices.data(), size_t(count) * 4);
@@ -5705,6 +5711,8 @@ bool ReadIndices(const u8 *src, u32 count, bool is32, u32 endian) {
 // pass (NEON: eight at a time), as ReadIndices and the range loop that followed it give them.
 bool ReadIndices16WithRange(const u8 *src, u32 count, u32 endian, u32 &lo, u32 &hi) {
   if (!src || count > kMaxDrawIndices || !count)
+    return false;
+  if (banjo::renut_gpu::VertexReadableCheckOn() && !GuestBytesReadable(src, size_t(count) * 2))  // tasm-nx: as ReadIndices
     return false;
   g_indices.resize(count);
   const bool swap = endian == 1 || endian == 2;
