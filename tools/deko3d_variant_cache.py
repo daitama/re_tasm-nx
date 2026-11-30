@@ -217,7 +217,7 @@ def stage_spec(prefix, spec, vs_text, ps_text, ps_present=True):
             out[905] = mask
     # the pixel shader's 909 (2026-10-19, banjo_deko3d_early_z): depth tested first where the draw writes neither
     # depth nor stencil (a variants-log line has no flag: the renderer logs 909 itself)
-    if (prefix == 'ps' and ps_text is not None and 'SPIRV_CROSS_CONSTANT_ID_909' in ps_text and
+    if (EARLY_Z and prefix == 'ps' and ps_text is not None and 'SPIRV_CROSS_CONSTANT_ID_909' in ps_text and
             FLAG_DEPTH_WRITES in spec and not spec[FLAG_DEPTH_WRITES]):
         out[909] = 1
     # the pixel shader's 906: its inputs the vertex shader writes as zero (deko3d_glsl_opt.py vszero / pszero)
@@ -493,6 +493,7 @@ def read_list(path, blend_skip_on, alpha_guess=ALPHA_GUESS):
 PLAIN_GUESS = {}
 # banjo-nx (2026-11-20): --round-guess (the GPU rounds' run-time words for lists made before them).
 ROUND_GUESS = False
+EARLY_Z = True  # tasm-nx: --no-early-z clears it (banjo_deko3d_early_z off)
 
 
 def load_plain_guess(table):
@@ -578,9 +579,14 @@ def main():
                          "and numbers); each line is checked to give its key again from the GLSL")
     ap.add_argument('--runtime-log', action='append', default=[],
                     help="a console's renut log: the run-time variants it names (base size and hash) are added")
+    # tasm-nx (2026-11-30): a configuration with banjo_deko3d_early_z off (TASM's Switch defaults: the composite draws
+    # came out one colour with it, docs/tasm-notes.md 22) gives no pixel shader constant 909; the cache must not either.
+    ap.add_argument('--no-early-z', action='store_true',
+                    help='the configuration has banjo_deko3d_early_z off: no constant 909 in any variant')
     a = ap.parse_args()
-    global ROUND_GUESS
+    global ROUND_GUESS, EARLY_Z
     ROUND_GUESS = a.round_guess
+    EARLY_Z = not a.no_early_z
 
     glsl_cache = {}
     signature = {}  # name -> 'size:mtime_ns' of the GLSL file (the key memo below is by it)
