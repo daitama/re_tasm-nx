@@ -2,7 +2,7 @@
 # (app/tasm_switch_defaults.toml). Delete this file and the game writes it again at the next start.
 
 # Frame rate cap: "Off" (the game's own, as on the Xbox 360) or "30".
-frame_cap = "Off"
+frame_cap = "30"
 
 # Language (the disc's): 1 = English, 3 = German, 4 = French, 5 = Spanish, 6 = Italian.
 user_language = 1
@@ -14,6 +14,9 @@ input_xbox_layout = true
 input_joycon_sideways = true
 # With it, a single Joy-Con's stick is turned for the sideways grip.
 input_joycon_sideways_stick = true
+
+# Rumble strength in percent (0 = off, 100 = the strongest the Joy-Cons can do).
+input_rumble_strength = 45
 
 # Button mapping for each player: the Switch buttons that press each Xbox button. Empty = default.
 # Buttons: A B X Y L R ZL ZR PLUS MINUS LSTICK RSTICK UP DOWN LEFT RIGHT SL SR NONE. Example: a = "B, ZR"

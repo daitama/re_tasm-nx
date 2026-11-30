@@ -17,7 +17,26 @@ labels = [
     0x82988B68, 0x82988A80, 0x82988A80, 0x82988A80, 0x82988A80, 0x82988A80, 0x82988A80, 0x82988A80,
 ]
 
+# tasm-nx (2026-12-01, switch_test2): the console stopped entering the city at the end of Chapter 1 with "Call to invalid
+# or unregistered function at guest address 0x829278D0" (from sub_82A3B010, lr 0x82A3B074; vtable slot 0x8200DFD0).
+# sub_82927818 ends at its tail bctr 0x829278CC; 0x829278D0 (`mr r10,r3; cmplwi cr6,r5,0; beq 0x82927A40; ...`) is its
+# own function to the blr at 0x82927A44 (sub_82927A48's prologue follows), with the 17-case table at 0x82927910 (index
+# r8, `cmplwi cr6,r8,16; bgt 0x82927A40`) that the comment above left for a run to reach. Its cases had been taken for
+# functions (sub_82927980 ...). tools/mid_entry_scan.py (data pointers landing after a terminator inside a function)
+# finds no other such entry in the image (44 candidates: SEH scope labels, the CRT save/restore helpers' .pdata, one
+# switch's labels).
+[[switch_tables]]
+address = 0x8292790C
+register = 8
+labels = [
+    0x82927954, 0x82927980, 0x829279A4, 0x829279C8, 0x829279EC, 0x82927954, 0x82927980, 0x829279A4,
+    0x829279C8, 0x829279EC, 0x82927954, 0x82927980, 0x829279A4, 0x829279C8, 0x829279EC, 0x82927A28,
+    0x82927A34,
+]
+
 [functions]
+"0x82927818" = { end = 0x829278D0 }  # tasm-nx: see the switch table 0x8292790C above
+"0x829278D0" = { end = 0x82927A48 }
 
 # Code pointers into unclaimed gaps, stored in data (vtables, callback tables) or built in code (lis/addi:
 # callbacks passed at run time), accepted by tools/pointer_fixpoint.py pass 1: the scratch listing fits

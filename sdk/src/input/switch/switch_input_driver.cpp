@@ -105,6 +105,12 @@ REXCVAR_DEFINE_BOOL(input_joycon_sideways_stick, true, "Input",
                     "With input_joycon_sideways: a single Joy-Con's stick turned a quarter for the sideways grip (left "
                     "Joy-Con: its top points left; right Joy-Con: its top points right); false = as the Joy-Con "
                     "reports it");
+// tasm-nx (2026-12-01, the user's console test: "the rumble is too strong for every trigger"): the motors' speed
+// went to the HD rumble amplitude as it is, so a full Xbox motor became the Joy-Con's largest amplitude, far stronger
+// than an Xbox pad's rumble feels. Scaled by this percentage (0 = none, 100 = as before).
+REXCVAR_DEFINE_INT32(input_rumble_strength, 45, "Input",
+                     "HD rumble strength in percent of the game's motor speed (0-100; 100 = the Joy-Con's full amplitude "
+                     "at the game's full rumble)");
 // sasrt-nx (2026-11-03; port 52): a pad HID reports absent for a moment (a Bluetooth hiccup, a style change) reached the
 // game as a disconnect at once, and Sonic Transformed stops a race for it about once a race; shipped games wait before
 // they say so.
@@ -1303,9 +1309,11 @@ X_RESULT SwitchInputDriver::SetDeviceVibration(DeviceId id, X_INPUT_VIBRATION* v
   // XInput's left motor is the heavy low-frequency one, the right motor the
   // light high-frequency one.
   HidVibrationValue value{};
-  value.amp_low = float(uint16_t(vibration->left_motor_speed)) / 65535.0f;
+  // tasm-nx (input_rumble_strength): both amplitudes scaled by the player's percentage.
+  const float strength = float(std::clamp(REXCVAR_GET(input_rumble_strength), 0, 100)) / 100.0f;
+  value.amp_low = float(uint16_t(vibration->left_motor_speed)) / 65535.0f * strength;
   value.freq_low = 160.0f;
-  value.amp_high = float(uint16_t(vibration->right_motor_speed)) / 65535.0f;
+  value.amp_high = float(uint16_t(vibration->right_motor_speed)) / 65535.0f * strength;
   value.freq_high = 320.0f;
   std::array<HidVibrationValue, 2> values = {value, value};
   if (RumbleThreadOn() &&  // blur-nx (2026-11-17, audit #6): sent by the rumble thread when it runs
