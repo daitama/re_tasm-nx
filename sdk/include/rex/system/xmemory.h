@@ -175,6 +175,9 @@ union PageEntry {
 // read access): an answer that a range was readable holds while it is unchanged (the renderer's vertex fills keep
 // such answers instead of walking the page table).
 extern std::atomic<uint64_t> g_page_access_generation;
+// tasm-nx (2026-11-30): the same value through a function, which the Windows DLL build exports (its data symbols are
+// not reachable from the app: renut.exe failed to link against g_page_access_generation).
+uint64_t PageAccessGeneration();
 
 // Heap abstraction for page-based allocation.
 class BaseHeap {

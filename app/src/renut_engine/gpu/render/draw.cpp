@@ -10688,19 +10688,31 @@ void FinishRecordingLocked(VideoState &) {
 static bool GuestBytesReadable(const u8 *p, size_t len) {
   if (!p || !len)
     return true;
-#if REX_PLATFORM_WIN32 || (REX_PLATFORM_MAC && defined(__aarch64__))
+#if REX_PLATFORM_MAC && defined(__aarch64__)
   return true;  // heaps with host offsets there: a guest pointer is not a plain sum
 #else
+  // tasm-nx (2026-11-30): on Windows too. The only host offset there is the 0xE0000000 view's (allocation granularity),
+  // which Memory::HostToGuestVirtual takes off; with the check skipped, a vertex buffer the game freed while a loading
+  // screen's draws still waited for the kick faulted the render thread in ConvertVertices (renut11: guest 0x4B6361F0).
   rex::memory::Memory *memory = REX_KERNEL_MEMORY();
   const u8 *pbase = detail::GuestPhysicalBase();
   const u8 *vbase = detail::GuestVirtualBase();
   rex::memory::BaseHeap *heap = nullptr;
   uint64_t address = 0;
+#if REX_PLATFORM_WIN32
+  constexpr uint64_t kVirtualHostSpan = 0x100000000ull + 0x10000ull;  // tasm-nx: past 4 GB by the 0xE0000000 view's offset
+#else
+  constexpr uint64_t kVirtualHostSpan = 0x100000000ull;
+#endif
   if (p >= pbase && uint64_t(p - pbase) < 0x20000000ull) {
     address = uint64_t(p - pbase);
     heap = memory->GetPhysicalHeap();
-  } else if (p >= vbase && uint64_t(p - vbase) < 0x100000000ull) {
+  } else if (p >= vbase && uint64_t(p - vbase) < kVirtualHostSpan) {
+#if REX_PLATFORM_WIN32
+    address = memory->HostToGuestVirtual(p);  // tasm-nx: the 0xE0000000 view's host offset taken off
+#else
     address = uint64_t(p - vbase);
+#endif
     heap = memory->LookupHeap(uint32_t(address));
     // dishonored-nx (2026-11-01, the black objects): a view of physical memory (0xA0000000 64 KB pages, 0xC0000000
     // 16 MB, 0xE0000000 4 KB) keeps a page table of its own allocations only; memory the game allocated through
@@ -10730,7 +10742,11 @@ static bool GuestBytesReadable(const u8 *p, size_t len) {
   static ReadableMemo memo[64];
   const uint32_t lo = uint32_t(address), hi = uint32_t(address + len - 1);
   const bool memo_on = sasrt::gpu_round::On(sasrt::gpu_round::kRt2ReadableMemo);
+#if REX_PLATFORM_WIN32
+  const uint64_t generation = rex::memory::PageAccessGeneration();  // tasm-nx: the DLL exports the function only
+#else
   const uint64_t generation = rex::memory::g_page_access_generation.load(std::memory_order_acquire);
+#endif
   ReadableMemo &m = memo[(lo >> 16) & 63u];
   if (memo_on && m.heap == heap && m.generation == generation && m.lo <= lo && hi <= m.hi) {
     sasrt::gpu_round::Count(sasrt::gpu_round::kRt2ReadableMemo);

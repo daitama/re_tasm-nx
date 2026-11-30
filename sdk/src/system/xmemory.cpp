@@ -1160,6 +1160,9 @@ BaseHeap::BaseHeap() : membase_(nullptr), heap_base_(0), heap_size_(0), page_siz
 BaseHeap::~BaseHeap() = default;
 
 std::atomic<uint64_t> g_page_access_generation{1};  // sasrt-nx (2026-11-20, sasrt_rt2_readable_memo): xmemory.h
+uint64_t PageAccessGeneration() {  // tasm-nx (2026-11-30): exported for the Windows app (xmemory.h)
+  return g_page_access_generation.load(std::memory_order_acquire);
+}
 namespace {
 // sasrt-nx (2026-11-22, the base port of sasrt_rt2_readable_memo): g_page_access_generation raised when an operation
 // that can take read access starts and again when it returns, its page changes made: a readable answer a query found
