@@ -1,0 +1,20 @@
+1554c1554
+<             KProcess targetProcess = currentProcess.HandleTable.GetObject<KProcess>(handle);
+---
+>             KProcess targetProcess = currentProcess.HandleTable.GetKProcess(handle);
+1592c1592
+<             KProcess srcProcess = dstProcess.HandleTable.GetObject<KProcess>(handle);
+---
+>             KProcess srcProcess = dstProcess.HandleTable.GetKProcess(handle);
+1649c1649
+<             KProcess srcProcess = dstProcess.HandleTable.GetObject<KProcess>(handle);
+---
+>             KProcess srcProcess = dstProcess.HandleTable.GetKProcess(handle);
+1687c1687
+<             KProcess targetProcess = currentProcess.HandleTable.GetObject<KProcess>(handle);
+---
+>             KProcess targetProcess = currentProcess.HandleTable.GetKProcess(handle);
+1725c1725
+<             KProcess targetProcess = currentProcess.HandleTable.GetObject<KProcess>(handle);
+---
+>             KProcess targetProcess = currentProcess.HandleTable.GetKProcess(handle);

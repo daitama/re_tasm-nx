@@ -6,9 +6,10 @@
 # app\out\<-Build> copied to its SD at each run (katamari-nx's folder and NRO are left alone).
 param([int]$Seconds = 240, [string]$Name = "emu", [string]$Toml = "", [double]$MinCommitGB = 12, [string]$Build = "switch")
 $root = Split-Path -Parent $PSScriptRoot
-# tasm-nx (2026-11-30): the official Ryubing 1.3.3 beside the repository and this port's data folder, whose SD has
-# switch\tasm-nx\game_root as a junction to ..\game\disc (docs/tasm-notes.md).
-$ryu = Join-Path $root "..\tools\ryujinx-1.3.3\publish\Ryujinx.exe"
+# tasm-nx (2026-11-30): Ryubing 1.4.0 built beside the repository with tools/ryubing-pseudo-handle.patch (the official
+# build refuses the current-process pseudo-handle the SDK passes without hbloader; docs/tasm-notes.md 17-18), and this
+# port's data folder, whose SD has switch\tasm-nx\game_root as a junction to ..\game\disc.
+$ryu = Join-Path $root "..\tools\ryubing-patched\Ryujinx.exe"
 $data = (Resolve-Path (Join-Path $root "..\tools\ryu-data\tasm")).Path
 # Ryujinx starts an NRO without argv: the app then takes REX_SWITCH_FALLBACK_EXE (app/CMakeLists.txt) as its own path.
 $sd = Join-Path $data "sdcard\switch\tasm-nx"
