@@ -6,11 +6,13 @@
 # app\out\<-Build> copied to its SD at each run (katamari-nx's folder and NRO are left alone).
 param([int]$Seconds = 240, [string]$Name = "emu", [string]$Toml = "", [double]$MinCommitGB = 12, [string]$Build = "switch")
 $root = Split-Path -Parent $PSScriptRoot
-$ryu = "D:\New folder\Ryubing-src\ryubing\build\Ryujinx.exe"
-$data = "D:\New folder\ryu-data\renut-ultimate"
+# tasm-nx (2026-11-30): the official Ryubing 1.3.3 beside the repository and this port's data folder, whose SD has
+# switch\tasm-nx\game_root as a junction to ..\game\disc (docs/tasm-notes.md).
+$ryu = Join-Path $root "..\tools\ryujinx-1.3.3\publish\Ryujinx.exe"
+$data = (Resolve-Path (Join-Path $root "..\tools\ryu-data\tasm")).Path
 # Ryujinx starts an NRO without argv: the app then takes REX_SWITCH_FALLBACK_EXE (app/CMakeLists.txt) as its own path.
-$sd = Join-Path $data "sdcard\switch\katamari-nx"
-$nro = Join-Path $sd "katamari-nx.nro"
+$sd = Join-Path $data "sdcard\switch\tasm-nx"
+$nro = Join-Path $sd "tasm-nx.nro"
 $out = Join-Path $root "out\emu_runs\$Name"
 if (Get-Process -Name Ryujinx -ErrorAction SilentlyContinue) { Write-Output "a Ryujinx is running (another port's?): not starting"; exit 2 }
 $os = Get-CimInstance Win32_OperatingSystem
@@ -20,7 +22,7 @@ $built = Join-Path $root "app\out\$Build\renut.nro"
 if (-not (Test-Path $built)) { Write-Output "no NRO at $built"; exit 4 }
 Copy-Item $built $nro -Force
 # ilomilo-nx (2026-11-25; renut-ultimate port 291): the SD's own toml is put back after the run.
-$sdToml = Join-Path $sd "katamari.toml"
+$sdToml = Join-Path $sd "tasm.toml"
 $savedToml = Join-Path $root "out\emu_sd_toml_saved.toml"
 if ($Toml) { if (Test-Path $sdToml) { Copy-Item $sdToml $savedToml -Force } else { Remove-Item $savedToml -ErrorAction SilentlyContinue }; Copy-Item $Toml $sdToml -Force }
 # renut-ultimate (2026-11-11, port 78; sasrt-nx's idea 27): an NRO without the copies' guard forms (the everyday and
@@ -54,7 +56,6 @@ if (Test-Path $logs) { Remove-Item -Recurse -Force $logs }
 $swRoot = Split-Path -Parent $sd
 $rexLogs = @("banjo_profiler.log", "rex_profile.log", "rex_stderr.log", "rex_crash.log", "stall_dump")
 foreach ($f in $rexLogs) { $p0 = Join-Path $swRoot $f; if (Test-Path $p0) { Remove-Item -Force $p0 } }
-$env:DOTNET_ROOT = "D:\New folder\dotnet10"
 # katamari-nx (2026-10-31): the run's own start time ($p.StartTime filtered nothing: every run copied every capture
 # the SD had ever kept, ~800 MB a run, 19 GB in out/emu_runs).
 $started = Get-Date
@@ -67,6 +68,10 @@ if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; Write-Output "stopped pi
 else { Write-Output "Ryujinx exited by itself (code $($p.ExitCode))" }
 Start-Sleep -Seconds 2
 if (Test-Path $logs) { Copy-Item -Recurse $logs (Join-Path $out "logs") -Force }
+# tasm-nx: Ryujinx's own log of this run (the data folder's Logs, or the portable folder's).
+foreach ($d in @((Join-Path $data "Logs"), (Join-Path (Split-Path -Parent $ryu) "Logs"))) {
+    Get-ChildItem $d -Filter "*.log" -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $started } |
+        Copy-Item -Destination $out -Force }
 foreach ($f in $rexLogs) { $p0 = Join-Path $swRoot $f; if (Test-Path $p0) { Copy-Item $p0 (Join-Path $out $f) -Force } }
 if ($Toml) { if (Test-Path $savedToml) { Copy-Item $savedToml $sdToml -Force; Remove-Item $savedToml } else { Remove-Item $sdToml -ErrorAction SilentlyContinue }; Write-Output "the SD's toml put back" }
 # This run's captures move out of the SD (the SD's folder no longer grows); older ones there are left alone.
