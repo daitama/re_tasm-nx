@@ -14750,6 +14750,15 @@ REXCVAR_DEFINE_INT32(s4ep2_capture_auto_s, 0, "Banjo/Diagnostics",
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // ab828155 (after 0.5.1): the Switch input driver's L3 + R3 hook, set by app/src/renut_app.h with this key.
 // tasm-nx (2026-11-30): see S4CaptureDrawLocked.
+REXCVAR_DEFINE_BOOL(tasm_renut_resolve_level_skip, true, "TASM/Renut",
+                    "A colour resolve into a mip level the host destination does not have (a render target's host "
+                    "texture has one guest level) is left out instead of written over level 0's top-left corner (TASM's "
+                    "depth-of-field chain: the scene ghost shrinking to the top left). false: as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+bool TasmResolveLevelSkipOn() {
+  static const bool on = REXCVAR_GET(tasm_renut_resolve_level_skip);
+  return on;
+}
 REXCVAR_DEFINE_INT32(tasm_capture_draw_from, 0, "TASM/Diagnostics", "Frame capture: first draw whose colour target 0 is read back before it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(tasm_capture_draw_to, 0, "TASM/Diagnostics", "Frame capture: last such draw (0: none)")
@@ -20370,7 +20379,23 @@ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearR
             sig = 1;
         }
       }
-      if (fits && banjo::renut_gpu::ResolveSkipOn() && dest->resolve_signature == sig) {
+      // tasm-nx (2026-12-01, tasm_renut_resolve_level_skip): a colour resolve into a mip level other than 0. The host
+      // destination has one guest level (TextureCacheEntry: a render target's mip_levels is 1, plus host levels made from
+      // level 0 above 1x), and every path below writes level 0 at (dest_x, dest_y): TASM's depth-of-field chain
+      // (560x316 texture EB1C2E98, resolved at levels 1-9 after each 8BED2C26 downsample) put each smaller copy of the
+      // scene into level 0's top-left corner, the ghost shrinking to the top left (switch_test3; frame_01_0330s of
+      // emu_cap_water: resolve 32-41, one host image). Left out, as the depth path does: a draw sampling those levels
+      // reads level 0 (less blur), never the stacked copies.
+      const bool level_skipped = fits && dest_level != 0 && TasmResolveLevelSkipOn() &&
+                                 dest_level >= dest->mip_levels - dest->extra_levels;
+      if (level_skipped) {
+        static uint32_t level_logged = 0;
+        if (LogLimited(level_logged, 2))
+          RGPU_INFO("[renut] colour resolve into {:08X} level {} left out: the host texture has its level 0 only "
+                    "(tasm_renut_resolve_level_skip)", dest_texture_va, dest_level);
+        if (S4CaptureActive()) [[unlikely]]
+          S4CaptureNote("path: left out (a level the host texture does not have; tasm_renut_resolve_level_skip)");
+      } else if (fits && banjo::renut_gpu::ResolveSkipOn() && dest->resolve_signature == sig) {
         // banjo-nx (2026-10-19, banjo_renut_resolve_skip): the same resolve of an unchanged source is in dest already.
         banjo::renut_gpu::CountSkippedResolve(false);
         if (S4CaptureActive()) [[unlikely]]
