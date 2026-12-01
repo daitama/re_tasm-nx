@@ -14750,6 +14750,22 @@ REXCVAR_DEFINE_INT32(s4ep2_capture_auto_s, 0, "Banjo/Diagnostics",
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // ab828155 (after 0.5.1): the Switch input driver's L3 + R3 hook, set by app/src/renut_app.h with this key.
 // tasm-nx (2026-11-30): see S4CaptureDrawLocked.
+// tasm-nx (2026-12-01): -1 by default. TASM resolves its G-buffer (EDRAM 16_16_16_16_FLOAT, normals packed 0..1) into a
+// k_16_16_16_16 texture with exponent bias +16 and reads it with exponent adjust -15 and sign "unsigned biased" (2x-1).
+// Renut keeps the destination as FP16 holding value x 2^bias, so the read gave 2v: the decoded normals measured |n|
+// median 2.775 (p10 0.605, p90 3.023) in a city capture, and N.L saturated: lit sides blown out (the suit's red faded
+// to pink), the rest black, the half-lit faces. With -1 the same buffer decodes to |n| = 1.000 (p10 1.000, p90 1.000;
+// Ryujinx capture frame_06_0345s). The console's 16-bit fixed texture holds a value scaled by 2^15 where the bias
+// gives 2^16: one less here.
+REXCVAR_DEFINE_INT32(tasm_renut_resolve_fixed16_bias_delta, -1, "TASM/Renut",
+                     "Added to the exponent bias of a resolve from a float colour target into a 16-bit fixed texture "
+                     "(TASM's G-buffer: +16 written, -15 read, normals decoded at unit length with -1). 0: as before")
+    .range(-4, 4)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+int TasmResolveFixed16BiasDelta() {
+  static const int d = REXCVAR_GET(tasm_renut_resolve_fixed16_bias_delta);
+  return d;
+}
 REXCVAR_DEFINE_BOOL(tasm_renut_resolve_level_skip, true, "TASM/Renut",
                     "A colour resolve into a mip level the host destination does not have (a render target's host "
                     "texture has one guest level) is left out instead of written over level 0's top-left corner (TASM's "
@@ -20361,7 +20377,16 @@ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearR
       // blur-nx (2026-11-10, port 76; its key 219: blur_renut_resolve_exp_bias): the colour's exponent bias, the Resolve
       // flags' top six bits, signed (D3DRESOLVE_EXPONENTBIAS; the game's D3D moves them to RB_COPY_DEST_INFO's
       // copy_dest_exp_bias).
-      const int exp_bias = banjo::renut_gpu::ResolveExpBiasOn() ? int(int32_t(flags) >> 26) : 0;
+      int exp_bias = banjo::renut_gpu::ResolveExpBiasOn() ? int(int32_t(flags) >> 26) : 0;
+      // tasm-nx (2026-12-01, tasm_renut_resolve_fixed16_bias_delta, -1 by default): a resolve of a float colour target
+      // (EDRAM 16_16_FLOAT / 16_16_16_16_FLOAT) into a 16-bit fixed texture (k_16_16 / k_16_16_16_16) with a bias: TASM
+      // resolves its G-buffer with +16 and reads it with -15 (sign "unsigned biased"), so the normals come back doubled.
+      if (exp_bias != 0 && TasmResolveFixed16BiasDelta() != 0 && !surface->depth) {
+        const u32 cf = (u32(surface->color_info_word) >> 16) & 0xFu;
+        if ((cf == 6u || cf == 7u) && (dest->guest_format == GpuTextureFormat::Fmt16_16 ||
+                                        dest->guest_format == GpuTextureFormat::Fmt16_16_16_16))
+          exp_bias += TasmResolveFixed16BiasDelta();
+      }
       const float exp_scale = std::ldexp(1.0f, exp_bias);
       uint64_t sig = fits ? ResolveSignature(surface, src, dest_x, dest_y, dest_level, dest_slice) : 0;
       if (sig && exp_bias)
