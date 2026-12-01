@@ -61,7 +61,12 @@ banjo_renut_point_minmax_radius = true
 banjo_deko3d_draw_resolves = true
 banjo_gpu_depth_words_view = true
 banjo_deko3d_depth_compression = true
-banjo_deko3d_zcull = true
+# tasm-nx (2026-12-01, switch_test6: city building shadows changing from frame to frame while the camera stood
+# still for a minute; the Ryujinx runs, which do not emulate Zcull, kept them steady). plume_deko3d notes that with
+# Zcull deko3d drops depth-biased draws in whole 4x8 tiles (SwitchWakerHD's decals); TASM renders its four shadow
+# cascades into one 1024x1024 depth target with depth bias, one after another. Off: the console's hierarchical cull is
+# given up (GPU time on overdraw) for steady shadows.
+banjo_deko3d_zcull = false
 banjo_deko3d_alpha_spec = true
 banjo_deko3d_tess_spec = true
 banjo_deko3d_vs_outputs = true
