@@ -4,7 +4,7 @@
 #   powershell -File tools/run_ryujinx.ps1 -Seconds 300 -Name emu1 [-Toml <a katamari.toml with test keys>]
 # renut-ultimate (2026-11-07): its own data folder (ryu-data\renut-ultimate, made from katamari-nx's), and the NRO of
 # app\out\<-Build> copied to its SD at each run (katamari-nx's folder and NRO are left alone).
-param([int]$Seconds = 240, [string]$Name = "emu", [string]$Toml = "", [double]$MinCommitGB = 12, [string]$Build = "switch")
+param([int]$Seconds = 240, [string]$Name = "emu", [string]$Toml = "", [double]$MinCommitGB = 12, [string]$Build = "switch", [switch]$Stacks)
 $root = Split-Path -Parent $PSScriptRoot
 # tasm-nx (2026-11-30): Ryubing 1.4.0 built beside the repository with tools/ryubing-pseudo-handle.patch (the official
 # build refuses the current-process pseudo-handle the SDK passes without hbloader; docs/tasm-notes.md 17-18), and this
@@ -49,6 +49,9 @@ if ($Toml -and -not $inPlace -and (Test-Path $cache) -and
 New-Item -ItemType Directory -Force $out | Out-Null
 $logs = Join-Path $sd "logs"
 if (Test-Path $logs) { Remove-Item -Recurse -Force $logs }
+# tasm-nx (2026-12-01): -Stacks: the SDK sampler on (logs/rex/stacks_profile.flag; the toml key does not work), for
+# each thread's deepest sampled stack (switch_guest_stack_mb) and its hot functions.
+if ($Stacks) { New-Item -ItemType Directory -Force (Join-Path $logs "rex") | Out-Null; New-Item -ItemType File -Force (Join-Path $logs "rex\stacks_profile.flag") | Out-Null }
 # ilomilo-nx (2026-11-25, its handoff 4; renut-ultimate port 291): in Ryujinx the NRO has no usable argv[0], so the
 # rexglue log folder (logs/rex next to the NRO, switch_crash_hooks.c) is never set and those logs (the stall
 # watchdog's and CPU sampler's banjo_profiler.log, rex_profile.log, rex_stderr.log, a crash's rex_crash.log; the
@@ -57,6 +60,9 @@ if (Test-Path $logs) { Remove-Item -Recurse -Force $logs }
 $swRoot = Split-Path -Parent $sd
 $rexLogs = @("banjo_profiler.log", "rex_profile.log", "rex_stderr.log", "rex_crash.log", "stall_dump")
 foreach ($f in $rexLogs) { $p0 = Join-Path $swRoot $f; if (Test-Path $p0) { Remove-Item -Force $p0 } }
+# tasm-nx: -Stacks in Ryujinx: the rex folder is the working folder (above), so the flag goes there too; removed after.
+$stacksFlag = Join-Path $swRoot "stacks_profile.flag"
+if ($Stacks) { New-Item -ItemType File -Force $stacksFlag | Out-Null } elseif (Test-Path $stacksFlag) { Remove-Item -Force $stacksFlag }
 # katamari-nx (2026-10-31): the run's own start time ($p.StartTime filtered nothing: every run copied every capture
 # the SD had ever kept, ~800 MB a run, 19 GB in out/emu_runs).
 $started = Get-Date

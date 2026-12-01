@@ -32,6 +32,20 @@ banjo_gpu_boost = true
 banjo_cpu_guest_cas_no_barrier = true
 kernel_critsec_pcr_owner = true
 thread_signal_skip_idle = true
+# tasm-nx (2026-12-01, switch_test3: the console crashed swinging in the city with GPU memory exhausted: deko3d blocks
+# 1,235 MB, heap 241 MB free, texture and target creation refused, then nvservices refused a submission and deko3d
+# aborted). The guest threads' host stacks were 38 x 8 MB = 304 MB; Ryujinx's city run with the stack sampler
+# (emu_city2, 15 city reports, menus and loading too) measured 71 KB as the deepest of every thread: 3 MB keeps a
+# 40x margin and gives ~190 MB back.
+switch_guest_stack_mb = 3
+# tasm-nx (2026-12-01, switch_test3 "the gameplay image mirrored in a loop shrinking to the top left"; Ryujinx city runs
+# from the user's save at a fixed 1x scale): a quarter-size copy of the scene in the top-left corner and a brighter
+# top-right quadrant, fed back every frame. Depth hand-over off: clean (emu_city_dho, emu_city_nho); colour hand-over
+# off alone: still there (emu_city_cho); dynamic resolution off: still there (emu_city_1x). TASM resolves depth whole
+# and uses that memory again before the hand-over's assumption holds. Colour hand-over is off too: the two runs without
+# it ran the city at ~29-30 fps, the two with it ~19-21 (different spots: not exact), and it holds ~20 MB of GPU memory.
+banjo_deko3d_depth_handover = false
+banjo_deko3d_color_handover = false
 banjo_renut_textures_reserve_mb = 384
 banjo_renut_stream_cache_mb = 128
 banjo_cpu_native_bulk = true
@@ -59,7 +73,6 @@ banjo_renut_resolve_skip = true
 banjo_renut_depth_words_lazy = true
 banjo_deko3d_barrier_merge = true
 banjo_deko3d_barrier_lean = true
-banjo_deko3d_depth_handover = true
 banjo_deko3d_depth24 = true
 banjo_deko3d_push_constants = true
 banjo_deko3d_ring_cleaner = true
@@ -91,8 +104,13 @@ target_refreshRate = -1
 # tasm-nx (2026-12-01, switch_test2, OLED without overclock: 22 fps windows with the render thread 40.4 ms and the GPU
 # 38.7 ms a frame, 1120x632 game targets drawn at 720 lines): dynamic resolution in both modes, deadpool-nx's range
 # and pacing, the GPU budget for a steady 30 FPS. Not pixel-identical while it acts.
-banjo_renut_dynamic_resolution_handheld = true
-banjo_renut_dynamic_resolution_docked = true
+# tasm-nx (2026-12-01, later the same day): OFF again. With both hand-overs off, the city at a fixed 1x was clean
+# (emu_city_dho, emu_city_nho) but with dynamic resolution the scene came back in the top-left quadrant at half size,
+# fed back every frame (emu_city_v): TASM's post-processing buffers keep the console's size and share EDRAM with the
+# 3D targets, which the scale changes. The city was not pixel-bound anyway (GPU ~45 ms a frame at 486 lines on the
+# console), and fewer scales also means fewer target sets in memory. Rendered at the game's own 1120x632 (720 = 1x).
+banjo_renut_dynamic_resolution_handheld = false
+banjo_renut_dynamic_resolution_docked = false
 banjo_renut_dynamic_handheld_low = 486
 banjo_renut_dynamic_handheld_high = 720
 banjo_renut_dynamic_docked_low = 720
