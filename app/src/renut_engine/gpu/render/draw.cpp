@@ -14854,6 +14854,13 @@ REXCVAR_DEFINE_STRING(tasm_capture_draw_ps, "", "TASM/Diagnostics",
                       "Frame capture: colour target 0 before every draw of this pixel shader hash (hex) and before the draw after "
                       "it, whatever its number (the numbers move from frame to frame). Empty: not used")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(tasm_capture_repeat_s, 0, "TASM/Diagnostics",
+                     "Frame capture: after the s4ep2_capture_auto_s capture, another every this many seconds (0: none)")
+    .range(0, 600)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(tasm_capture_repeat_n, 0, "TASM/Diagnostics", "Frame capture: how many repeated captures at most")
+    .range(0, 64)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(s4ep2_capture_combo, false, "Banjo/Diagnostics",
                     "With s4ep2_frame_capture, on the Switch: both sticks pressed in together (L3 + R3) capture the next "
                     "frame. The presses still reach the game. false: not looked at. Read at start")
@@ -15456,8 +15463,11 @@ void S4CaptureDrawLocked(const GuestDevice &device, const DrawCall &call, const 
     }
   }
   if (call.indexed && !call.up_indices) {
-    if (const auto *ib = GuestPtr<const d3d::IndexBuffer>(device.U32(d3d::kDeviceOffsetIndexBuffer)))
-      x += "  " + S4DumpGuestLocked(u32(ib->Address), u32(ib->Size), "index buffer") + "\n";
+    // tasm-nx (2026-12-03): the header the draw used (CallIndexBuffer: as captured at the call), not the device's
+    // header as it is now, which TASM has set up for later buffers by then.
+    u32 ib_common = 0, ib_address = 0, ib_size = 0;
+    if (CallIndexBuffer(call, device.U32(d3d::kDeviceOffsetIndexBuffer), ib_common, ib_address, ib_size))
+      x += "  " + S4DumpGuestLocked(ib_address, ib_size, call.ib_captured ? "index buffer (at the call)" : "index buffer") + "\n";
   } else if (call.indexed) {
     x += "  indices: from the draw call itself (Draw*UP)\n";
   }
@@ -15656,6 +15666,21 @@ bool S4CaptureFrameBoundaryLocked() {
     g_auto_done = true;
     due = true;
     why = "automatic (s4ep2_capture_auto_s)";
+  }
+  // tasm-nx (2026-12-03): more automatic captures after the first, tasm_capture_repeat_s apart (up to
+  // tasm_capture_repeat_n), to catch a fault that shows in some frames only.
+  static const int repeat_s = REXCVAR_GET(tasm_capture_repeat_s);
+  static const int repeat_n = REXCVAR_GET(tasm_capture_repeat_n);
+  static int repeats = 0;
+  static int64_t last_auto_ms = 0;
+  if (due && g_auto_done && !last_auto_ms)
+    last_auto_ms = now;
+  if (!due && g_auto_done && repeat_s > 0 && repeats < repeat_n && last_auto_ms &&
+      now - last_auto_ms >= int64_t(repeat_s) * 1000) {
+    ++repeats;
+    last_auto_ms = now;
+    due = true;
+    why = "automatic, repeated (tasm_capture_repeat_s)";
   }
   if (!due || !Video::EnsureCommandListLocked())
     return false;

@@ -44,6 +44,15 @@ REXCVAR_DEFINE_BOOL(dmc_end_vertices_flush, true, "Banjo/Enhancements",
                     "copied the same bytes. "
                     "Inert until a port binds the hook. false: the ring pointer restored only, as before")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// tasm-nx (2026-12-03): see ApplyDeadpoolShaderConstants.
+REXCVAR_DEFINE_BOOL(tasm_renut_shader_keeps_pending, true, "TASM/Graphics",
+                    "SetVertexShader / SetPixelShader leave the float constant groups the game set pending, instead of "
+                    "clearing the groups the shader's literal table covers as the original does. The original's clear "
+                    "says the ring now holds the shader's literals there; Renut's shaders carry their literals, and its "
+                    "snapshot deltas copy only pending groups, so a group the game set before binding the shader (bone "
+                    "matrices) never reached the render thread: exploded character triangles (Chapter 1 replayed from "
+                    "a chapter 3 save, docs/tasm-notes.md 35). false: cleared as the original does")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 using namespace renut::gpu;
 
@@ -805,7 +814,9 @@ void ApplyDeadpoolShaderConstants(native::Device device, bool pixel, const u8 *t
     return;
   const u64 float_clear = u64(*reinterpret_cast<const be_u64 *>(table));
   const u32 pending_word = pixel ? 1u : 0u;
-  device.SetPending(pending_word, device.Pending(pending_word) & ~float_clear);
+  static const bool keep_pending = REXCVAR_GET(tasm_renut_shader_keeps_pending);  // tasm-nx (2026-12-03)
+  if (!keep_pending)
+    device.SetPending(pending_word, device.Pending(pending_word) & ~float_clear);
   if (u64(*reinterpret_cast<const be_u64 *>(table + 8)) != 0)
     device.Dirty(4, u64(1) << 56);
   const u32 size = u32(*reinterpret_cast<const be_u32 *>(table + 16));
