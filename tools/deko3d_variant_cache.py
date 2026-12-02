@@ -144,6 +144,7 @@ LIST_KEY_SIZE = 184
 OFF_BOOL_MASK, OFF_BOOL_VALUES, OFF_BLEND_SKIP, OFF_OUTPUT_TRIM, OFF_ALPHA_FUNC = 108, 140, 172, 176, 180
 OFF_FETCH_TYPES, OFF_TESS_KIND, OFF_FETCH_PAD = 188, 204, 208
 OFF_PER_INSTANCE, OFF_RECT_LIST, OFF_POINT_SPRITE = 96, 100, 104
+TRIM_MASKED_KEEP = True  # tasm-nx: as tasm_renut_trim_masked_keep (default on)
 OFF_DEPTH_CONTROL = 76  # banjo-nx (2026-10-19): RB_DEPTHCONTROL (constant 909, banjo_deko3d_early_z)
 OFF_STENCIL_REF_MASK = 80  # 2026-10-20: ref, read mask, write mask (bits 16-23)
 # Pseudo constants in a pipeline's spec (never a shader's id): a tessellated draw's, one with a geometry shader, and
@@ -362,6 +363,15 @@ def read_list(path, blend_skip_on, alpha_guess=ALPHA_GUESS):
                 FLAG_DEPTH_WRITES: depth_writes(depth_control, stencil_ref_mask)}
         if blend_skip and blend_skip_on:
             tail[900] = blend_skip
+        if output_trim and TRIM_MASKED_KEEP:
+            # tasm-nx (2026-12-02, tasm_renut_trim_masked_keep): render/pipeline.cpp OutputTrimMask no longer trims a
+            # channel the write mask leaves out (each existing target's nibble & its mask nibble), and the runtime
+            # recomputes a list's keys the same way.
+            color_count = struct.unpack_from('<I', data, at - size + 48)[0]
+            color_mask = struct.unpack_from('<I', data, at - size + 72)[0]
+            for i in range(min(color_count, 4)):
+                keep = (color_mask >> (4 * i)) & 0xF
+                output_trim &= ~((0xF & ~keep) << (4 * i))
         if output_trim:
             tail[901] = output_trim
         spec = dict(tail)

@@ -285,6 +285,16 @@ bool BlendReadsSecondSource(plume::RenderBlend b) {
 // banjo-nx (banjo_gpu_output_trim). Vulkan writes a channel only where the write mask has it and the format has it;
 // blending reads the source per channel (its own value, SRC_COLOR) and the source alpha (the alpha factors), never
 // another colour channel; the alpha factors of the alpha channel read only alphas.
+// tasm-nx (2026-12-02): see OutputTrimMask.
+REXCVAR_DEFINE_BOOL(tasm_renut_trim_masked_keep, true, "TASM/Renut",
+                    "banjo_gpu_output_trim leaves a channel the colour write mask leaves out as the shader computes it "
+                    "(Ryujinx wrote the trimmed 0 there: the main menu black). false: trimmed as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+static bool TasmTrimMaskedKeep() {
+  static const bool on = REXCVAR_GET(tasm_renut_trim_masked_keep);
+  return on;
+}
+
 uint32_t OutputTrimMask(const PipelineKey &key) {
   if (!key.pixel_shader)
     return 0;
@@ -296,6 +306,11 @@ uint32_t OutputTrimMask(const PipelineKey &key) {
     }
     const uint32_t write = (key.color_mask >> (4 * i)) & 0xF & FormatChannels(key.color_formats[i]);
     uint32_t t = ~write & 0xF;
+    // tasm-nx (2026-12-02, tasm_renut_trim_masked_keep): not the channels the write mask leaves out. Their value
+    // never reaches the console (the mask), but Ryujinx wrote the 0 there: TASM's main menu composite (mask RGB, then
+    // HUD blended by the target's alpha) came out black. Only the channels the mask keeps and the format lacks.
+    if (TasmTrimMaskedKeep())
+      t &= (key.color_mask >> (4 * i)) & 0xF;
     const plume::RenderBlendDesc b = BlendDesc(key.blend_control[i], key.color_mask >> (4 * i));
     if (b.blendEnabled) {
       if (BlendReadsSecondSource(b.srcBlend) || BlendReadsSecondSource(b.dstBlend) ||
@@ -861,6 +876,8 @@ bool DecodeRecord(const char *data, size_t size, Job &job) {
     job.key.blend_skip = 0;
   if (!banjo::renut_gpu::OutputTrimOn())
     job.key.output_trim = 0;
+  else if (job.key.output_trim)
+    job.key.output_trim = OutputTrimMask(job.key);  // tasm-nx (tasm_renut_trim_masked_keep): a list recorded before it
   if (!banjo::renut_gpu::AlphaSpecOn() && !sasrt::gpu_round::On(sasrt::gpu_round::kAlphaSpec))  // sasrt-nx (2026-11-08)
     job.key.alpha_func = 0;
   if (!banjo::renut_gpu::PlainFetchesOn())  // port 44 (sasrt_gpu_plain_fetches)
