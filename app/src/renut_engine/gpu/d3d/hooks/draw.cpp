@@ -121,6 +121,21 @@ bool ReadVector4(u32 va, float out[4]) {
   return true;
 }
 
+// tasm-nx (2026-12-02, tasm_renut_ib_at_draw): see DrawCall::ib_captured.
+static void CaptureDrawIndexBuffer(u32 device, DrawCall &call) {
+  if (!TasmIbAtDrawOn() || !device)
+    return;
+  const auto *slot = GuestPtr<const be_u32>(device + d3d::kDeviceOffsetIndexBuffer);
+  const u32 ib_va = slot ? u32(*slot) : 0u;
+  const auto *ib = ib_va ? GuestPtr<const d3d::IndexBuffer>(ib_va) : nullptr;
+  if (!ib)
+    return;
+  call.ib_common = u32(ib->resource.Common);
+  call.ib_address = u32(ib->Address);
+  call.ib_size = u32(ib->Size);
+  call.ib_captured = true;
+}
+
 // void D3DDevice_DrawVertices(D3DDevice*, D3DPRIMITIVETYPE, UINT StartVertex,
 //                             UINT VertexCount) [0x821FB880]
 void D3DDevice_DrawVertices_hook(u32 device, u32 primitive, u32 start_vertex, u32 vertex_count) {
@@ -148,6 +163,7 @@ void D3DDevice_DrawIndexedVertices_hook(u32 device, u32 primitive, u32 base_vert
   call.base_vertex = i32(base_vertex);
   call.start_index = start_index;
   call.count = index_count;
+  CaptureDrawIndexBuffer(device, call);  // tasm-nx (tasm_renut_ib_at_draw)
   if (IsRecordingCommandBuffer(device))
     RecordDraw(device, call, 0, 0);
   else
@@ -171,6 +187,7 @@ void D3DDevice_DrawIndexedTessellatedVertices_hook(u32 device, u32 primitive, u3
   call.base_vertex = i32(base_vertex);
   call.start_index = start_index;
   call.count = index_count;
+  CaptureDrawIndexBuffer(device, call);  // tasm-nx (tasm_renut_ib_at_draw)
   if (IsRecordingCommandBuffer(device))
     RecordDraw(device, call, 0, 0);
   else

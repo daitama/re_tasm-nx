@@ -4712,6 +4712,25 @@ struct alignas(64) GeometryObject {
 };
 static_assert(sizeof(GeometryAnswer) == 64 && sizeof(GeometryObject) == 192);
 static bool GuestBytesReadable(const u8 *p, size_t len);  // tasm-nx: below; the index reads use it too
+// tasm-nx (tasm_renut_ib_at_draw): the draw's index buffer header words, as captured at the draw call when they were.
+inline bool CallIndexBuffer(const DrawCall &call, u32 ib_va, u32 &common, u32 &address, u32 &size) {
+  if (call.ib_captured) {
+    common = call.ib_common;
+    address = call.ib_address;
+    size = call.ib_size;
+    return true;
+  }
+  const auto *ib = GuestPtr<const d3d::IndexBuffer>(ib_va);
+  if (!ib)
+    return false;
+  common = u32(ib->resource.Common);
+  address = u32(ib->Address);
+  size = u32(ib->Size);
+  return true;
+}
+// tasm-nx (2026-12-02, diagnostic): why PrepareGeometry dropped a draw (the 10 s report's "geometry" count).
+std::atomic<uint64_t> g_tasm_geo_drop[6];  // 0 index unreadable, 1 index count, 2 range too wide, 3 markers only, 4 empty, 5 other
+void TasmGeoDrop(int why, const u8 *src, u32 count, u32 a = 0, u32 b = 0);
 namespace {
 // banjo-nx (2026-10-28, the heap): 32,768 (65,536): the d4 console run made 1,648 in twelve minutes of title and city,
 // and static tables come out of the heap a loader gives the NRO; the geometry objects below took the room.
@@ -5691,8 +5710,10 @@ bool ReadIndices(const u8 *src, u32 count, bool is32, u32 endian) {
   // tasm-nx (2026-12-01): an index buffer the game freed while its draw waited for the kick faulted the render thread
   // on the console (rex_crash.log: PrepareGeometry/SwapEndian reading unmapped guest 0x3F800000 and 0x4B737150). The draw
   // is skipped, as the vertex ranges' check does with their unreadable part. Host (Draw*UP) indices are always readable.
-  if (banjo::renut_gpu::VertexReadableCheckOn() && !GuestBytesReadable(src, size_t(count) * (is32 ? 4 : 2)))
+  if (banjo::renut_gpu::VertexReadableCheckOn() && !GuestBytesReadable(src, size_t(count) * (is32 ? 4 : 2))) {
+    TasmGeoDrop(0, src, count, is32);
     return false;
+  }
   g_indices.resize(count);
   if (is32) {
     SwapEndian(endian, src, g_indices.data(), size_t(count) * 4);
@@ -5712,8 +5733,10 @@ bool ReadIndices(const u8 *src, u32 count, bool is32, u32 endian) {
 bool ReadIndices16WithRange(const u8 *src, u32 count, u32 endian, u32 &lo, u32 &hi) {
   if (!src || count > kMaxDrawIndices || !count)
     return false;
-  if (banjo::renut_gpu::VertexReadableCheckOn() && !GuestBytesReadable(src, size_t(count) * 2))  // tasm-nx: as ReadIndices
+  if (banjo::renut_gpu::VertexReadableCheckOn() && !GuestBytesReadable(src, size_t(count) * 2)) {  // tasm-nx: as ReadIndices
+    TasmGeoDrop(0, src, count, 0);
     return false;
+  }
   g_indices.resize(count);
   const bool swap = endian == 1 || endian == 2;
   u32 *out = g_indices.data();
@@ -5998,13 +6021,12 @@ bool PrepareGeometry(const GuestDevice &device, const DrawCall &call, Geometry &
       endian = is32 ? 2 : 1;
       src = call.up_indices + size_t(call.start_index) * (is32 ? 4 : 2);
     } else {
-      const auto *ib = GuestPtr<const d3d::IndexBuffer>(device.U32(d3d::kDeviceOffsetIndexBuffer));
-      if (!ib)
+      u32 common = 0, ib_address = 0, ib_size = 0;
+      if (!CallIndexBuffer(call, device.U32(d3d::kDeviceOffsetIndexBuffer), common, ib_address, ib_size))
         return false;
-      const u32 common = ib->resource.Common;
       is32 = (common & d3d::kIndexBufferCommon32Bit) != 0;
       endian = d3d::IndexBufferEndian(common);
-      const u8 *base = AddressPtr(ib->Address);
+      const u8 *base = AddressPtr(ib_address);
       if (!base)
         return false;
       src = base + size_t(call.start_index) * (is32 ? 4 : 2);
@@ -6053,8 +6075,23 @@ bool PrepareGeometry(const GuestDevice &device, const DrawCall &call, Geometry &
       if (lo == UINT32_MAX)
         return false;  // markers only: nothing to draw
     }
-    if (hi - lo >= kMaxDrawVertices)
+    if (hi - lo >= kMaxDrawVertices) {
+      {  // tasm-nx (diagnostic): the buffer, its format and its first indices as read
+        static std::atomic<uint32_t> raw_logged{0};
+        if (raw_logged.fetch_add(1, std::memory_order_relaxed) < 16) {
+          const u8 *vb = detail::GuestVirtualBase();
+          RGPU_WARN("[tasm geo] range drop: ib {:X} start {} count {} is32 {} endian {} prim {} up {} | read: {} {} {} {} {} {} {} {} | raw bytes {:02X}{:02X}{:02X}{:02X} {:02X}{:02X}{:02X}{:02X}",
+                    src && src >= vb ? u64(src - vb) : 0, call.start_index, call.count, is32, endian, u32(call.primitive),
+                    call.up_indices != nullptr, g_indices.size() > 0 ? g_indices[0] : 0, g_indices.size() > 1 ? g_indices[1] : 0,
+                    g_indices.size() > 2 ? g_indices[2] : 0, g_indices.size() > 3 ? g_indices[3] : 0,
+                    g_indices.size() > 4 ? g_indices[4] : 0, g_indices.size() > 5 ? g_indices[5] : 0,
+                    g_indices.size() > 6 ? g_indices[6] : 0, g_indices.size() > 7 ? g_indices[7] : 0,
+                    src[0], src[1], src[2], src[3], src[4], src[5], src[6], src[7]);
+        }
+      }
+      TasmGeoDrop(2, src, call.count, lo, hi);
       return false;
+    }
     g.first_vertex = u32(int64_t(call.base_vertex) + lo);
     g.vertex_range = hi - lo + 1;
     max_index = hi - lo;
@@ -6130,12 +6167,11 @@ bool PrepareGeometry(const GuestDevice &device, const DrawCall &call, Geometry &
 bool DrawIndexKey(const GuestDevice &device, const DrawCall &call, IndexKey &key) {
   if (!call.indexed || call.up_indices || call.tessellation || call.count > kMaxDrawIndices)
     return false;
-  const auto *ib = GuestPtr<const d3d::IndexBuffer>(device.U32(d3d::kDeviceOffsetIndexBuffer));
-  if (!ib)
+  u32 common = 0, ib_address = 0, ib_size = 0;
+  if (!CallIndexBuffer(call, device.U32(d3d::kDeviceOffsetIndexBuffer), common, ib_address, ib_size))
     return false;
-  const u32 common = ib->resource.Common;
   const bool is32 = (common & d3d::kIndexBufferCommon32Bit) != 0;
-  const u8 *base = AddressPtr(ib->Address);
+  const u8 *base = AddressPtr(ib_address);
   if (!base)
     return false;
   key = IndexKey{base + size_t(call.start_index) * (is32 ? 4 : 2), call.count, call.primitive,
@@ -6255,16 +6291,17 @@ bool PrepareTessellation(const GuestDevice &device, const DrawCall &call, Geomet
     return false;
   }
   if (control_points) {
-    const auto *ib = GuestPtr<const d3d::IndexBuffer>(device.U32(d3d::kDeviceOffsetIndexBuffer));
-    const u8 *base = ib ? AddressPtr(ib->Address) : nullptr;
+    u32 ib_common = 0, ib_address = 0, ib_size = 0;
+    const bool have_ib = CallIndexBuffer(call, device.U32(d3d::kDeviceOffsetIndexBuffer), ib_common, ib_address, ib_size);
+    const u8 *base = have_ib ? AddressPtr(ib_address) : nullptr;
     if (!base || call.count < 3)
       return false;
-    const bool wide = (ib->resource.Common & d3d::kIndexBufferCommon32Bit) != 0;
+    const bool wide = (ib_common & d3d::kIndexBufferCommon32Bit) != 0;
     const u32 width = wide ? 4 : 2;
     const u32 first_byte = call.start_index * width;
     g_cp_fetch.src = base + (first_byte & ~3u);
     g_cp_fetch.size = (((first_byte & 3u) + call.count * width) + 3u) & ~3u;
-    g_cp_fetch.endian = d3d::IndexBufferEndian(ib->resource.Common);
+    g_cp_fetch.endian = d3d::IndexBufferEndian(ib_common);
     g_cp_fetch.word = (wide ? 2u : 1u) | ((first_byte & 3u) ? 4u : 0u);
     static uint32_t logged_lists = 0;
     if (LogLimited(logged_lists, 8))
@@ -6289,10 +6326,11 @@ bool PrepareTessellation(const GuestDevice &device, const DrawCall &call, Geomet
     // them).
     const u32 edges = triangles ? 3 : 4;
     // Without them, the maximum level.
-    const auto *ib = GuestPtr<const d3d::IndexBuffer>(device.U32(d3d::kDeviceOffsetIndexBuffer));
-    const u8 *base = ib ? AddressPtr(ib->Address) : nullptr;
+    u32 ib_common = 0, ib_address = 0, ib_size = 0;
+    const bool have_ib = CallIndexBuffer(call, device.U32(d3d::kDeviceOffsetIndexBuffer), ib_common, ib_address, ib_size);
+    const u8 *base = have_ib ? AddressPtr(ib_address) : nullptr;
     if (base && ReadIndices(base + size_t(call.start_index) * 4, patches * edges, true,
-                            d3d::IndexBufferEndian(ib->resource.Common))) {
+                            d3d::IndexBufferEndian(ib_common))) {
       float highest = 0.0f;
       for (u32 bits : g_indices) {
         float factor;
@@ -7387,8 +7425,9 @@ bool WholeRepeatHit(const GuestDevice &device, const DrawCall &call, const Shade
       return false;
   }
   if (call.indexed) {
-    const auto *ib = GuestPtr<const d3d::IndexBuffer>(device.U32(d3d::kDeviceOffsetIndexBuffer));
-    if (!ib || u32(ib->resource.Common) != r.ib[0] || u32(ib->Address) != r.ib[1] || u32(ib->Size) != r.ib[2] ||
+    u32 ib_common = 0, ib_address = 0, ib_size = 0;
+    const bool have_ib = CallIndexBuffer(call, device.U32(d3d::kDeviceOffsetIndexBuffer), ib_common, ib_address, ib_size);
+    if (!have_ib || ib_common != r.ib[0] || ib_address != r.ib[1] || ib_size != r.ib[2] ||
         call.count > r.index_total || call.start_index > r.index_total - call.count || !r.ci || !r.ci->copy ||
         r.ci->proven_flush != g_flush_serial)
       return false;
@@ -7464,6 +7503,11 @@ bool WholeGeometryTry(const GuestDevice &device, const DrawCall &call, const Sha
       if (!g || u32(g->resource.Common) != ib_words[0] || u32(g->Address) != ib_words[1] || u32(g->Size) != ib_words[2])
         ++g_ib_verify_differ;
     }
+  } else if (call.indexed && call.ib_captured) {
+    // tasm-nx (tasm_renut_ib_at_draw): the header as the draw call saw it.
+    ib_words[0] = call.ib_common;
+    ib_words[1] = call.ib_address;
+    ib_words[2] = call.ib_size;
   } else if (call.indexed) {
     ib = GuestPtr<const d3d::IndexBuffer>(device.U32(d3d::kDeviceOffsetIndexBuffer));
     if (ib) {
@@ -7474,7 +7518,7 @@ bool WholeGeometryTry(const GuestDevice &device, const DrawCall &call, const Sha
       ib_words[2] = u32(ib->Size);
     }
   }
-  const bool have_ib = recorded_ib || ib;
+  const bool have_ib = recorded_ib || ib || (call.indexed && call.ib_captured);
   const u32 active_mask = ActiveStreamsMask(layout, vs);  // deadpool-nx: layout.used_mask with the key off
   // banjo-nx (2026-10-27, geometry objects): the buffers' objects' copies, when they all answer (GeometryObjectsHit).
   const int geo_ab = banjo::renut_gpu::g_ab_off_plain;
@@ -7723,14 +7767,15 @@ void VerifyWholeGeometry(const GuestDevice &device, const DrawCall &call, const 
   u32 lo = call.start_vertex, hi = call.start_vertex + call.count - 1;
   bool ok = true;
   if (g.indexed) {
-    const auto *ib = GuestPtr<const d3d::IndexBuffer>(device.U32(d3d::kDeviceOffsetIndexBuffer));
-    const u32 common = ib->resource.Common;
+    u32 common = 0, ib_address = 0, ib_size = 0;
+    if (!CallIndexBuffer(call, device.U32(d3d::kDeviceOffsetIndexBuffer), common, ib_address, ib_size))
+      return;
     const bool is32 = (common & d3d::kIndexBufferCommon32Bit) != 0;
-    const u8 *src = AddressPtr(ib->Address) + size_t(call.start_index) * (is32 ? 4 : 2);
+    const u8 *src = AddressPtr(ib_address) + size_t(call.start_index) * (is32 ? 4 : 2);
     if (!ReadIndices(src, call.count, is32, d3d::IndexBufferEndian(common)))
       return;
     // The whole copy's indices from the draw's first: the guest's as they are.
-    const IndexKey key{AddressPtr(ib->Address), u32(ib->Size) / (is32 ? 4u : 2u), kWholeIndexPrimitive,
+    const IndexKey key{AddressPtr(ib_address), ib_size / (is32 ? 4u : 2u), kWholeIndexPrimitive,
                        d3d::IndexBufferEndian(common), is32};
     if (auto *entry = g_index_memo.Get(g_index_cache, key, false); entry && entry->second.copy) {
       const u8 *copy = static_cast<const u8 *>(entry->second.copy.cpu);
@@ -9400,9 +9445,9 @@ ExportRead DrawNeedsExportFlush(const GuestDevice &device, const DrawCall &call,
   // before, set it as well. N&B's water computes them with memexport before
   // each draw, and waiting for them was two GPU round trips a frame.
   if (call.indexed && !call.up_indices && !call.tessellation) {
-    const auto *ib = GuestPtr<const d3d::IndexBuffer>(device.U32(d3d::kDeviceOffsetIndexBuffer));
-    if (ib) {
-      if (const u32 found_slots = PendingExportSlotsMemo(kExportAnswerIndex, ib->Address, ib->Size))
+    u32 ib_common = 0, ib_address = 0, ib_size = 0;
+    if (CallIndexBuffer(call, device.U32(d3d::kDeviceOffsetIndexBuffer), ib_common, ib_address, ib_size)) {
+      if (const u32 found_slots = PendingExportSlotsMemo(kExportAnswerIndex, ib_address, ib_size))
         return found(ExportRead::Index, found_slots);
     }
   }
@@ -10693,6 +10738,20 @@ void FinishRecordingLocked(VideoState &) {
 // at the end of a heap allocation, or a buffer freed between the draw and the kick): on the Xbox 360 the GPU reads
 // whatever is there, here the read faulted the render thread in ConvertVertices (dishonored-nx: guest 0x9192B000, its
 // rex_crash.log of 2026-10-29). Host memory (a draw's copied user-pointer vertices) is always readable.
+void TasmGeoDrop(int why, const u8 *src, u32 count, u32 a, u32 b) {
+  g_tasm_geo_drop[why].fetch_add(1, std::memory_order_relaxed);
+  static std::atomic<uint32_t> logged[6];
+  if (logged[why].fetch_add(1, std::memory_order_relaxed) < 12) {
+    rex::memory::Memory *memory = REX_KERNEL_MEMORY();
+    const u8 *vbase = detail::GuestVirtualBase();
+    const u8 *pbase = detail::GuestPhysicalBase();
+    const long long gv = src && src >= vbase ? (long long)(src - vbase) : -1;
+    const long long gp = src && src >= pbase ? (long long)(src - pbase) : -1;
+    (void)memory;
+    RGPU_WARN("[tasm geo] draw dropped ({}): src {} (guest virtual {:X}, physical {:X}), count {}, a {} b {} (totals: unreadable {} range {})", why == 0 ? "index bytes unreadable" : why == 2 ? "vertex range too wide" : "other", (const void *)src, gv, gp, count, a, b, g_tasm_geo_drop[0].load(), g_tasm_geo_drop[2].load());
+  }
+}
+
 static bool GuestBytesReadable(const u8 *p, size_t len) {
   if (!p || !len)
     return true;
@@ -14765,6 +14824,14 @@ REXCVAR_DEFINE_INT32(tasm_renut_resolve_fixed16_bias_delta, -1, "TASM/Renut",
 int TasmResolveFixed16BiasDelta() {
   static const int d = REXCVAR_GET(tasm_renut_resolve_fixed16_bias_delta);
   return d;
+}
+REXCVAR_DEFINE_BOOL(tasm_renut_ib_at_draw, true, "TASM/Renut",
+                    "The index buffer's header (format, endian, address) taken when the game calls the draw, not read "
+                    "again on the render thread (TASM reuses the header for the next buffer)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+bool TasmIbAtDrawOn() {
+  static const bool on = REXCVAR_GET(tasm_renut_ib_at_draw);
+  return on;
 }
 REXCVAR_DEFINE_BOOL(tasm_renut_resolve_level_skip, true, "TASM/Renut",
                     "A colour resolve into a mip level the host destination does not have (a render target's host "

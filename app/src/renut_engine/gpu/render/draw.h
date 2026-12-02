@@ -59,6 +59,14 @@ struct DrawCall {
   u32 up_vertex_count = 0;
   const u8 *up_indices = nullptr;
   bool up_indices_32 = false;
+  // tasm-nx (2026-12-02, tasm_renut_ib_at_draw): the index buffer's header words as they were when the game called the
+  // draw (game thread). The render thread read the D3DIndexBuffer later, by which time TASM had set the same header up
+  // for another buffer: 16-bit indices read as 32-bit (Common of one use, Address of another), the city's one-frame
+  // spikes and ~1 % of its draws dropped as "geometry".
+  bool ib_captured = false;
+  u32 ib_common = 0;
+  u32 ib_address = 0;
+  u32 ib_size = 0;
 };
 
 // Reads the guest vertex buffers (and vertex fetch buffers) the draws recorded
@@ -527,5 +535,8 @@ struct StreamCacheMemory {
   size_t index_ranges = 0;
 };
 StreamCacheMemory StreamCacheMemoryLocked();
+
+// tasm-nx (tasm_renut_ib_at_draw): the draw hooks take the index buffer header at the call (DrawCall::ib_captured).
+bool TasmIbAtDrawOn();
 
 } // namespace renut::gpu
