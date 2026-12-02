@@ -154,12 +154,17 @@ constexpr u32 kVdGlobalDeviceImportSlot = 0x82000780;  // tasm-nx: the title's V
 // The device's gamma (+0x3A84 here: red, green, blue, 256 words each) for the display to pick up (StoreGamma; the
 // Swap hook hands it to Video::NoteGameGamma). dmc_devil-nx (527367bb): named once for both (its remap changed the
 // two by hand; this was defined after the Swap hook, which used the literal).
-constexpr u32 kDeviceOffsetGammaRamp = 0x3A84;  // katamari-nx: 0x3A9C->0x3A84
+constexpr u32 kDeviceOffsetGammaRamp = 0x3C30;  // katamari-nx: 0x3A9C->0x3A84; tasm-nx: 0x3C30 (SetGammaRamp sub_827E0FD8 and
+// SetPWLGamma sub_827E10C0 compare and copy 1536 bytes at device + 15408)
 // SetScalerParameters' copy of the scaler parameters (14 words; the Swap's crop reads its source rect from it when
 // the game passes none), and the word StoreGamma ORs 2 into when the ramp changes (InitializePresentationParameters
 // sets it to ~0). dmc_devil-nx (527367bb): each named once (its remap changed the Swap's and StoreGamma's by hand).
 constexpr u32 kDeviceOffsetScalerParameters = 0x3584;  // katamari-nx: 0x359C->0x3584
-constexpr u32 kDeviceOffsetGammaUpdateFlags = 0x412C;  // katamari-nx: 0x4144->0x412C
+constexpr u32 kDeviceOffsetGammaUpdateFlags = 0x42DC;  // katamari-nx: 0x4144->0x412C; tasm-nx: 0x42DC (both OR 2 into +17116)
+// tasm-nx: the display's pending gamma copy (address, then the word whose top bit says it was taken): +24364 / +24368 in
+// both of TASM's setters (Katamari +0x5D90 / +0x5D94).
+constexpr u32 kDeviceOffsetGammaPending = 0x5F2C;
+constexpr u32 kDeviceOffsetGammaPendingFlags = 0x5F30;
 // dmc_devil-nx: the private fields d3d_native.h names too, checked to be one place (equality, not values).
 static_assert(kDeviceOffsetFlags == native::off::Flags);
 static_assert(kDeviceOffsetFlags2 == native::off::Flags1);
@@ -1230,12 +1235,12 @@ void StoreGamma(native::Device d, const be_u16 (&corrected)[768]) {
     return;
   if (KeGetCurrentProcessType() != 2) {
     // The display's pending copy takes the previous ramp first.
-    const u32 pending = d.W(0x5D90);
-    if (pending && !(d.W(0x5D94) & 0x80000000u)) {
+    const u32 pending = d.W(kDeviceOffsetGammaPending);
+    if (pending && !(d.W(kDeviceOffsetGammaPendingFlags) & 0x80000000u)) {
       if (auto *dest = GuestPtr<u8>(pending))
         std::memcpy(dest, d.bytes + kDeviceOffsetGammaRamp, sizeof(corrected));
     }
-    d.SetW(0x5D94, d.W(0x5D94) | 0x80000000u);
+    d.SetW(kDeviceOffsetGammaPendingFlags, d.W(kDeviceOffsetGammaPendingFlags) | 0x80000000u);
   }
   std::memcpy(d.bytes + kDeviceOffsetGammaRamp, corrected, sizeof(corrected));
   d.SetW(kDeviceOffsetGammaUpdateFlags, d.W(kDeviceOffsetGammaUpdateFlags) | 2);  // katamari-nx: 0x4144->0x412C
@@ -1526,6 +1531,22 @@ DEADPOOL_RENUT_HOOK(sub_827EF700, RingBufferDeviceAllocate_hook);  // D3D_RingBu
 DEADPOOL_RENUT_HOOK(sub_827EFE10, AllocateInlineData_hook);  // D3D_CDevice_AllocateInlineData  // TASM: Deadpool sub_82DA8988
 DEADPOOL_RENUT_HOOK(sub_827DD1A0, D3DDevice_SetRingBufferParameters_hook);  // D3DDevice_SetRingBufferParameters  // TASM: Deadpool sub_82DAA380
 DEADPOOL_RENUT_HOOK(sub_827EA2C0, D3DDevice_Swap_hook);  // D3DDevice_Swap  // TASM: Deadpool sub_82DA3DC8
+// tasm-nx (2026-12-02): TASM's D3DDevice_SetGammaRamp (sub_827E0FD8) and D3DDevice_SetPWLGamma (sub_827E10C0), both
+// (device, flags, ramp): the game's own code runs (the gamma table helper sub_8298C158 with VdGetCurrentDisplayGamma, then
+// StoreGamma's work at device + kDeviceOffsetGammaRamp, the same 10-bit-in-the-top words NoteGameGamma reads); the hooks
+// only note which form the ramp is in for the Swap's Video::NoteGameGamma. Katamari's sub_824DE218 / sub_824DE2F8 above
+// are a label inside another function in TASM: the brightness screen's ramp never reached the present (its logo stayed
+// at 2-3 / 255).
+DEADPOOL_RENUT_HOOK_RAW(sub_827E0FD8) {  // D3DDevice_SetGammaRamp
+  g_gamma_piecewise = false;
+  RGPU_INFO("[tasm gamma] SetGammaRamp device {:08X} flags {:X} ramp {:08X}", ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
+  __imp__sub_827E0FD8(ctx, base);
+}
+DEADPOOL_RENUT_HOOK_RAW(sub_827E10C0) {  // D3DDevice_SetPWLGamma
+  g_gamma_piecewise = true;
+  RGPU_INFO("[tasm gamma] SetPWLGamma device {:08X} flags {:X} ramp {:08X}", ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
+  __imp__sub_827E10C0(ctx, base);
+}
 DEADPOOL_RENUT_HOOK(sub_827EFA90, BlockOnFence_hook);  // D3D_CDevice_BlockOnFence  // TASM: Deadpool sub_82DA8BB8
 DEADPOOL_RENUT_HOOK(sub_827DCD98, CBlocker_Check_hook);  // D3D_CBlocker_Check  // TASM: Deadpool sub_82D92290
 DEADPOOL_RENUT_HOOK(sub_827F12B8, IsFencePending_hook);  // D3DDevice_IsFencePending  // TASM: Deadpool sub_82DAA138
