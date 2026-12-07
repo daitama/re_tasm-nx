@@ -415,16 +415,61 @@ void ReleaseGuestShaderLocked(u32 shader_va) {
   ForgetShader(shader_va);
 }
 
+REXCVAR_DEFINE_BOOL(tasm_declaration_content, true, "Banjo/Renut",
+                    "tasm-nx: the game loads vertex declarations in place with its assets (no Create call, no Release) "
+                    "and streaming puts another one at the same address: SetVertexDeclaration compares the object's "
+                    "elements with those its record was made of, and makes it again when they changed. false: the first "
+                    "ones seen at an address, as before (exploded skinned meshes). Read at start")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(tasm_declaration_check, false, "Banjo/Renut",
+                    "tasm-nx diagnostic: every lookup of a vertex declaration compares the kept record with the game's "
+                    "own object and logs a difference");
+
 namespace {
 std::unordered_map<u32, std::unique_ptr<VertexDeclarationRecord>> g_guest_declarations;
+std::unordered_map<u32, const char *> g_declaration_origin;  // tasm_declaration_check alone
+
+// tasm-nx (tasm_declaration_check): the record against the object's own elements in guest memory, at a lookup.
+void CheckGuestDeclaration(u32 va, const VertexDeclarationRecord &record) {
+  static uint64_t checked = 0, wrong = 0;
+  ++checked;
+  const auto *words = GuestPtr<const be_u32>(va);
+  const auto *now = GuestPtr<const GuestVertexElement>(va + 52);
+  if (!words || !now)
+    return;
+  const u32 count = u32(words[24 / 4]);
+  bool same = true;
+  u32 n = 0;
+  for (; n < 64 && (!count || n < count) && u32(now[n].Stream) != 0xFF && u32(now[n].Type) != kDeclTypeUnused; ++n)
+    same = same && n < record.elements.size() && !std::memcmp(&now[n], &record.elements[n], sizeof(now[n]));
+  same = same && n == record.elements.size();
+  if (same)
+    return;
+  if (wrong++ >= 200)
+    return;
+  const auto text = [](const GuestVertexElement *e, u32 k) {
+    std::string out;
+    for (u32 i = 0; i < k && i < 20; ++i)
+      out += fmt::format(" s{}+{}:{:06X}:{}.{}", u32(e[i].Stream), u32(e[i].Offset), u32(e[i].Type), e[i].Usage,
+                         e[i].UsageIndex);
+    return out;
+  };
+  const auto origin = g_declaration_origin.find(va);
+  RGPU_WARN("[renut] declaration {:08X} (made by {}): the record is not the object's ({} of {} lookups); record{} | "
+            "object: common {:08X} count {}{}", va, origin == g_declaration_origin.end() ? "?" : origin->second, wrong,
+            checked, text(record.elements.data(), u32(record.elements.size())), u32(words[0]), count, text(now, n));
+}
 }  // namespace
 
 const VertexDeclarationRecord *FindGuestDeclarationLocked(u32 declaration_va) {
   if (!declaration_va)
     return nullptr;
   auto it = g_guest_declarations.find(declaration_va);
-  if (it != g_guest_declarations.end())
+  if (it != g_guest_declarations.end()) {
+    if (REXCVAR_GET(tasm_declaration_check)) [[unlikely]]
+      CheckGuestDeclaration(declaration_va, *it->second);
     return it->second.get();
+  }
 
   // On-the-fly decode of guest D3DVertexDeclaration object (e.g. internal device declarations)
   const auto *words = GuestPtr<const be_u32>(declaration_va);
@@ -451,6 +496,8 @@ const VertexDeclarationRecord *FindGuestDeclarationLocked(u32 declaration_va) {
   BuildDeclarationLayout(*declaration);
   const auto *ptr = declaration.get();
   g_guest_declarations[declaration_va] = std::move(declaration);
+  if (REXCVAR_GET(tasm_declaration_check)) [[unlikely]]
+    g_declaration_origin[declaration_va] = "lookup";
   return ptr;
 }
 
@@ -478,6 +525,12 @@ void BuildDeclarationLayout(VertexDeclarationRecord &declaration) {
   for (u32 s = 0; s < kMaxVertexStreams; ++s)
     mix(declaration.layout.streams[s].host_stride);
   declaration.layout_hash = hash;
+  // tasm-nx: the converted copies depend on where the elements come from as well (stream_hash).
+  for (const GuestVertexElement &e : declaration.elements) {
+    mix((uint64_t(u16(e.Stream)) << 48) | (uint64_t(u16(e.Offset)) << 32) | u32(e.Type));
+    mix((uint64_t(e.Usage) << 8) | e.UsageIndex);
+  }
+  declaration.stream_hash = hash;
   // banjo-nx (2026-10-23, batch 6): VertexDeclarationRecord::stream_order.
   u32 seen = 0;
   declaration.stream_count = 0;
@@ -1150,20 +1203,104 @@ BANJO_RENUT_UNHOOKED_HOOK(sub_826375A0, XGRegisterPixelShader_hook);  // XGRegis
 
 namespace {
 
-void RegisterGuestDeclaration(u32 declaration_va, const GuestVertexElement *elements) {
+// tasm-nx (tasm_declaration_content): what the last record made for each address was made of.
+LeanSharedMutex g_declaration_contents_mutex;
+std::unordered_map<u32, uint64_t> g_declaration_contents;
+// The same by a slot of the address, read without the lock; a slot holds the content of whichever address came last (the
+// content hash has the address in it).
+constexpr u32 kDeclarationSlotBits = 10;
+std::atomic<uint64_t> g_declaration_slots[1u << kDeclarationSlotBits];
+std::atomic<uint64_t> &DeclarationSlot(u32 va) {
+  return g_declaration_slots[(va * 2654435761u) >> (32 - kDeclarationSlotBits)];
+}
+
+u32 GuestDeclarationElements(const be_u32 *words, const GuestVertexElement *elements) {
+  const u32 count = u32(words[24 / 4]);
+  const u32 limit = count ? std::min<u32>(count, 64) : 64;
+  u32 n = 0;
+  while (n < limit && u32(elements[n].Stream) != 0xFF && u32(elements[n].Type) != kDeclTypeUnused)
+    ++n;
+  return n;
+}
+
+// The object's address and elements, 0 for none (no declaration there).
+uint64_t GuestDeclarationContent(u32 va) {
+  const auto *words = GuestPtr<const be_u32>(va);
+  const auto *elements = GuestPtr<const GuestVertexElement>(va + 52);
+  if (!words || !elements || (u32(words[0]) & 0x1F) != u32(d3d::ResourceType::VertexDeclaration))
+    return 0;
+  const u32 n = GuestDeclarationElements(words, elements);
+  if (!n)
+    return 0;
+  static_assert(sizeof(GuestVertexElement) == 12);
+  uint64_t h = 0xCBF29CE484222325ull ^ va ^ (uint64_t(n) << 32);
+  const char *p = reinterpret_cast<const char *>(elements);
+  for (u32 i = 0; i < n; ++i, p += 12) {
+    uint64_t a;
+    u32 b;
+    std::memcpy(&a, p, 8);
+    std::memcpy(&b, p + 8, 4);
+    h = (h ^ a) * 0x9E3779B97F4A7C15ull;
+    h = (h ^ (h >> 29) ^ b) * 0xBF58476D1CE4E5B9ull;
+  }
+  h ^= h >> 32;
+  return h ? h : 1;
+}
+
+void RegisterGuestDeclaration(u32 declaration_va, const GuestVertexElement *elements, const char *origin) {
   auto declaration = std::make_shared<VertexDeclarationRecord>();
   declaration->x360.resource.Common = u32(d3d::ResourceType::VertexDeclaration);
   declaration->self_va = declaration_va;
   for (u32 i = 0; i < 64 && u32(elements[i].Stream) != 0xFF && u32(elements[i].Type) != kDeclTypeUnused; ++i)
     declaration->elements.push_back(elements[i]);
   BuildDeclarationLayout(*declaration);
-  render_thread::Queue([declaration_va, declaration] {
+  // Noted and queued together, so that two threads' changes of one address are noted in the order they are made.
+  std::unique_lock lock(g_declaration_contents_mutex);
+  const uint64_t content = GuestDeclarationContent(declaration_va);
+  g_declaration_contents[declaration_va] = content;
+  DeclarationSlot(declaration_va).store(content, std::memory_order_release);
+  render_thread::Queue([declaration_va, declaration, origin] {
+    if (REXCVAR_GET(tasm_declaration_check)) [[unlikely]]
+      g_declaration_origin[declaration_va] = origin;
     ReleaseGuestDeclarationLocked(declaration_va);
     g_guest_declarations[declaration_va] = std::make_unique<VertexDeclarationRecord>(*declaration);
   });
 }
 
 }  // namespace
+
+void renut::gpu::NoteDeclarationSet(u32 declaration_va) {
+  static const bool on = REXCVAR_GET(tasm_declaration_content);
+  if (!on || !declaration_va)
+    return;
+  const uint64_t content = GuestDeclarationContent(declaration_va);
+  if (!content || DeclarationSlot(declaration_va).load(std::memory_order_acquire) == content)
+    return;
+  bool known;
+  {
+    std::shared_lock lock(g_declaration_contents_mutex);
+    const auto it = g_declaration_contents.find(declaration_va);
+    known = it != g_declaration_contents.end() && it->second == content;
+  }
+  if (known) {
+    DeclarationSlot(declaration_va).store(content, std::memory_order_release);
+    return;
+  }
+  // At most 64, copied with an end: RegisterGuestDeclaration reads to the end, which an object's elements need not have.
+  GuestVertexElement elements[65];
+  const auto *from = GuestPtr<const GuestVertexElement>(declaration_va + 52);
+  const u32 n = GuestDeclarationElements(GuestPtr<const be_u32>(declaration_va), from);
+  std::copy(from, from + n, elements);
+  elements[n].Stream = u16(0xFF);
+  elements[n].Type = kDeclTypeUnused;
+  RegisterGuestDeclaration(declaration_va, elements, "SetVertexDeclaration");
+}
+
+void renut::gpu::ForgetDeclarationContent(u32 declaration_va) {
+  std::unique_lock lock(g_declaration_contents_mutex);
+  if (g_declaration_contents.erase(declaration_va))
+    DeclarationSlot(declaration_va).store(0, std::memory_order_release);
+}
 
 // void XGRegisterVertexShader(D3DVertexShader*, void *pPhysicalPart) [sub_82D9E680]
 DEADPOOL_RENUT_HOOK_RAW(sub_829410E0) {  // TASM: Deadpool sub_82D9E680
@@ -1185,7 +1322,7 @@ DEADPOOL_RENUT_HOOK_RAW(sub_8293E570) {  // TASM: Deadpool sub_82D9CF78
   __imp__sub_8293E570(ctx, base);
   const u32 declaration = ctx.r3.u32;
   if (const auto *elements = declaration ? GuestPtr<const GuestVertexElement>(elements_va) : nullptr)
-    RegisterGuestDeclaration(declaration, elements);
+    RegisterGuestDeclaration(declaration, elements, "CreateVertexDeclaration");
 }
 
 // void D3D_FVFToVertexDeclaration(DWORD FVF, D3DVertexDeclaration *pDecl) [sub_82D9AD70]
@@ -1193,7 +1330,7 @@ DEADPOOL_RENUT_HOOK_RAW(sub_8293B020) {  // TASM: Deadpool sub_82D9AD70
   const u32 declaration = ctx.r4.u32;
   __imp__sub_8293B020(ctx, base);
   if (const auto *elements = declaration ? GuestPtr<const GuestVertexElement>(declaration + 52) : nullptr)
-    RegisterGuestDeclaration(declaration, elements);
+    RegisterGuestDeclaration(declaration, elements, "FVFToVertexDeclaration");
 }
 
 // void D3DVertexShader_Bind(D3DVertexShader *pShader, DWORD Flags,

@@ -33,6 +33,7 @@ struct VertexDeclarationRecord {
   // order were past the layout's 512 bytes of streams, on its ninth and tenth lines: 1.6 % of the render thread in the
   // c4 console run at declaration changes).
   uint64_t layout_hash = 0;  // identifies the host input layout for pipeline keys
+  uint64_t stream_hash = 0;  // tasm-nx: and the guest elements it is converted from, for the converted copies' keys
   // banjo-nx (2026-10-23, batch 6): the streams its elements read (below kMaxVertexStreams), each once, in the order of
   // their first element (render/draw.cpp DrawNeedsExportFlush walked the elements at every draw). BuildDeclarationLayout.
   u8 stream_order[kMaxVertexStreams] = {};
@@ -173,6 +174,10 @@ const VertexDeclarationRecord *DeclarationWithShaderInputsLocked(const VertexDec
 // Requires State().mutex.
 const VertexDeclarationRecord *FindGuestDeclarationLocked(u32 declaration_va);
 void ReleaseGuestDeclarationLocked(u32 declaration_va);
+// tasm-nx (tasm_declaration_content, d3d/hooks/shader.cpp), both on the game's threads: a declaration is set on the
+// device (its record is made again if the object at that address is another one now); an object is released.
+void NoteDeclarationSet(u32 declaration_va);
+void ForgetDeclarationContent(u32 declaration_va);
 
 // The shader's host object, building it on first call. nullptr if the shader
 // is missing from the cache or creation failed. Requires State().mutex.

@@ -1847,6 +1847,7 @@ BANJO_RENUT_HOOK(sub_824D0D38, GetMipTailLevelOffsetCoords_hook);  // D3D_GetMip
 
 DEADPOOL_RENUT_HOOK_RAW(sub_827E68F8) {  // TASM: Deadpool sub_82D918F8
   const u32 resource = ctx.r3.u32;
+  ForgetDeclarationContent(resource);
   render_thread::Queue([resource] {
     ReleaseHostSurfaceLocked(resource);
     ReleaseHostTextureLocked(resource);

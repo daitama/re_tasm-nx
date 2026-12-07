@@ -17,6 +17,7 @@
 
 #include "renut_engine/gpu/d3d/d3d_native.h"
 #include "renut_engine/gpu/guest/guest_memory.h"
+#include "renut_engine/gpu/guest/resources.h"  // tasm-nx: NoteDeclarationSet
 #include "renut_engine/gpu/banjo_renut_tuning.h"  // blur-nx (2026-11-10, port 76; its key 213): OcclusionQueriesOn
 #include "renut_engine/gpu/log.h"
 #include "renut_engine/gpu/render/surfaces.h"  // blur-nx (2026-11-10, port 76; its key 215): NoteSurfaceHeader
@@ -307,6 +308,7 @@ void D3DDevice_SetIndices_hook(u32 device, u32 index_buffer) {
 
 // void D3DDevice_SetVertexDeclaration(D3DDevice*, D3DVertexDeclaration*) [0x821D5060]
 void D3DDevice_SetVertexDeclaration_hook(u32 device, u32 declaration) {
+  NoteDeclarationSet(declaration);  // tasm-nx
   native::SetVertexDeclaration(native::DeviceAt(device), declaration);
 }
 

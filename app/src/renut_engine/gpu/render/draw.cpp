@@ -12410,7 +12410,7 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   Geometry geometry;
   CachedStream *whole_copies[kMaxVertexStreams] = {};
   const bool whole = WholeGeometryLocked(device, call, *vs, shader_strides, declaration->layout,
-                                         declaration->layout_hash, geometry, whole_copies);
+                                         declaration->stream_hash, geometry, whole_copies);
   if (!whole && !PrepareGeometry(device, call, geometry))
     return FastMiss(kFastGeometry);
   // banjo-nx (2026-10-27, render thread night, A/B 30): a whole-buffer draw whose vertex shader never reads the vertex
@@ -13334,9 +13334,9 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   if (whole ? !BindWholeStreams(declaration->layout, whole_copies, base_draw ? 0u : geometry.whole_base,
                                 geometry.zero_stride_mask)
             : export_streams ? !BindStreams(device, call, *vs, shader_strides, declaration->layout,
-                                            declaration->layout_hash, geometry, export_gpu_streams, nullptr)
+                                            declaration->stream_hash, geometry, export_gpu_streams, nullptr)
                              : !BindStreams(device, call, *vs, shader_strides, declaration->layout,
-                                            declaration->layout_hash, geometry, GpuStreams{}, nullptr))
+                                            declaration->stream_hash, geometry, GpuStreams{}, nullptr))
     return -1;
   if (targets_changed || (key_inputs && banjo::renut_gpu::DiagGpuShadersOn()) || SasrtProfileVsOn())
     f.profile_label = UINT32_MAX;  // the label reads the targets (and with the shaders' breakdown the shader and key)
@@ -14858,6 +14858,10 @@ REXCVAR_DEFINE_INT32(tasm_capture_repeat_s, 0, "TASM/Diagnostics",
                      "Frame capture: after the s4ep2_capture_auto_s capture, another every this many seconds (0: none)")
     .range(0, 600)
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(tasm_capture_host_buffers, false, "TASM/Diagnostics",
+                    "Frame capture: the host vertex streams and indices each indexed strip draw of 64 indices or more bound, "
+                    "read when the GPU is done with the frame (host_<draw>_*.bin.zst; their layout in index.txt)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(tasm_capture_repeat_n, 0, "TASM/Diagnostics", "Frame capture: how many repeated captures at most")
     .range(0, 64)
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
@@ -15270,11 +15274,52 @@ std::string S4DumpGuestLocked(u32 address, u32 bytes, const char *what) {
                      take < bytes ? " (first 4 MB)" : "");
 }
 
+// tasm-nx (2026-12-07, tasm_capture_host_buffers): what a draw bound, read once its slot's fence has been waited (what the
+// GPU read, if nothing wrote it meanwhile), to compare with the guest bytes the draw's record names.
+struct TasmHostRange {
+  plume::RenderBuffer *buffer;
+  uint64_t offset, bytes;
+  std::filesystem::path file;
+};
+std::vector<TasmHostRange> g_tasm_host_ranges[kFramesInFlight];
+void TasmCaptureHostLocked(const DrawCall &call, const Geometry &g, const HostVertexLayout &layout) {
+  using namespace s4cap;
+  static const bool on = REXCVAR_GET(tasm_capture_host_buffers);
+  if (!on || !g_active || !g_draw)
+    return;
+  const u32 n = g_draw - 1;  // S4CaptureDrawLocked counted this draw
+  g_index += fmt::format("  call: start index {} base vertex {} count {} | host {} first index {} first vertex {} range {}\n",
+                         call.start_index, call.base_vertex, call.count, g.whole ? "whole" : "range", g.first_index,
+                         g.first_vertex, g.vertex_range);
+  if (!g.indexed || call.primitive != 6 || g.index_count < 64)
+    return;
+  auto &list = g_tasm_host_ranges[State().frame];
+  const auto &iv = g.index_view;
+  list.push_back({const_cast<plume::RenderBuffer *>(iv.buffer.ref), iv.buffer.offset, iv.size,
+                  g_dir / fmt::format("host_{:04}_index{}.bin.zst", n, iv.format == plume::RenderFormat::R32_UINT ? 32 : 16)});
+  for (u32 i = 0; i < g_bound_stream_count; ++i) {
+    const BoundStreamRecord &r = g_bound_stream_list[i];
+    const u32 slot = u32(r.slot >> 8);
+    list.push_back({const_cast<plume::RenderBuffer *>(r.buffer), r.offset, r.size_stride >> 32,
+                    g_dir / fmt::format("host_{:04}_s{}.bin.zst", n, slot)});
+    g_index += fmt::format("  host stream {} stride {} bytes {}:", slot, u32(r.size_stride), r.size_stride >> 32);
+    if (slot < kMaxVertexStreams)
+      for (const HostVertexElement &e : layout.streams[slot].elements)
+        g_index += fmt::format(" {}.{}@{}<-{} size {} fmt {} conv {}", e.usage, e.usage_index, e.host_offset, e.guest_offset,
+                               e.host_size, int(e.host_format), int(e.conversion));
+    g_index += "\n";
+  }
+}
+
 // The slot fence has been waited: the readbacks to the writer.
 void S4CaptureCompleteLocked(uint32_t slot) {
   using namespace s4cap;
   if (slot >= kFramesInFlight)
     return;
+  for (TasmHostRange &r : g_tasm_host_ranges[slot])
+    if (const auto *data = r.buffer ? static_cast<const u8 *>(r.buffer->map()) : nullptr)
+      Queue(std::move(r.file), std::vector<u8>(data + r.offset, data + r.offset + r.bytes));
+  g_tasm_host_ranges[slot].clear();
   std::vector<Pending> &list = g_pending[slot];
   if (list.empty())
     return;
@@ -16414,7 +16459,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   // banjo-nx (2026-10-26, API-level stage 2): from whole-buffer copies when every stream and the indices have one.
   CachedStream *whole_copies[kMaxVertexStreams] = {};
   const bool whole = WholeGeometryLocked(device, call, *vs, shader_strides, declaration->layout,
-                                         declaration->layout_hash, geometry, whole_copies);
+                                         declaration->stream_hash, geometry, whole_copies);
   whole_seq = whole ? index_hint.seq : 0;  // banjo-nx (2026-10-26, stage 4): see likely_whole
   if (whole) {
     ++g_whole_draws;
@@ -16440,7 +16485,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   StreamSource stream_sources[kMaxVertexStreams];  // banjo-nx (2026-10-23, batch 6): BindStreams takes them
   const u32 prefetch_stream_count =
       whole ? 0u
-            : DrawStreamKeys(device, call, *vs, shader_strides, declaration->layout, declaration->layout_hash, geometry,
+            : DrawStreamKeys(device, call, *vs, shader_strides, declaration->layout, declaration->stream_hash, geometry,
                              prefetch_streams, stream_sources);
   for (u32 i = 0; i < prefetch_stream_count; ++i)
     g_stream_memo.PrefetchSlot(prefetch_streams[i]);
@@ -17020,7 +17065,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   }
 
   if (whole ? !BindWholeStreams(declaration->layout, whole_copies, geometry.whole_base, geometry.zero_stride_mask)
-            : !BindStreams(device, call, *vs, shader_strides, declaration->layout, declaration->layout_hash, geometry,
+            : !BindStreams(device, call, *vs, shader_strides, declaration->layout, declaration->stream_hash, geometry,
                            gpu_streams, stream_sources)) {
     return false;
   }
@@ -17121,6 +17166,8 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   // sasrt-nx (2026-11-08, sasrt_gpu_exp_export_twice): a memexport draw drawn twice (the second writes the same bytes).
   const bool export_twice = g_ds_keys.export_twice;
   for (int pass = 0; pass < (export_count && export_twice ? 2 : 1); ++pass) {
+  if (S4CaptureActive()) [[unlikely]]
+    TasmCaptureHostLocked(call, geometry, declaration->layout);  // tasm-nx
   if (geometry.indexed) {
     SetIndexBuffer(cmd, geometry.index_view);
     // banjo-nx: instanced for a tessellation grid (banjo_gpu_tess_grid); 1 for every other indexed draw.
