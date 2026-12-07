@@ -140,7 +140,7 @@ REXCVAR_DEFINE_STRING(banjo_renut_diag_blend_skip_exclude, "", "Banjo/Renut",
                       "Diagnostic: pixel shader hashes (hex, comma separated) banjo_gpu_blend_skip leaves alone");
 
 // banjo-nx (2026-10-20, from sa2-nx): see DrawStateLocked.
-REXCVAR_DEFINE_BOOL(banjo_renut_chain_reuse, false,  // tasm-nx: off with banjo_renut_all_surface_headers (it reads the live header)
+REXCVAR_DEFINE_BOOL(banjo_renut_chain_reuse, true,  // tasm-nx: on again 2026-12-07 (a changed header counts as changed targets)
                     "Banjo/Enhancements",
                     "ON again since 2026-10-26 (incremental draw state; in-run A/B target 20 turns it off for a half): "
                     "its checks are one AND each, nothing is copied for a texture miss, and the replayed draws give "
@@ -11286,7 +11286,12 @@ void SurfaceDescWords(u32 va, u32 out[4]) {
   out[0] = out[1] = out[2] = out[3] = 0;
   if (!va)
     return;
-  if (const auto *desc = GuestPtr<const d3d::SurfaceDesc>(va + sizeof(d3d::Resource))) {
+  // tasm-nx: the replayed operation's own header first, as GetHostSurfaceLocked (the one in guest memory may be re-pointed
+  // by now: banjo_renut_all_surface_headers).
+  const d3d::SurfaceDesc *desc = ReplaySurfaceDesc(va);
+  if (!desc)
+    desc = GuestPtr<const d3d::SurfaceDesc>(va + sizeof(d3d::Resource));
+  if (desc) {
     out[0] = desc->Size;
     out[1] = desc->SurfaceInfo;
     out[2] = desc->Format;
@@ -15786,6 +15791,10 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
       chunk >= split_chunks || (chunk >= 3 && split_chunks != ~size_t(0) && banjo::renut_gpu::MemoryLow())) [[unlikely]]
     SplitLongFrameLocked();  // kameo-nx (2026-11-04)
   // banjo-nx (2026-10-26, the record-time draw path): the lean executor first; 0: this draw is DrawStateLocked's.
+  // tasm-nx: another header under the same target words is another target (the game re-points its surface headers; the
+  // device's words alone say "unchanged").
+  if (ReplayHeadersChangedLocked())
+    g_chain_hint.fields |= kFieldTargets;
   if (const int fast = FastDrawLocked(device_state, call, replay))
     return fast > 0;
   ++g_trace_draws;

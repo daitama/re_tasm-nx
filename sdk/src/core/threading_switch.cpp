@@ -757,6 +757,11 @@ static int ForwarderNpdm(bool four_cores) {
     g_npdm_status = text;
     return 0;
   }
+  // tasm-nx (2026-12-07): a forwarder made with four cores already (Sphaira's CPU core option) needs no file of ours.
+  if (four_cores && __builtin_popcount(RexSwitchProcessCoreMask()) >= 4) {
+    g_npdm_status = "not needed (the forwarder has four cores)";
+    return 0;
+  }
   // The NPDM with this program id in ACI0 and in ACID's range.
   unsigned char npdm[sizeof(kForwarderNpdm)];
   std::memcpy(npdm, kForwarderNpdm, sizeof(npdm));
@@ -952,7 +957,14 @@ int RexSwitchApplyNamedPriority(unsigned handle, const char* name) {
   int result = -1;  // (the exemption above needs no table of these)
   if (const NamedValue* c = FindNamed(g_named_cores, name)) {
     const u32 mask = u32(c->value) & RexSwitchProcessCoreMask();
-    if (mask != 0 && R_SUCCEEDED(svcSetThreadCoreMask(handle, __builtin_ctz(mask), mask)))
+    // tasm-nx (2026-12-07): a mask that names the system core keeps it (the wrap takes it out of a mask of several) and
+    // prefers it, as the game's other threads fill cores 0-2; without one, a mask of every core is no placement at all.
+    const int sys = RexSwitchSystemCore();
+    const bool with_sys = sys >= 0 && (mask & (1u << sys)) != 0;
+    const bool whole = !with_sys && mask == RexSwitchProcessCoreMask();
+    if (mask != 0 && !whole &&
+        R_SUCCEEDED(with_sys ? __real_svcSetThreadCoreMask(handle, sys, mask)
+                             : svcSetThreadCoreMask(handle, __builtin_ctz(mask), mask)))
       g_named_applied.fetch_add(1, std::memory_order_relaxed);
   }
   if (const NamedValue* p = FindNamed(g_named_priority, name)) {

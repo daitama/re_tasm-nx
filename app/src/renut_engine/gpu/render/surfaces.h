@@ -233,11 +233,17 @@ void NoteSurfaceHeader(u32 surface_va);
 // is replayed (one global copy per address gave a clear the wrong EDRAM).
 struct StackHeaderSet {
   u32 count = 0;
+  u32 id = 0;  // tasm-nx: two sets of one id are the same bytes (0: none given)
   u32 va[5] = {};
   d3d::SurfaceDesc desc[5] = {};
 };
 void CaptureStackHeaders(const u8 *device, StackHeaderSet &out);
 void SetReplayStackHeaders(const StackHeaderSet *set);
+// tasm-nx (banjo_renut_chain_reuse with banjo_renut_all_surface_headers), render thread: the replayed operation's own
+// header of 'surface_va' (null: it has none, the one in guest memory holds); and whether its set of headers is another
+// one than that of the last draw this was asked for (a draw that keeps the draw before's targets asks).
+const d3d::SurfaceDesc *ReplaySurfaceDesc(u32 surface_va);
+bool ReplayHeadersChangedLocked();
 // blur-nx (2026-11-10, port 76; its key 216: blur_renut_sample_grid_resolve): for a 4x or 2x colour surface, the
 // single-sampled target over the same EDRAM base with the same host format and scale whose pixels are its samples (4x:
 // twice the pitch; 2x: the same pitch, twice the rows), or nullptr.

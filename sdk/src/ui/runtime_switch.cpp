@@ -164,6 +164,10 @@ void __libnx_initheap(void) {
     svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
     if (available > used + 0x200000) size = (available - used - 0x200000) & ~size_t(0x1FFFFF);
     if (size < __nx_heap_size) size = __nx_heap_size;
+    // tasm-nx (2026-12-07): so that as much is free when the GPU device is made as on a 4 GB console (2,752 MB, Switch_Test7, Sphaira's
+    // forwarder); Ryujinx's 4 GB setting left ~280 MB more, which hid the console's memory pressure.
+    constexpr size_t kConsoleHeap = size_t(2828) * 1024 * 1024;
+    if (size > kConsoleHeap) size = kConsoleHeap;
     Result rc = svcSetHeapSize(&addr, size);
     if (R_FAILED(rc) && size != __nx_heap_size) {
       size = __nx_heap_size;

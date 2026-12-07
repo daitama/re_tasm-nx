@@ -1347,6 +1347,8 @@ HostSurface *GetHostSurfaceSlow(u32 surface_va, const d3d::SurfaceDesc *desc);
 // motion blur. The operation's own copy (CaptureStackHeaders) comes first; this table is a counted fallback.
 std::mutex g_stack_headers_mutex;
 std::unordered_map<u32, d3d::SurfaceDesc> g_stack_headers;
+std::atomic<u32> g_stack_headers_generation{1};  // tasm-nx: bumped when a header in the table changes
+std::atomic<u32> g_stack_headers_id{0};          // tasm-nx: StackHeaderSet::id
 inline bool StackVa(u32 va) { return va >= 0x70000000u && va < 0x80000000u; }
 
 // Port 174 (from rehatched-nx, its commit e0794e0b of 2026-11-16; banjo_renut_all_surface_headers): Angry Birds Trilogy
@@ -1526,6 +1528,20 @@ void CaptureStackHeaders(const u8 *device, StackHeaderSet &out) {
   const u32 vas[5] = {be(d3d::kDeviceOffsetRenderTargets), be(d3d::kDeviceOffsetRenderTargets + 4),
                       be(d3d::kDeviceOffsetRenderTargets + 8), be(d3d::kDeviceOffsetRenderTargets + 12),
                       be(d3d::kDeviceOffsetDepthStencil)};
+  // tasm-nx: the last set again while the bound surfaces and the headers noted are the same (every draw of a pass: up to
+  // five lookups under the lock a draw before, ~4,700 draws a frame in the city).
+  struct Kept {
+    u32 generation = 0, vas[5] = {};
+    StackHeaderSet set;
+  };
+  static thread_local Kept kept;
+  const u32 generation = g_stack_headers_generation.load(std::memory_order_acquire);
+  if (kept.generation == generation && std::memcmp(kept.vas, vas, sizeof(vas)) == 0) {
+    out = kept.set;
+    return;
+  }
+  out.id = 0;
+  bool all_noted = AllSurfaceHeadersOn();
   for (const u32 va : vas) {
     if (!va || !CapturedHeaderVa(va) || out.count >= 5)  // port 174: every bound surface with the key on
       continue;
@@ -1544,7 +1560,14 @@ void CaptureStackHeaders(const u8 *device, StackHeaderSet &out) {
       out.va[out.count] = va;
       out.desc[out.count] = *desc;
       ++out.count;
+      all_noted = false;  // read live: not kept
     }
+  }
+  if (all_noted) {
+    out.id = g_stack_headers_id.fetch_add(1, std::memory_order_relaxed) + 1;
+    kept.generation = generation;
+    std::memcpy(kept.vas, vas, sizeof(vas));
+    kept.set = out;
   }
 }
 
@@ -1557,7 +1580,33 @@ void NoteSurfaceHeader(u32 surface_va) {
   if (!desc)
     return;
   std::lock_guard lock(g_stack_headers_mutex);
-  g_stack_headers[surface_va] = *desc;
+  const auto [it, added] = g_stack_headers.try_emplace(surface_va, *desc);
+  if (added || std::memcmp(&it->second, desc, sizeof(*desc)) != 0) {
+    it->second = *desc;
+    g_stack_headers_generation.fetch_add(1, std::memory_order_release);  // tasm-nx (CaptureStackHeaders' kept set)
+  }
+}
+
+// tasm-nx: see surfaces.h.
+const d3d::SurfaceDesc *ReplaySurfaceDesc(u32 surface_va) {
+  if (const StackHeaderSet *set = g_replay_stack_headers) {
+    for (u32 i = 0; i < set->count; ++i) {
+      if (set->va[i] == surface_va)
+        return &set->desc[i];
+    }
+  }
+  return nullptr;
+}
+bool ReplayHeadersChangedLocked() {
+  static StackHeaderSet last;
+  static const StackHeaderSet kNone;
+  const StackHeaderSet &now = g_replay_stack_headers ? *g_replay_stack_headers : kNone;
+  if (now.count == last.count && (!now.count || (now.id && now.id == last.id)))
+    return false;
+  const bool same = now.count == last.count && std::memcmp(now.va, last.va, now.count * sizeof(now.va[0])) == 0 &&
+                    std::memcmp(now.desc, last.desc, now.count * sizeof(now.desc[0])) == 0;
+  last = now;
+  return !same;
 }
 
 HostSurface *GetHostSurfaceLocked(u32 surface_va) {
