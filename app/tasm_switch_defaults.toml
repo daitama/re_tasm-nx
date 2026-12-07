@@ -129,6 +129,7 @@ banjo_renut_dynamic_steps = 4
 banjo_renut_dynamic_gpu_ms = 28.0
 banjo_renut_dynamic_up_s = 2.0
 sasrt_dynamic_cpu_aware = true
+tasm_dynamic_budget_max_ms = 33.0  # 2026-12-07 (test 8): above it the GPU alone keeps the game under 30 fps
 sasrt_dynamic_lines_handheld = 18
 sasrt_dynamic_lines_docked = 18
 # deadpool-nx's GPU savings (not pixel-identical): anisotropic filtering at most 2x (the heaviest shaders read 14-21

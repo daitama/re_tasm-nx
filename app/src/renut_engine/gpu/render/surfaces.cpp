@@ -955,6 +955,11 @@ void LatchResolutionScaleLocked() {
 // sasrt-nx (2026-11-09, the user: "we were quite CPU limited"; their handheld race: render thread 33-50 ms a frame,
 // GPU 28-30 ms at 612 lines, 37 at 720; port 52): dynamic resolution gives up lines only where the GPU is what holds the
 // frame.
+// tasm-nx (2026-12-07, the console's test 8): a city frame the CPU held at 60-70 ms gave the GPU that much too, and it
+// stayed at 720 lines with 45-53 ms a frame: the next limit right behind the first, at 19-22 fps.
+REXCVAR_DEFINE_DOUBLE(tasm_dynamic_budget_max_ms, 0.0, "Nuts&Bolts/Graphics",
+                      "The most sasrt_dynamic_cpu_aware raises the GPU's budget to (ms a frame). 0: no limit")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(sasrt_dynamic_cpu_aware, true, "Nuts&Bolts/Graphics",
                     "banjo_renut_dynamic_resolution's budget (banjo_renut_dynamic_gpu_ms) raised to the CPU side's time a "
                     "frame when that is longer (the render thread's busy time or the game thread's, the larger: moving "
@@ -1021,7 +1026,8 @@ void NoteGpuFrameForDynamicResolution(double gpu_ms) {
     const double cpu_side = std::max(fs.render_thread_known ? fs.render_thread_ms : 0.0, fs.cpu_ms);
     if (cpu_side > 0.0)
       cpu_average = cpu_average > 0.0 ? cpu_average * 0.94 + cpu_side * 0.06 : cpu_side;
-    budget = std::max(budget, cpu_average);
+    static const double budget_max = REXCVAR_GET(tasm_dynamic_budget_max_ms);
+    budget = std::max(budget, budget_max > 0.0 ? std::min(cpu_average, budget_max) : cpu_average);
   }
   // sasrt-nx (2026-11-09, sasrt_dynamic_up_room_ms): the predicted time a step up must stay at or under.
   static const double up_room = REXCVAR_GET(sasrt_dynamic_up_room_ms);

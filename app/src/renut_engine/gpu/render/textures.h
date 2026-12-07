@@ -335,6 +335,7 @@ HostTexture *GetDepthSliceScratchLocked(const HostTexture &like);
 
 // Existing host texture for a guest texture VA, or nullptr.
 HostTexture *FindHostTextureLocked(u32 texture_va);
+HostTexture *FindResolvedByPageLocked(u32 base_page);
 // vivapinata-nx (2026-11-11): 't''s texels as stored (no swizzle, no red-blue swap), or kInvalidDescriptor.
 uint32_t RawViewSlotLocked(HostTexture &t);
 

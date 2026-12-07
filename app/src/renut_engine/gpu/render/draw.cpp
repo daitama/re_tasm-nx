@@ -513,6 +513,13 @@ REXCVAR_DEFINE_INT32(banjo_renut_whole_over_cap_mb, 256, "Banjo/Enhancements",
                      "A whole-buffer copy may take the stream cache this far past banjo_renut_stream_cache_mb, so that "
                      "the range copies it replaces can go. The same picture. 0: refused at the limit like any other copy")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// tasm-nx (2026-12-07): WholeVerticesNeeded.
+REXCVAR_DEFINE_BOOL(tasm_renut_whole_trim, true, "Banjo/Enhancements",
+                    "A whole-buffer copy of a vertex stream ends past the last vertex its draws' indices name (rounded up "
+                    "to a power of two), not at the buffer's end. TASM's meshes share 512 KB pools, each bound at its own "
+                    "offset: 383 MB of copies held 7.4 MB of vertices, the cache was full and whole scenes were converted "
+                    "again every frame. The same picture. Off: to the buffer's end, as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_renut_diag_fast_census, false, "Banjo/Diagnostics",
                     "Renut's renderer (2026-10-26, the record-time draw path's stage 1): every 10 s, what changed from "
                     "draw to draw (the recording's field bits, the chain's breaks, the float constant groups) and how "
@@ -5890,6 +5897,7 @@ struct CachedIndices {
   bool dynamic = false;
   PoolSpan copy;
   u32 bytes = 0, index_count = 0, lo = 0, max_index = 0;
+  u32 copy_id = 0;  // tasm-nx (tasm_renut_whole_trim): another one for every whole copy made (WholeMaxIndex's key)
   bool wide = false;
   bool whole = false;  // blur-nx (2026-11-18, #36): a whole buffer's entry (WholeIndexCopy), as CachedStream's
   uint64_t last_used = 0;               // g_stream_cache_frame
@@ -6919,6 +6927,76 @@ CachedStream *WholeStreamCopy(const StreamKey &key, const HostVertexStream &hs) 
   return &c;
 }
 
+// tasm-nx (2026-12-07, tasm_renut_whole_trim): the largest vertex index of [start, start + count) of an index buffer with
+// a whole copy proven in this kick (so the guest's bytes are the ones copied: an answer holds for that copy, copy_id).
+// The cut marker (all bits set) is no vertex. Direct-mapped: another draw's entry only means reading the indices again.
+u32 g_whole_index_ids = 0;
+struct WholeMaxEntry {
+  u32 copy_id = 0, start = 0, count = 0, max = 0;
+};
+constexpr u32 kWholeMaxBits = 14;
+WholeMaxEntry g_whole_max[1u << kWholeMaxBits];
+uint64_t g_whole_max_reads = 0;
+u32 WholeMaxIndex(const IndexKey &key, const CachedIndices &ci, u32 start, u32 count) {
+  const uint64_t h = ((uint64_t(ci.copy_id) << 32 | start) ^ (uint64_t(count) << 17)) * 0x9E3779B97F4A7C15ull;
+  WholeMaxEntry &e = g_whole_max[h >> (64 - kWholeMaxBits)];
+  if (e.copy_id == ci.copy_id && e.start == start && e.count == count)
+    return e.max;
+  ++g_whole_max_reads;
+  u32 max = 0;
+  const u32 endian = key.endian;
+  if (key.is32) {
+    const u8 *src = key.src + size_t(start) * 4;
+    for (u32 i = 0; i < count; ++i) {
+      u32 v;
+      SwapEndian(endian, src + size_t(i) * 4, &v, 4);
+      if (v != 0xFFFFFFFFu)
+        max = std::max(max, v);
+    }
+  } else {
+    const u8 *src = key.src + size_t(start) * 2;
+    const bool swap = endian == 1 || endian == 2;
+    u32 i = 0;
+    uint16_t mx = 0;
+#if defined(__aarch64__)
+    uint16x8_t vmx = vdupq_n_u16(0);
+    for (; i + 8 <= count; i += 8) {
+      uint16x8_t v = vld1q_u16(reinterpret_cast<const uint16_t *>(src + size_t(i) * 2));
+      if (swap)
+        v = vreinterpretq_u16_u8(vrev16q_u8(vreinterpretq_u8_u16(v)));
+      vmx = vmaxq_u16(vmx, vbicq_u16(v, vceqq_u16(v, vdupq_n_u16(0xFFFF))));
+    }
+    mx = vmaxvq_u16(vmx);
+#endif
+    for (; i < count; ++i) {
+      uint16_t v;
+      std::memcpy(&v, src + size_t(i) * 2, 2);
+      if (swap)
+        v = uint16_t((v >> 8) | (v << 8));
+      if (v != 0xFFFF)
+        mx = std::max(mx, v);
+    }
+    max = mx;
+  }
+  e = {ci.copy_id, start, count, max};
+  return max;
+}
+inline bool WholeTrimOn() {
+  static const bool on = REXCVAR_GET(tasm_renut_whole_trim);
+  return on;
+}
+// The indices a draw's whole index copy holds: past its last one, a power of two (as the streams'): a pool the game
+// streams into elsewhere stays a copy where it is not written.
+inline u32 WholeIndexCount(u32 total, u32 start, u32 count) {
+  return WholeTrimOn() ? std::min<u32>(total, std::max<u32>(256, std::bit_ceil(start + count))) : total;
+}
+// The vertices a whole copy of a stream must hold for a draw (from the stream's start): 0: the stream's end, as it was.
+inline uint64_t WholeVerticesNeeded(const DrawCall &call, int64_t base, const IndexKey &key, const CachedIndices *ci) {
+  if (!call.indexed)
+    return uint64_t(base) + call.count;
+  return uint64_t(base) + WholeMaxIndex(key, *ci, call.start_index, call.count) + 1;
+}
+
 CachedIndices *WholeIndexCopy(const IndexKey &key) {
   if (!g_whole_last_index || !(g_whole_last_index_key == key)) {
     g_whole_last_index_key = key;
@@ -6950,6 +7028,7 @@ CachedIndices *WholeIndexCopy(const IndexKey &key) {
     RebaseIndices16(reinterpret_cast<uint16_t *>(copy.cpu), 0);  // as they are: 16-bit
   }
   c.copy = copy;
+  c.copy_id = ++g_whole_index_ids;
   c.bytes = bytes;
   c.index_count = key.count;
   c.lo = 0;
@@ -7385,6 +7464,8 @@ struct WholeRepeat {
   plume::RenderIndexBufferView index_view{};
   CachedIndices *ci = nullptr;
   CachedStream *copies[kMaxVertexStreams] = {};
+  bool trimmed = false;  // tasm-nx (tasm_renut_whole_trim): a copy ends before its buffer does: a draw's range is checked
+  IndexKey index_key{};
 };
 // sasrt-nx (2026-11-20, sasrt_rt2_repeat_ring; the second render-thread round's #41): the last four answers, not one
 // (draws that take turns between a few meshes of one kick: a kart's body and wheels, a view's props); [0] alone off.
@@ -7431,12 +7512,16 @@ bool WholeRepeatHit(const GuestDevice &device, const DrawCall &call, const Shade
         call.count > r.index_total || call.start_index > r.index_total - call.count || !r.ci || !r.ci->copy ||
         r.ci->proven_flush != g_flush_serial)
       return false;
+    if (r.trimmed && WholeVerticesNeeded(call, base, r.index_key, r.ci) > r.min_vertices)
+      return false;  // tasm-nx: past what the copies hold: a longer one, the full way
     g.indexed = true;
     g.index_count = call.count;
     g.first_index = call.start_index;
     g.base_vertex = call.base_vertex;
     g.index_view = r.index_view;
   } else {
+    if (r.trimmed && uint64_t(base) + call.count > r.min_vertices)
+      return false;  // tasm-nx
     g.vertex_count = call.count;
     g.first_vertex = call.start_vertex;
   }
@@ -7536,6 +7621,38 @@ bool WholeGeometryTry(const GuestDevice &device, const DrawCall &call, const Sha
   if (mesh && (!exports_pending || MeshExportFree(call, probe)) &&
       MeshObjectHit(call, probe, layout, layout_hash, vs, shader_strides, u32(base), g, copies))
     return true;
+  IndexKey index_key{};
+  if (call.indexed) {
+    if (!have_ib)
+      return WholeMiss<void>(kWhyIndexRange) != nullptr;
+    const u32 common = ib_words[0];
+    const bool is32 = (common & d3d::kIndexBufferCommon32Bit) != 0;
+    const u8 *index_base = AddressPtr(ib_words[1]);
+    const u32 total = ib_words[2] / (is32 ? 4u : 2u);
+    if (!index_base || total > kMaxDrawIndices || call.count > total || call.start_index > total - call.count)
+      return WholeMiss<void>(kWhyIndexRange) != nullptr;
+    if (exports_pending && PendingExportSlotsMemo(kExportAnswerIndex, ib_words[1], ib_words[2]))
+      return WholeMiss<void>(kWhyIndexExport) != nullptr;
+    index_key = IndexKey{index_base, geo ? total : WholeIndexCount(total, call.start_index, call.count),
+                         kWholeIndexPrimitive, d3d::IndexBufferEndian(common), is32};
+    if (g_whole_last_index && g_whole_last_index_key == index_key)
+      __builtin_prefetch(g_whole_last_index);
+    else
+      g_index_memo.PrefetchSlot(index_key);
+  }
+  // tasm-nx (2026-12-07, tasm_renut_whole_trim): the index buffer's copy first: its indices say how far the streams go.
+  // (Not for the geometry objects, whose answers are a buffer's, not a draw's.)
+  CachedIndices *ci = nullptr;
+  uint64_t need = 0;
+  bool trimmed = false;
+  if (WholeTrimOn() && !geo) {
+    if (call.indexed) {
+      ci = WholeIndexCopy(index_key);
+      if (!ci)
+        return false;
+    }
+    need = WholeVerticesNeeded(call, base, index_key, ci);
+  }
   StreamKey keys[kMaxVertexStreams];
   u32 key_streams[kMaxVertexStreams];
   u32 key_count = 0, memo_streams = 0;  // memo_streams: the keys (by their index) not their slot's last copy
@@ -7601,8 +7718,19 @@ bool WholeGeometryTry(const GuestDevice &device, const DrawCall &call, const Sha
         key_vertices = 1;
       }
     }
-    const StreamKey key{src.data, layout_hash, stream, key_stride, key_vertices, src.endian};
     const WholeLastStream &last = g_whole_last_stream[stream % kMaxVertexStreams];
+    if (need && src.stride && need < key_vertices) {
+      // tasm-nx (tasm_renut_whole_trim): a power of two, so that a buffer's draws share a few copies; the slot's last
+      // copy when it is of this buffer and long enough.
+      const u32 held = last.key.count;
+      if (last.c && last.c->copy && held >= need && held <= key_vertices &&
+          last.key == StreamKey{src.data, layout_hash, stream, key_stride, held, src.endian})
+        key_vertices = held;
+      else
+        key_vertices = u32(std::min<uint64_t>(key_vertices, std::max<uint64_t>(32, std::bit_ceil(need))));
+      trimmed = true;
+    }
+    const StreamKey key{src.data, layout_hash, stream, key_stride, key_vertices, src.endian};
     if (last.c && last.key == key) {
       __builtin_prefetch(last.c);
       __builtin_prefetch(reinterpret_cast<const char *>(last.c) + 64);
@@ -7612,24 +7740,6 @@ bool WholeGeometryTry(const GuestDevice &device, const DrawCall &call, const Sha
     }
     key_streams[key_count] = stream;
     keys[key_count++] = key;
-  }
-  IndexKey index_key{};
-  if (call.indexed) {
-    if (!have_ib)
-      return WholeMiss<void>(kWhyIndexRange) != nullptr;
-    const u32 common = ib_words[0];
-    const bool is32 = (common & d3d::kIndexBufferCommon32Bit) != 0;
-    const u8 *index_base = AddressPtr(ib_words[1]);
-    const u32 total = ib_words[2] / (is32 ? 4u : 2u);
-    if (!index_base || total > kMaxDrawIndices || call.count > total || call.start_index > total - call.count)
-      return WholeMiss<void>(kWhyIndexRange) != nullptr;
-    if (exports_pending && PendingExportSlotsMemo(kExportAnswerIndex, ib_words[1], ib_words[2]))
-      return WholeMiss<void>(kWhyIndexExport) != nullptr;
-    index_key = IndexKey{index_base, total, kWholeIndexPrimitive, d3d::IndexBufferEndian(common), is32};
-    if (g_whole_last_index && g_whole_last_index_key == index_key)
-      __builtin_prefetch(g_whole_last_index);
-    else
-      g_index_memo.PrefetchSlot(index_key);
   }
   for (u32 bits = memo_streams; bits; bits &= bits - 1)
     g_stream_memo.PrefetchEntry(keys[std::countr_zero(bits)]);
@@ -7642,10 +7752,10 @@ bool WholeGeometryTry(const GuestDevice &device, const DrawCall &call, const Sha
       return false;
     copies[stream] = c;
   }
-  CachedIndices *ci = nullptr;
   if (call.indexed) {
     const bool is32 = index_key.is32;
-    ci = WholeIndexCopy(index_key);
+    if (!ci)  // tasm-nx: else taken above (tasm_renut_whole_trim)
+      ci = WholeIndexCopy(index_key);
     if (!ci)
       return false;
     g.indexed = true;
@@ -7740,6 +7850,8 @@ bool WholeGeometryTry(const GuestDevice &device, const DrawCall &call, const Sha
         r.min_vertices = std::min<uint64_t>(r.min_vertices, keys[i].count);
     }
     r.zero_stride_mask = zero_stride_mask;
+    r.trimmed = trimmed;  // tasm-nx
+    r.index_key = index_key;
     r.indexed = call.indexed;
     if (call.indexed) {
       std::memcpy(r.ib, ib_words, sizeof(r.ib));
@@ -7775,7 +7887,8 @@ void VerifyWholeGeometry(const GuestDevice &device, const DrawCall &call, const 
     if (!ReadIndices(src, call.count, is32, d3d::IndexBufferEndian(common)))
       return;
     // The whole copy's indices from the draw's first: the guest's as they are.
-    const IndexKey key{AddressPtr(ib_address), ib_size / (is32 ? 4u : 2u), kWholeIndexPrimitive,
+    const IndexKey key{AddressPtr(ib_address), WholeIndexCount(ib_size / (is32 ? 4u : 2u), call.start_index, call.count),
+                       kWholeIndexPrimitive,
                        d3d::IndexBufferEndian(common), is32};
     if (auto *entry = g_index_memo.Get(g_index_cache, key, false); entry && entry->second.copy) {
       const u8 *copy = static_cast<const u8 *>(entry->second.copy.cpu);
@@ -18056,8 +18169,75 @@ void AdvanceStreamCacheFrameLocked() {
   banjo::renut_gpu::CountStreamCachePressure(refused, pressure ? bytes_before - g_stream_cache_bytes : 0);
 }
 
+// tasm-nx (2026-12-07, the console's Oscorp start: 4,163 copies a frame refused at the cap, 13.6 MB of vertices converted
+// a frame): how much of the stream cache is the same guest bytes again, by how the copies share them.
+REXCVAR_DEFINE_BOOL(tasm_diag_stream_census, false, "Banjo/Diagnostics",
+                    "The memory report's extra line: the stream cache's copies, the guest bytes they hold and the "
+                    "distinct ones (by layout, by stride, in all), and the largest copies");
+void StreamCensusLocked() {
+  struct Span {
+    const u8 *lo, *hi;
+  };
+  const auto union_bytes = [](std::vector<Span> &v) {
+    std::sort(v.begin(), v.end(), [](const Span &a, const Span &b) { return a.lo < b.lo; });
+    uint64_t total = 0;
+    const u8 *end = nullptr;
+    for (const Span &x : v) {
+      const u8 *lo = std::max(x.lo, end);
+      if (x.hi > lo)
+        total += uint64_t(x.hi - lo);
+      end = std::max(end, x.hi);
+    }
+    return total;
+  };
+  std::map<std::tuple<uint64_t, u32, u32, u32>, std::vector<Span>> by_layout;
+  std::map<u32, std::vector<Span>> by_stride;
+  std::vector<Span> all;
+  std::vector<std::pair<u32, StreamKey>> big;
+  uint64_t host[2] = {}, guest[2] = {}, n[2] = {}, ends = 0;
+  std::map<const u8 *, u32> end_count;
+  for (const auto &[k, c] : g_stream_cache) {
+    if (!c.copy)
+      continue;
+    const uint64_t b = uint64_t(k.count) * k.stride;
+    const u32 w = c.whole ? 1 : 0;
+    host[w] += c.bytes, guest[w] += b, ++n[w];
+    const Span span{k.guest, k.guest + b};
+    by_layout[{k.layout_hash, k.stream, k.stride, k.endian}].push_back(span);
+    by_stride[k.stride].push_back(span);
+    all.push_back(span);
+    if (c.whole)
+      ++end_count[k.guest + b + 0];
+    big.push_back({c.bytes, k});
+  }
+  for (const auto &[e, c] : end_count)
+    ends += c > 1 ? c : 0;
+  uint64_t ul = 0, us = 0;
+  for (auto &[k, v] : by_layout)
+    ul += union_bytes(v);
+  for (auto &[k, v] : by_stride)
+    us += union_bytes(v);
+  const uint64_t ua = union_bytes(all);
+  std::sort(big.begin(), big.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+  std::string top;
+  for (size_t i = 0; i < std::min<size_t>(big.size(), 24); ++i) {
+    const StreamKey &k = big[i].second;
+    top += fmt::format(" [{} KB @{:X} n {} stride {} s{} L{:04X}]", big[i].first >> 10,
+                       uint64_t(reinterpret_cast<uintptr_t>(k.guest)) & 0xFFFFFFFFu, k.count, k.stride, k.stream,
+                       k.layout_hash & 0xFFFF);
+  }
+  constexpr double mb = 1048576.0;
+  RGPU_INFO("[renut] stream census (tasm_diag_stream_census): whole {} copies {:.1f} MB host {:.1f} MB guest ({} share an "
+            "end with another), range {} copies {:.1f} MB host {:.1f} MB guest; distinct guest bytes: by layout and stream "
+            "{:.1f} MB ({} groups), by stride {:.1f} MB, in all {:.1f} MB; largest:{}",
+            n[1], double(host[1]) / mb, double(guest[1]) / mb, ends, n[0], double(host[0]) / mb, double(guest[0]) / mb,
+            double(ul) / mb, by_layout.size(), double(us) / mb, double(ua) / mb, top);
+}
+
 StreamCacheMemory StreamCacheMemoryLocked() {
   StreamCacheMemory usage;
+  if (REXCVAR_GET(tasm_diag_stream_census))
+    StreamCensusLocked();
   usage.pool_bytes = g_copy_pool.Bytes();
   usage.cached_bytes = g_stream_cache_bytes;
   usage.streams = g_stream_cache.size();
@@ -20988,6 +21168,81 @@ bool ReadRenderTargetLocked(const u8 *device_state, u32 source, u32 &width, u32 
   Video::FreeTextureSlotLocked(slot);
   Video::RetireLocked(std::move(view));
   Video::RetireLocked(std::move(copy));
+  Video::RetireLocked(std::move(set));
+  Video::RetireLocked(std::move(output));
+  Video::RetireLocked(std::move(readback));
+  return read_back;
+}
+
+// tasm-nx (2026-12-07, "Save photo"): see draw.h.
+bool ReadResolvedTextureLocked(u32 texture_va, u32 base_page, u32 &width, u32 &height, std::vector<u32> &words) {
+  auto &s = State();
+  if (!s.target_readback_pipeline || !Video::EnsureCommandListLocked())
+    return false;
+  SyncBound(s);
+  HostTexture *t = FindHostTextureLocked(texture_va);
+  if (!t || !t->gpu_written) {
+    // Another header over the same data was the resolve's.
+    t = FindResolvedByPageLocked(base_page);
+  }
+  if (!t || !t->gpu_written || !t->texture) {
+    RGPU_WARN("[renut] photo: no resolved image for texture {:08X} (page {:05X})", texture_va, base_page);
+    return false;
+  }
+  if (t->handed_from || t->held_current)
+    MaterialiseLocked(*t, false);
+  width = std::min(width, t->width);
+  height = std::min(height, t->height);
+  const uint32_t slot = RawViewSlotLocked(*t);
+  const uint64_t bytes = uint64_t(width) * height * 4;
+  if (!width || !height || slot == UINT32_MAX)
+    return false;
+  std::unique_ptr<plume::RenderBuffer> output =
+      s.device->createBuffer(plume::RenderBufferDesc::DefaultBuffer(bytes, StorageBufferFlags()));
+  std::unique_ptr<plume::RenderBuffer> readback =
+      s.device->createBuffer(plume::RenderBufferDesc::ReadbackBuffer(bytes));
+  std::unique_ptr<plume::RenderDescriptorSet> set = detail::CreateTargetReadbackSet(s);
+  if (!output || !readback || !set)
+    return false;
+  set->setBuffer(0, output.get());
+  plume::RenderCommandList *cmd = s.command_list;
+  g_bound.framebuffer = nullptr;
+  TransitionTextureLocked(t, plume::RenderTextureLayout::SHADER_READ);
+  const plume::RenderTextureBarrier read(t->texture.get(), plume::RenderTextureLayout::SHADER_READ);
+  const plume::RenderBufferBarrier write(output.get(), plume::RenderBufferAccess::WRITE);
+  cmd->barriers(plume::RenderBarrierStage::COMPUTE, &write, 1, &read, 1);
+  cmd->setComputePipelineLayout(s.target_readback_layout.get());
+  cmd->setPipeline(s.target_readback_pipeline.get());
+  cmd->setComputeDescriptorSet(s.texture_set.get(), 0);
+  cmd->setComputeDescriptorSet(set.get(), 1);
+  TargetReadbackPush push{};
+  push.texture_index = slot;
+  push.width = width;
+  push.height = height;
+  push.scale_numerator = RenderScale::kNumerators[t->scale.code];
+  push.scale_denominator = RenderScale::kDenominators[t->scale.code];
+  cmd->setComputePushConstants(0, &push, 0, sizeof(push));
+  cmd->dispatch((width + 7) / 8, (height + 7) / 8, 1);
+  cmd->barriers(plume::RenderBarrierStage::COPY,
+                plume::RenderBufferBarrier(output.get(), plume::RenderBufferAccess::READ));
+  cmd->copyBufferRegion(plume::RenderBufferReference(readback.get()), plume::RenderBufferReference(output.get()), bytes);
+  g_bound.pipeline = nullptr;
+  g_bound.layout = false;
+  detail::SubmitAndWaitLocked(s);
+  bool read_back = false;
+  if (const auto *data = static_cast<const u32 *>(readback->map())) {
+    words.assign(data, data + size_t(width) * height);
+    readback->unmap();
+    read_back = true;
+  }
+  RGPU_INFO("[renut] photo: texture {:08X} ({}x{}, host {}x{} format {}, red and blue exchanged {}) read back: {}",
+            texture_va, t->width, t->height, t->alloc_width, t->alloc_height, int(t->host_format),
+            t->view_swap_red_blue, read_back);
+  // The shader's words are 0xFFRRGGBB from the stored texels. A texture whose views exchange red and blue is stored as
+  // RGB for a guest word with blue lowest: right as it is. Without the exchange the guest's word has red lowest.
+  if (read_back && !t->view_swap_red_blue)
+    for (u32 &w : words)
+      w = (w & 0x00FF00FFu) | ((w & 0x0000FF00u) << 16) | ((w >> 16) & 0x0000FF00u);
   Video::RetireLocked(std::move(set));
   Video::RetireLocked(std::move(output));
   Video::RetireLocked(std::move(readback));

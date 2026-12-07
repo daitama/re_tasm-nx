@@ -136,6 +136,8 @@ def main():
     # first, so every analysis sees the text it was written for. On a fresh codegen these find nothing.
     # blur-nx (2026-11-11, CPU batch 1): the DC ZVA pairs come out before the cards (store_cards.py finds a dcbz by its
     # memset, and tools/localize_native.py knows the memset's store, not REX_DCBZ128).
+    # tasm-nx (2026-12-07): the removed objects' guard out first (put back last).
+    run(tool('tasm_job_queue.py'), '--gen', gen, '--restore')
     run(tool('vec_dcbz_zva.py'), '--gen', gen, '--restore')
     # banjo-nx (2026-10-19): the store cards were the last step: out first.
     run(tool('store_cards.py'), '--gen', gen, '--restore')
@@ -171,6 +173,8 @@ def main():
     # blur-nx (2026-11-16, the 15 ms batch, #164 / #165): sync, lwsync and eieio with the PowerPC's orderings (lwsync
     # `dmb ishld` + `dmb ishst`, eieio `dmb ishst` on AArch64; g_rex_guest_fence_full puts the full fence back).
     run(tool('guest_fences.py'), '--gen', gen)
+    # tasm-nx (2026-12-07, the console crash of test 8): the job queue's pop reads the head before the tail.
+    run(tool('tasm_job_queue.py'), '--gen', gen, '--barrier')
     run(tool('flush_mode_flow.py'), '--redo', '--gen', gen, '--image', IMAGE, '--tomls', *HOOK_TOMLS)
     run(tool('vec_byteswap.py'), '--gen', gen)
     run(tool('pch_neon_shuffles.py'), pch)
@@ -328,6 +332,7 @@ def main():
     # blur-nx (2026-11-11, CPU batch 1, docs/vector-store-ideas.md VS-05): a 128-byte dcbzl as two DC ZVA (no read of
     # the line it zeroes). After store_cards.py, which finds the dcbz by its memset to put the card in front.
     run(tool('vec_dcbz_zva.py'), '--gen', gen)
+    run(tool('tasm_job_queue.py'), '--gen', gen, '--guard')
     # blur-nx (2026-11-16, the 15 ms batch, CG-26): the files that write the guest FPSCR keep -ftrapping-math when the
     # rest gets -fno-trapping-math (a port's CMake option: Blur's BLUR_NO_TRAPPING_MATH); last, on the final text.
     run(tool('fp_env_files.py'), '--gen', gen)

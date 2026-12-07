@@ -271,6 +271,7 @@ function(renut_gpu_setup TARGET)
         ${RENUT_GPU_DIR}/guest/command_buffers.cpp
         ${RENUT_GPU_DIR}/guest/guest_records.cpp
         ${RENUT_GPU_DIR}/guest/photo_capture.cpp
+        ${RENUT_GPU_DIR}/guest/tasm_photo.cpp  # tasm-nx: the photos the game saves
         ${RENUT_GPU_DIR}/guest/widescreen.cpp
         # reNut's overlay and the SDK's menus.
         ${RENUT_GPU_DIR}/overlay/app_integration.cpp

@@ -868,6 +868,7 @@ namespace plume {
         // priority last set (applyCompilePriority).
         uint32_t compileThreadHandle = 0;
         std::vector<int32_t> compileWaiters;
+        std::vector<int32_t> backgroundCompileWaiters;  // tasm-nx (2026-12-07): the prebuild's (see applyCompilePriority)
         int32_t compileAppliedPriority = -1;
         int32_t compileBasePriority = 0;  // the uam thread's own, as the kernel took it (0: not started)
         bool compileStop = false;

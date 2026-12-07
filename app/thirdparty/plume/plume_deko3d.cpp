@@ -2444,7 +2444,7 @@ namespace plume {
             // 2026-10-23: against the priority the uam thread has (the one asked may have been refused).
             lend = lend && compileThreadHandle != 0 && waiterPriority < compileBasePriority;
             if (lend) {
-                compileWaiters.push_back(waiterPriority);
+                (job.drawWaits ? compileWaiters : backgroundCompileWaiters).push_back(waiterPriority);
                 applyCompilePriority();
             }
         }
@@ -2455,7 +2455,8 @@ namespace plume {
         std::unique_lock<std::mutex> lock(compileMutex);
         compileDone.wait(lock, [&] { return job.done; });
         if (lend) {
-            compileWaiters.erase(std::find(compileWaiters.begin(), compileWaiters.end(), waiterPriority));
+            std::vector<s32> &waiters = job.drawWaits ? compileWaiters : backgroundCompileWaiters;
+            waiters.erase(std::find(waiters.begin(), waiters.end(), waiterPriority));
             applyCompilePriority();
         }
         lock.unlock();
@@ -2632,6 +2633,12 @@ namespace plume {
         s32 priority = compileBasePriority > 0 ? compileBasePriority : g_deko3dOptions.compilePriority;
         for (s32 p : compileWaiters)
             priority = std::min(priority, p);
+        // tasm-nx (2026-12-07, the console's test 8): the prebuild's waiters (backgroundCompileWaiters) lend theirs only
+        // while a drawing thread waits for what they build. They draw with the generic pipeline meanwhile, and at the
+        // game threads' own 0x3B the compiler took half of core 2 from them: 14 ms a frame in the city.
+        if (g_compileHurry.load(std::memory_order_relaxed) > 0)
+            for (s32 p : backgroundCompileWaiters)
+                priority = std::min(priority, p);
         if (priority != compileAppliedPriority && compileThreadHandle != 0 &&
             R_SUCCEEDED(svcSetThreadPriority(compileThreadHandle, u32(priority))))
             compileAppliedPriority = priority;
@@ -2756,10 +2763,17 @@ namespace plume {
     void Deko3DSetUrgentVariants(bool urgent) { t_urgentVariants = urgent; }
     void Deko3DHurryCompiles(bool waiting) {
         g_compileHurry.fetch_add(waiting ? 1 : -1, std::memory_order_relaxed);
+        if (!waiting && g_imageDevice) {  // tasm-nx (2026-12-07): the prebuild's loan ends with the wait
+            std::lock_guard<std::mutex> lock(g_imageDevice->compileMutex);
+            g_imageDevice->applyCompilePriority();
+        }
         if (waiting && g_imageDevice) {
             // Under the lock: the uam thread looks at g_compileHurry and starts its wait with the lock held, so this
             // wake is not lost between the two.
-            { std::lock_guard<std::mutex> lock(g_imageDevice->compileMutex); }
+            {
+                std::lock_guard<std::mutex> lock(g_imageDevice->compileMutex);
+                g_imageDevice->applyCompilePriority();
+            }
             g_imageDevice->compileWake.notify_all();
         }
     }

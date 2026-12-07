@@ -453,6 +453,10 @@ void ResolveTargetsLocked(const u32 *targets, u32 flags, const ClearRect *source
 bool ReadRenderTargetLocked(const u8 *device_state, u32 source, u32 &width, u32 &height,
                             std::vector<u32> &words);
 
+// tasm-nx (2026-12-07, "Save photo"): the same for a texture a resolve wrote (by its header, or else by the page its data
+// starts at): what the game's CPU would read there, untiled.
+bool ReadResolvedTextureLocked(u32 texture_va, u32 base_page, u32 &width, u32 &height, std::vector<u32> &words);
+
 // What Swap scans out for the guest front buffer texture, or an empty image.
 PresentImage FrontBufferImageLocked(u32 texture_va);
 // Port 169 (from fnxf_xiii; banjo_renut_scaler_crop): the same, scanning out the scaler's source rect (x1 y1 x2 y2,

@@ -2155,6 +2155,15 @@ HostTexture *FindHostTextureLocked(u32 texture_va) {
   return it != g_textures.end() ? it->second.get() : nullptr;
 }
 
+// tasm-nx (2026-12-07, "Save photo"): the texture last used of those a resolve wrote at this page, whatever its header.
+HostTexture *FindResolvedByPageLocked(u32 base_page) {
+  HostTexture *found = nullptr;
+  for (auto &[va, t] : g_textures)
+    if (t && t->gpu_written && t->texture && t->base_page == base_page && (!found || t->used_frame > found->used_frame))
+      found = t.get();
+  return found;
+}
+
 // vivapinata-nx (2026-11-11, vivapinata_resolve_from_sibling): a slot that reads 't''s texels as stored: a view with the
 // x, y, z, w mapping and no red-blue swap whatever the texture's own view does (2026-11-12: the RGBA8 resolve destinations
 // are viewed with red and blue swapped, so the swizzle views could not serve). A copy through it into a texture of the
