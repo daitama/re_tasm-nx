@@ -386,11 +386,13 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   auto on_off = [] { return std::vector<Choice>{C(Tr(C_ON), "true", "true"), C(Tr(C_OFF), "false", "false")}; };
   // The languages by their own names (the file's value in English).
   std::vector<Choice> languages = {Q(Tr(C_SYSTEM), "System")};
-  for (int i = 0; i < kMenuLanguages; ++i)
+  // tasm-nx (2026-12-08): the disc's five only (rows 0-4: English, French, German, Italian, Spanish).
+  for (int i = 0; i < 5; ++i)
     languages.push_back(Q(kMenuLanguageNames[i], kMenuLanguageKeys[i]));
   add(T_LANGUAGE, "language", true, languages, 0, Tr(H_LANGUAGE));
-  add(T_FRAMERATE, "frame_cap", false, {Q("30 fps", "30"), Q("60 fps", "60"), Q(Tr(C_OFF), "Off")}, 0,
-      Tr(H_FRAMERATE));
+  // tasm-nx (2026-12-08): no 60 fps (the game is a 30 fps one and untested above).
+  add(T_FRAMERATE, "frame_cap", false, {Q("30 fps", "30"), Q(Tr(C_OFF), "Off")}, 0,
+      "30 fps keeps a steady pace. Off: the game's own pace, as on the Xbox 360.");
   add(T_HANDHELD, "banjo_renut_render_height_handheld", false,
       {C("960x540", "540", "540"), C("1024x576", "576", "576"), C("1088x612", "612", "612"),
        C("1152x648", "648", "648"), C("1216x684", "684", "684"), C("1280x720", "720", "720")},
@@ -398,26 +400,22 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // rr6-nx (2026-11-22, the user: "a separate toggle for handheld and docked dynamic resolution"): each mode's switch
   // under its fixed resolution; the help says its range (banjo_renut_dynamic_*_low / _high, as set).
   const auto lines = [](const char *key) { return std::atoi(rex::cvar::GetFlagByName(key).c_str()); };
-  add(T_DYN_HANDHELD, "banjo_renut_dynamic_resolution_handheld", false, on_off(), 1,
+  add(T_DYN_HANDHELD, "banjo_renut_dynamic_resolution_handheld", false, on_off(), 0,  // tasm-nx: on
       TrDD(H_DYN_HANDHELD, lines("banjo_renut_dynamic_handheld_low"), lines("banjo_renut_dynamic_handheld_high")));
   add(T_DOCKED, "banjo_renut_render_height_docked", false,
-      {C("1280x720", "720", "720"), C("1408x792", "792", "792"), C("1536x864", "864", "864"),
-       C("1600x900", "900", "900"), C("1664x936", "936", "936"), C("1728x972", "972", "972"),
-       C("1792x1008", "1008", "1008"), C("1920x1080", "1080", "1080")},
-      5, Tr(H_DOCKED));
+      // tasm-nx (2026-12-08): as handheld, at most the 720 lines the port shows docked (banjo_renut_display_height_docked)
+      {C("960x540", "540", "540"), C("1024x576", "576", "576"), C("1088x612", "612", "612"),
+       C("1152x648", "648", "648"), C("1216x684", "684", "684"), C("1280x720", "720", "720")},
+      5, "The size of the 3D image on the TV while docked dynamic resolution is off. Lower is faster.");
   add(T_DYN_DOCKED, "banjo_renut_dynamic_resolution_docked", false, on_off(), 0,
       TrDD(H_DYN_DOCKED, lines("banjo_renut_dynamic_docked_low"), lines("banjo_renut_dynamic_docked_high")));
-  add(T_RUMBLE, "input_rumble", false, on_off(), 0, Tr(H_RUMBLE), /*always_in_file=*/false);
+  // tasm-nx (2026-12-08): the strength the player's file has (0: off), in place of input_rumble's on / off.
+  add(T_RUMBLE, "input_rumble_strength", false,
+      {C(Tr(C_OFF), "0", "0"), C("15 %", "15", "15"), C("30 %", "30", "30"), C("45 %", "45", "45"),
+       C("60 %", "60", "60"), C("80 %", "80", "80"), C("100 %", "100", "100")},
+      3, Tr(H_RUMBLE));
   add(T_SMAA, "banjo_renut_smaa", false, on_off(), 0, Tr(H_SMAA));
-  // katamari-nx (2026-11-24, the user: "Make sure 4xmsaa is on by default"): Katamari's default is 4x (its toml and
-  // built-in settings), so the menu's reset gives 4x there; the base's default stays off (port 118).
-#if defined(KATAMARI_BUILTIN_CONFIG)
-  constexpr int kMsaaDefault = 2;
-#else
-  constexpr int kMsaaDefault = 0;
-#endif
-  add(T_MSAA, "msaa_level", false, {C(Tr(C_OFF), "1", "1"), C("2x", "2", "2"), C("4x", "4", "4")}, kMsaaDefault,
-      Tr(H_MSAA));
+  // tasm-nx (2026-12-08): no MSAA row (the game resolves its G-buffer, and the 4 GB console has no memory for it).
   // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
   // reccomended to be left on").
   add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));

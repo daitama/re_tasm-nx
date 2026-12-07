@@ -14939,6 +14939,16 @@ REXCVAR_DEFINE_INT32(tasm_renut_resolve_fixed16_bias_delta, -1, "TASM/Renut",
                      "(TASM's G-buffer: +16 written, -15 read, normals decoded at unit length with -1). 0: as before")
     .range(-4, 4)
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// tasm-nx (2026-12-08): the -1 above is for the three channels the game reads as "unsigned biased" (the normal): an integer
+// texture biased is (stored - 2^15) * 2^-15, which Renut decodes as 2 * stored * 2^-15 - 1. The fourth channel, the
+// specular power / 127, is read as plain unsigned (fetch word 0 of the light draws: signs 2, 2, 2, 0): stored * 2^-15, so
+// twice what the G-buffer holds. With the -1 on it too every specular power was half the console's, and the highlights
+// so wide that they washed the suit and the metal out (Chapter 4's warehouse against the same view in an Xbox 360
+// longplay). On: alpha keeps the whole bias.
+REXCVAR_DEFINE_BOOL(tasm_renut_gbuffer_alpha_whole, true, "TASM/Renut",
+                    "With tasm_renut_resolve_fixed16_bias_delta: the delta on red, green and blue only (the normal); alpha "
+                    "(the specular power) keeps the resolve's whole exponent bias. false: on all four")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 int TasmResolveFixed16BiasDelta() {
   static const int d = REXCVAR_GET(tasm_renut_resolve_fixed16_bias_delta);
   return d;
@@ -19639,7 +19649,8 @@ bool DrawSampleGridResolveLocked(HostSurface *grid, HostTexture *dest, const plu
 // renut-ultimate (2026-11-13, sasrt-nx's sasrt_gpu_diag_resolve_split): 'split_surface', DrawResolveCopy's source with
 // the split diagnostic on (its parts 1 and 2 are marked here, part 0 there); null for none (the staging sources).
 bool DrawCopyFromSlotLocked(uint32_t source_slot, HostTexture *dest, const plume::RenderRect &rect, uint32_t host_x,
-                            uint32_t host_y, float color_scale, const HostSurface *split_surface = nullptr) {
+                            uint32_t host_y, float color_scale, const HostSurface *split_surface = nullptr,
+                            float alpha_scale = 0.0f) {
   auto &s = State();
   if (source_slot == kInvalidDescriptor || !s.resolve_copy_ps || !dest->texture || !dest->render_target)
     return false;
@@ -19685,6 +19696,7 @@ bool DrawCopyFromSlotLocked(uint32_t source_slot, HostTexture *dest, const plume
   UtilityPush push{};
   push.scale[0] = color_scale;  // resolve_copy_ps: the colour scale (1: a plain copy)
   push.scale[1] = 1.0f;
+  push.param1 = alpha_scale;  // tasm-nx (tasm_renut_gbuffer_alpha_whole): alpha's further scale; 0: none
   push.translate[0] = float(rect.left - int32_t(host_x));
   push.translate[1] = float(rect.top - int32_t(host_y));
   push.texture_index = source_slot;
@@ -20709,11 +20721,16 @@ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearR
       // tasm-nx (2026-12-01, tasm_renut_resolve_fixed16_bias_delta, -1 by default): a resolve of a float colour target
       // (EDRAM 16_16_FLOAT / 16_16_16_16_FLOAT) into a 16-bit fixed texture (k_16_16 / k_16_16_16_16) with a bias: TASM
       // resolves its G-buffer with +16 and reads it with -15 (sign "unsigned biased"), so the normals come back doubled.
+      float tasm_alpha_scale = 0.0f;  // tasm_renut_gbuffer_alpha_whole
       if (exp_bias != 0 && TasmResolveFixed16BiasDelta() != 0 && !surface->depth) {
         const u32 cf = (u32(surface->color_info_word) >> 16) & 0xFu;
         if ((cf == 6u || cf == 7u) && (dest->guest_format == GpuTextureFormat::Fmt16_16 ||
                                         dest->guest_format == GpuTextureFormat::Fmt16_16_16_16))
+        {
           exp_bias += TasmResolveFixed16BiasDelta();
+          if (REXCVAR_GET(tasm_renut_gbuffer_alpha_whole))
+            tasm_alpha_scale = std::ldexp(1.0f, -TasmResolveFixed16BiasDelta());
+        }
       }
       const float exp_scale = std::ldexp(1.0f, exp_bias);
       uint64_t sig = fits ? ResolveSignature(surface, src, dest_x, dest_y, dest_level, dest_slice) : 0;
@@ -20843,7 +20860,8 @@ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearR
                    ResolveFixed16Locked(surface, dest, rect, host_x, host_y, exp_scale)) {
           // asura-nx: k_16_16 / k_16_16_16_16 fixed-point target: always clamp to [-32, 32] before applying exp_scale.
         } else if (biased_slot != kInvalidDescriptor &&
-                   DrawCopyFromSlotLocked(biased_slot, dest, rect, host_x, host_y, exp_scale)) {
+                   DrawCopyFromSlotLocked(biased_slot, dest, rect, host_x, host_y, exp_scale, nullptr,
+                                          tasm_alpha_scale)) {
           // blur-nx (2026-11-10, port 76; its key 219): drawn with the bias (into the destination's own format)
         } else if (dest->host_format != surface->format) {
           // blur-nx (2026-11-10, port 76; its key 212: blur_renut_resolve_keep_dest): a destination kept in another format

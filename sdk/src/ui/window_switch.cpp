@@ -16,9 +16,19 @@
 
 #include <switch.h>
 
+#include <chrono>
+#include <cstdlib>
+#include <string>
+#include <utility>
+#include <vector>
+
 #include "rex/ui/switch_saltynx.h"
 
 REXCVAR_DECLARE(bool, input_xbox_layout);  // defined in switch_input_driver.cpp
+REXCVAR_DEFINE_STRING(input_menu_script, "", "Input",
+                      "Test automation for the game menu: seconds:button presses, comma separated (MENU = the six buttons "
+                      "that open it, UP, DOWN, LEFT, RIGHT, PLUS, L, R). Needs a connected pad. Empty: none")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace rex::ui {
 
@@ -197,6 +207,41 @@ static_assert(kButtonA == HidNpadButton_A && kButtonB == HidNpadButton_B &&
                   kButtonRight == HidNpadButton_Right && kButtonBottom == HidNpadButton_Down,
               "switch_imgui_input.h: the bits do not match libnx HidNpadButton");
 
+// tasm-nx (2026-12-08): input_menu_script, the port menu driven in an emulator without a pad (input_script only reaches the
+// game). Empty (the default): one test.
+uint64_t MenuScriptButtons() {
+  struct Press {
+    double at;
+    uint64_t buttons;
+  };
+  static const std::vector<Press> presses = [] {
+    std::vector<Press> out;
+    static const std::pair<const char*, uint64_t> kNames[] = {
+        {"MENU", HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y | HidNpadButton_L | HidNpadButton_R},
+        {"UP", HidNpadButton_Up},     {"DOWN", HidNpadButton_Down}, {"LEFT", HidNpadButton_Left},
+        {"RIGHT", HidNpadButton_Right}, {"PLUS", HidNpadButton_Plus}, {"L", HidNpadButton_L}, {"R", HidNpadButton_R}};
+    const std::string text = REXCVAR_GET(input_menu_script);
+    for (size_t at = 0; at < text.size();) {
+      size_t end = text.find(',', at);
+      if (end == std::string::npos) end = text.size();
+      const std::string item = text.substr(at, end - at);
+      at = end + 1;
+      const size_t colon = item.find(':');
+      if (colon == std::string::npos) continue;
+      for (const auto& [name, bits] : kNames)
+        if (item.compare(colon + 1, std::string::npos, name) == 0) out.push_back({std::atof(item.c_str()), bits});
+    }
+    return out;
+  }();
+  if (presses.empty()) return 0;
+  static const auto start = std::chrono::steady_clock::now();
+  const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  uint64_t held = 0;
+  for (const Press& p : presses)
+    if (now >= p.at && now < p.at + 0.2) held |= p.buttons;
+  return held;
+}
+
 void ReadUiEntry(UiEntry& output, float touch_to_logical_x, float touch_to_logical_y) {
   // Only called by ImGuiDrawer::Draw, on the UI thread, so the state can be
   // static. The PadState is our own: the game's input driver reads its own from
@@ -219,7 +264,7 @@ void ReadUiEntry(UiEntry& output, float touch_to_logical_x, float touch_to_logic
   padUpdate(&gamepad);
   output.connected_gamepad = padIsConnected(&gamepad);
   if (output.connected_gamepad) {
-    output.buttons = padGetButtons(&gamepad);
+    output.buttons = padGetButtons(&gamepad) | MenuScriptButtons();
     const HidAnalogStickState left = padGetStickPos(&gamepad, 0);
     const HidAnalogStickState right = padGetStickPos(&gamepad, 1);
     output.stick_left_x = left.x;

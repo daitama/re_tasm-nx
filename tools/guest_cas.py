@@ -67,7 +67,7 @@ template <typename T, typename E, typename D>
   // need no acquire or release of their own: ldxr / stxr. Exact with respect to the 360's memory model.
   // renut-ultimate (2026-11-17): REX_GUEST_CAS_ORDER, acquire in a game with isync (above).
   if (!g_rex_guest_cas_seq_cst) [[likely]]
-    return __atomic_compare_exchange_n(p, &expected, static_cast<T>(d), false, REX_GUEST_CAS_ORDER, __ATOMIC_RELAXED);
+    return __atomic_compare_exchange_n(p, &expected, static_cast<T>(d), false, REX_GUEST_CAS_ORDER, __ATOMIC_ACQUIRE);
 #endif
   const bool swapped = __atomic_compare_exchange_n(p, &expected, static_cast<T>(d), false, __ATOMIC_SEQ_CST,
                                                    __ATOMIC_SEQ_CST);
@@ -108,7 +108,12 @@ def main():
     # statement; isync's statement is nothing) decide the relaxed form's order (REX_GUEST_CAS_ORDER above).
     isyncs = sum(len(re.findall(r'(?m)^\s*// isync\s*$', open(os.path.join(a.gen, f), encoding='utf-8').read()))
                  for f in files)
-    block = MACROS.replace('@ORDER@', '__ATOMIC_ACQUIRE' if isyncs else '__ATOMIC_RELAXED')
+    # tasm-nx (2026-12-08, the console crash of test 9): this game has no isync, yet its own lock (sub_82708168, every
+    # heap and streaming list) is taken with a bare lwarx / stwcx., and its handles' lock bits (sub_828A8BB8,
+    # sub_828A8C18) are also given back with one, nothing before it. The 360's in-order CPU makes that safe; the A57 does
+    # not: what a lock protects could be read before the lock was held, or seen after it was given back. So the order is
+    # acquire and release here, isync or not.
+    block = MACROS.replace('@ORDER@', '__ATOMIC_ACQ_REL')
     pch = os.path.join(a.gen, pchs[0])
     text = open(pch, encoding='utf-8').read()
     if not a.undo and block not in text:
@@ -128,7 +133,7 @@ def main():
             open(pch, 'w', encoding='utf-8', newline='\n').write(new_text)
     print('guest_cas%s: %d compare-and-swap sites %s in %d files (%d already in that form); %d isync: the relaxed '
           'form is %s' % (' (check only)' if a.check else '', sites, 'restored' if a.undo else 'rewritten', changed,
-                          present, isyncs, 'acquire (ldaxr / stxr)' if isyncs else 'relaxed (ldxr / stxr)'))
+                          present, isyncs, 'acquire and release (ldaxr / stlxr)'))
 
 
 if __name__ == '__main__':

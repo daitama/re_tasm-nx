@@ -27,6 +27,7 @@
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include <rex/ui/keybinds.h>
+#include <rex/ui/switch_imgui_input.h>
 #include <rex/ui/ui_event.h>
 #include <rex/ui/virtual_key.h>
 
@@ -856,7 +857,7 @@ void SwitchInputDriver::Poll(size_t index) {
     return;
   }
 
-  uint64_t held = padGetButtons(&slot.pad);
+  uint64_t held = padGetButtons(&slot.pad) | rex::ui::nx::MenuScriptButtons();  // tasm-nx: input_menu_script
   HidAnalogStickState left = padGetStickPos(&slot.pad, 0);
   HidAnalogStickState right = padGetStickPos(&slot.pad, 1);
   // A single Joy-Con held sideways (input_joycon_sideways): its presses as a two-handed controller's, and its one

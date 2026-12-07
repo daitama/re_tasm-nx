@@ -91,6 +91,7 @@ struct StateUiEntry {
 // In window_switch.cpp; UI thread only. The factors convert from the touch panel
 // (1280x720) to ImGui logical coordinates.
 void ReadUiEntry(UiEntry& output, float touch_to_logical_x, float touch_to_logical_y);
+uint64_t MenuScriptButtons();  // tasm-nx: input_menu_script's buttons held now (0: none, the default)
 
 inline void ConfigureNavigation(ImGuiIO& io) {
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
