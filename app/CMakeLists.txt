@@ -1102,6 +1102,16 @@ if(REXGLUE_PLATFORM_SWITCH)
     if(KATAMARI_BUILTIN_CONFIG)
         file(READ "${CMAKE_CURRENT_SOURCE_DIR}/tasm_switch_defaults.toml" KATAMARI_BUILTIN_TEXT)
         file(READ "${CMAKE_CURRENT_SOURCE_DIR}/tasm_switch.toml" KATAMARI_PLAYER_TEXT)
+        # tasm-nx (2026-12-07): the player's NRO (tools/build_switch_release.bat) logs warnings and errors only; a test
+        # NRO keeps the reports every 10 s, which is what a console test is read by. tasm.toml's log_level wins over both.
+        option(TASM_PLAYER_LOGS "Warnings and errors only in the log (the NRO for players)" OFF)
+        if(TASM_PLAYER_LOGS)
+            string(APPEND KATAMARI_BUILTIN_TEXT "
+log_level = \"warn\"
+masseffect_io_warning_ms = 0
+masseffect_io_summary_s = 0
+")
+        endif()
         configure_file("${CMAKE_CURRENT_SOURCE_DIR}/src/katamari_builtin_config.h.in"
                        "${CMAKE_CURRENT_BINARY_DIR}/builtin_config/katamari_builtin_config.h" @ONLY)
         target_include_directories(renut PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/builtin_config")

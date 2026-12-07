@@ -27,12 +27,39 @@ fp_copy_pairs = true
 fp_copy_forwarding = true
 div_inline = true
 fp_moves_modeless = true
-# The register "diet" keys (non_volatile_as_local, elide_lr_stores, non_argument_as_local and their keep lists) are
-# OFF until this game's audits (tools/read_before_write.py, tools/non_argument_audit.py; katamari-notes.md, "Codegen
-# options"). Katamari's keep list was its own addresses and is removed.
+# The register "diet" keys (2026-12-07; every sister port has them on, Edge of Time's recompilation too). Audited for this
+# game on code generated without them (notes 38):
+#   - non_volatile_as_local (r14-r31, f14-f31, v14-v31 as C++ locals: the __savegprlr / __restgprlr calls at both ends of
+#     most functions go; they were about a quarter of the main thread's samples in Ryujinx and more of Wwise's thread):
+#     tools/read_before_write.py --noreturn=82BF6750 on code generated with it: 5 functions, none of which needs its
+#     caller's value (setjmp, two `xor r30,r30,r30`, a `subfe` of a register from itself, an uninitialised vector).
+#     tools/clobber_audit.py (new: registers handed back to a caller): four CRT __finally funclets, whose callers the
+#     generator already hands every register over and back; no caller reads v14-v31 from a callee.
+#   - v64-v127 stay in ctx (Katamari's movie codec, docs/codegen-crash-fixes.md).
+#   - elide_lr_stores: the link register is read only by prologue saves and setjmp / longjmp (below).
+#   - non_argument_as_local (r0, r2, r11, r12, f0, v32-v63 as locals): tools/non_argument_audit.py --noreturn=82BF6750:
+#     every ENTRY and RET function is kept below (tools/diet_keep_list.py).
+non_volatile_as_local = true
+non_volatile_as_local_keep = ["v64-v127"]
+elide_lr_stores = true
+non_argument_as_local = true
+# 74 ENTRY and 6 RET functions (tools/diet_keep_list.py, from tools/non_argument_audit.py).
+non_argument_as_local_keep = [
+    0x82104780, 0x82415B00, 0x826FC2E4, 0x826FC304, 0x826FED50, 0x826FED78, 0x826FF71C, 0x826FF73C,
+    0x826FFA2C, 0x826FFA54, 0x826FFCFC, 0x826FFD1C, 0x827005C0, 0x827005E0, 0x82AEBFEC, 0x82B8B0F0,
+    0x82B8B5D8, 0x82B8D598, 0x82B8D9E8, 0x82B8DD58, 0x82B8E160, 0x82BF001C, 0x82BF003C, 0x82BF35E4,
+    0x82BF3A0C, 0x82BF3A2C, 0x82BF3C00, 0x82BF3EB4, 0x82BF3ED4, 0x82BF8134, 0x82BF8154, 0x82BF830C,
+    0x82BF832C, 0x82BF866C, 0x82BF868C, 0x82BF8EAC, 0x82BF8ECC, 0x82BF9DF8, 0x82C01F08, 0x82C01F28,
+    0x82C02268, 0x82C02294, 0x82C0239C, 0x82C023BC, 0x82C02ADC, 0x82C048D0, 0x82C048F0, 0x82C05FF8,
+    0x82C06018, 0x82C062E4, 0x82C06304, 0x82C065EC, 0x82C0660C, 0x82C069B4, 0x82C069D4, 0x82C06E40,
+    0x82C06E6C, 0x82C07574, 0x82C076D4, 0x82C076F4, 0x82C08150, 0x82C08170, 0x82C0A990, 0x82C0A9B0,
+    0x82C0ACAC, 0x82C0ACCC, 0x82C0AEE8, 0x82C0AFB0, 0x82C0B3C0, 0x82C0B3E8, 0x82C0B590, 0x82C0B5B0,
+    0x82C0B9B4, 0x82C0BCDC, 0x82C0BCFC, 0x82C0BFCC, 0x82C0BFEC, 0x82C19E74, 0x82C19E9C, 0x82C1E898,
+]
 
-# setjmp / longjmp: not located in this game yet (find them by shape: stfd f14..f31 then std r13..r31 into the buffer
-# at r3; tools/ppc_dis.py). Katamari's 0x827EB5D0 / 0x827EB3B0 are removed.
+# setjmp / longjmp, found by shape (stfd f14.. / std r14.. into the buffer at r3); six callers.
+setjmp_address = 0x82BF6C80
+longjmp_address = 0x82BF6750
 
 project_name = "renut"
 file_path = "assets/Default.xex"
