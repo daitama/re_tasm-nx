@@ -288,6 +288,14 @@ void MaybeSummaryIo(uint64_t now_us) {
       "files with a window",
       d.misses_in_dry, d.stats_in_sd, d.swept_in_sd, paths.inputs_in_tree, d.hits,
       d.filled, d.direct, d.bytes_ram / (1024.0 * 1024.0), window.live_windows);
+  // tasm-nx (2026-12-07, tasm_io_blocks_mb): since startup.
+  if (const auto blocks = rex::filesystem::ReadStatsBlocks(); blocks.cap_mb) {
+    REXKRNL_INFO(
+        "[io] blocks: {} found in RAM, {} read by the game's thread, {} read ahead ({} used, {} given up unused, {} not "
+        "begun in time); {} waited for, {:.1f} ms; {} MB of {}; {} failed; verify {} checked, {} differ",
+        blocks.hits, blocks.sync, blocks.ahead, blocks.ahead_used, blocks.ahead_lost, blocks.dropped, blocks.late,
+        blocks.late_us / 1000.0, blocks.live_mb, blocks.cap_mb, blocks.failed, blocks.verified, blocks.differ);
+  }
   // culdcept-nx (2026-11-20): since startup.
   const auto keep = rex::filesystem::ReadStatsKeepOpen();
   REXKRNL_INFO(

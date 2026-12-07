@@ -12,6 +12,7 @@
 #include <rex/filesystem/devices/host_path_device.h>
 #include <rex/filesystem/devices/host_path_entry.h>
 #include <rex/filesystem/devices/host_path_file.h>
+#include "block_cache.h"
 #include "startup_trace.h"
 
 #include <algorithm>
@@ -589,6 +590,7 @@ void SaveRange(uint32_t id, uint64_t displacement, uint32_t request, const uint8
 }  // namespace
 
 uint64_t TrimRangeCache(uint64_t keep_bytes) {  // sasrt-nx (2026-11-09): host_path_file.h
+  const uint64_t blocks = block_cache::Trim();  // tasm-nx (2026-12-07)
   std::vector<std::shared_ptr<const std::vector<uint8_t>>> gone;  // freed outside the lock
   uint64_t freed = 0;
   {
@@ -606,7 +608,7 @@ uint64_t TrimRangeCache(uint64_t keep_bytes) {  // sasrt-nx (2026-11-09): host_p
     g_ranges_inputs.store(g_ranges.size(), std::memory_order_relaxed);
     g_ranges_bytes_live.store(g_ranges_bytes, std::memory_order_relaxed);
   }
-  return freed;
+  return freed + blocks;
 }
 
 StatsRanges ReadStatsRanges() {
@@ -670,7 +672,12 @@ HostPathFile::HostPathFile(uint32_t file_access, HostPathEntry* entry,
   if (file_handle_ && entry && entry->is_read_only() && !wants_write) {
     trace_tag_ = startup_trace::OnOpen(static_cast<HostPathDevice*>(entry->device()), entry->path());
   }
-  if (file_handle_ && kb > 0 && entry && entry->is_read_only() && !wants_write) {
+  // tasm-nx (2026-12-07, tasm_io_blocks_mb): the shared block cache in place of a window a file
+  if (file_handle_ && entry && entry->is_read_only() && !wants_write) {
+    block_id_ = block_cache::IdOf(entry->host_path());
+    block_file_size_ = entry->size();
+  }
+  if (file_handle_ && kb > 0 && !block_id_ && entry && entry->is_read_only() && !wants_write) {
     const int64_t max = REXCVAR_GET(masseffect_io_windows_max);
     if (g_live_windows.fetch_add(1, std::memory_order_relaxed) < max) {
       window_size_ = static_cast<size_t>(kb) * 1024u;
@@ -858,6 +865,11 @@ X_STATUS HostPathFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offset,
                                   read && n == *out_bytes_read &&
                                       std::memcmp(check.data(), buffer.data(), n) == 0);
     }
+    return X_STATUS_SUCCESS;
+  }
+  if (block_id_ && block_cache::Read(file_handle_.get(), block_id_, block_file_size_, buffer, byte_offset)) {
+    *out_bytes_read = request;
+    g_bytes_ram.fetch_add(request, std::memory_order_relaxed);
     return X_STATUS_SUCCESS;
   }
   if (active_window_ && request && request <= window_size_ / kSubmissionMaxFraction) {

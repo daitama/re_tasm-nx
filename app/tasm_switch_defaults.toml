@@ -114,18 +114,23 @@ target_refreshRate = -1
 # fed back every frame (emu_city_v): TASM's post-processing buffers keep the console's size and share EDRAM with the
 # 3D targets, which the scale changes. The city was not pixel-bound anyway (GPU ~45 ms a frame at 486 lines on the
 # console), and fewer scales also means fewer target sets in memory. Rendered at the game's own 1120x632 (720 = 1x).
-banjo_renut_dynamic_resolution_handheld = false
-banjo_renut_dynamic_resolution_docked = false
-banjo_renut_dynamic_handheld_low = 486
+# tasm-nx (2026-12-07): ON again. The quarter-size scene was not the scale's doing: the depth of field's chain resolved
+# into mips 1-9, which all landed on level 0 (tasm_renut_resolve_level_skip, notes 26), and both hand-overs were wrong
+# here too (off above). Walked through all heights every 7-12 s in Ryujinx (banjo_renut_dynamic_test_s), the city and
+# Chapter 1 are clean (notes 37). sasrt_dynamic_cpu_aware: the height only goes down while the GPU, not the CPU, holds
+# the frame. 540 at the lowest (the picture), docked the same range: its display height is 720.
+banjo_renut_dynamic_resolution_handheld = true
+banjo_renut_dynamic_resolution_docked = true
+banjo_renut_dynamic_handheld_low = 540
 banjo_renut_dynamic_handheld_high = 720
-banjo_renut_dynamic_docked_low = 720
-banjo_renut_dynamic_docked_high = 1080
+banjo_renut_dynamic_docked_low = 540
+banjo_renut_dynamic_docked_high = 720
 banjo_renut_dynamic_steps = 4
 banjo_renut_dynamic_gpu_ms = 28.0
 banjo_renut_dynamic_up_s = 2.0
 sasrt_dynamic_cpu_aware = true
 sasrt_dynamic_lines_handheld = 18
-sasrt_dynamic_lines_docked = 36
+sasrt_dynamic_lines_docked = 18
 # deadpool-nx's GPU savings (not pixel-identical): anisotropic filtering at most 2x (the heaviest shaders read 14-21
 # textures a pixel), shadow maps at the console's own size rather than following the 720-line render height.
 banjo_renut_anisotropy_cap = 2

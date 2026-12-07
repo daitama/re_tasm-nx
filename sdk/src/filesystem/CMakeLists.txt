@@ -7,6 +7,7 @@ add_library(rexfilesystem OBJECT
     devices/disc_image_file.cpp
     devices/host_path_device.cpp
     devices/host_path_entry.cpp
+    devices/block_cache.cpp
     devices/host_path_file.cpp
     devices/host_path_index.cpp
     devices/host_path_listed_switch.cpp

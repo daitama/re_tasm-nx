@@ -78,6 +78,20 @@ StatsRanges ReadStatsRanges();
 // is short (the cache is up to masseffect_io_ranges_mb of heap: 64 MB). A dropped range is read from the SD again.
 uint64_t TrimRangeCache(uint64_t keep_bytes);
 
+/*
+ * tasm-nx (2026-12-07): the shared block cache (block_cache.cpp, tasm_io_blocks_mb), since startup; cap_mb 0: off.
+ *
+ * hits       = blocks found in RAM (late: those whose read ahead was still going on, and what the game waited for them)
+ * sync       = blocks the game's thread read from the SD itself
+ * ahead      = blocks read before they were asked for; ahead_used / ahead_lost: asked for later / given up before that
+ */
+struct StatsBlocks {
+  uint64_t cap_mb = 0, live_mb = 0;
+  uint64_t hits = 0, sync = 0, ahead = 0, ahead_used = 0, ahead_lost = 0, dropped = 0;
+  uint64_t late = 0, late_us = 0, failed = 0, verified = 0, differ = 0;
+};
+StatsBlocks ReadStatsBlocks();
+
 class HostPathFile : public File {
  public:
   HostPathFile(uint32_t file_access, HostPathEntry* entry,
@@ -150,6 +164,9 @@ class HostPathFile : public File {
   // File id inside the RAM cache (0 = this file is not cached). See
   // masseffect_io_cache_mb.
   uint32_t cache_id_ = 0;
+  // tasm-nx (2026-12-07): its id in the shared block cache (0: not cached; block_cache.cpp) and its size.
+  uint32_t block_id_ = 0;
+  uint64_t block_file_size_ = 0;
   // Tag in the startup trace (0 = not traced). See startup_trace.cpp.
   uint32_t trace_tag_ = 0;
 };
