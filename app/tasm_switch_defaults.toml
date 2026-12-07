@@ -158,3 +158,8 @@ banjo_renut_shadow_sort = false
 banjo_renut_clear_repeat = true
 banjo_deko3d_provisional_count = true
 renut_ambient_occlusion = "Half"
+
+# tasm-nx (2026-12-07, notes 38): the render thread is now faster than the thread that sends the draws, so it slept and was
+# woken every 16 draws (a kernel call each, about a quarter of the sending thread in Ryujinx). 96 draws a wake; a frame's
+# end, a resolve and the 2 ms timer still wake it at once.
+banjo_renut_wake_batch = 96

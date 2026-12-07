@@ -74,3 +74,4 @@ title.keys
 # Microsoft DXC release binaries (renderbag/dxc-bin 12395e3), fetched locally, not committed
 app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/bin/
 app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/lib/
+/pgo-inplace/
