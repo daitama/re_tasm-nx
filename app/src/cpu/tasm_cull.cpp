@@ -245,17 +245,17 @@ std::atomic<uint64_t> g_checked{0}, g_differ{0};
 #define TASM_CULL(name, call, out_at, out) return false;
 #endif
 
-extern "C" bool TasmCull82A06CE8(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
+extern "C" bool TasmCull82A20E50(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
   TASM_CULL(82A20E50, BoxIn(base, a, b, c), 0, 0)
 }
-extern "C" bool TasmCull82A08840(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
+extern "C" bool TasmCull82A229A8(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
   TASM_CULL(82A229A8, SphereIn(base, a, b, c), 0, 0)
 }
-extern "C" bool TasmCull8290AD68(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
+extern "C" bool TasmCull82924E50(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
   TASM_CULL(82924E50, BoxOut(base, a, b, c), 0, 0)
 }
 // The mask out is written only when no occluder has the box whole, as the game does.
-extern "C" bool TasmCull8296BEF8(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
+extern "C" bool TasmCull82985FE0(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
   uint32_t touched = 0;
 #if defined(__aarch64__)
   const auto run = [&] {

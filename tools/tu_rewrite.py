@@ -11,7 +11,7 @@ import sys
 
 from tu_image_map import Map
 
-TOKEN = re.compile(r'(?<![0-9A-Za-z])((?:0x|(?:__imp__|f_|o_)?sub_|n_|loc_|@)?)(8[23][0-9A-Fa-f]{6})(?![0-9A-Fa-f])')
+TOKEN = re.compile(r'(?<![0-9A-Za-z])((?:0x|(?:__imp__|f_|o_)?sub_|TasmCull|n_|loc_|@)?)(8[23][0-9A-Fa-f]{6})(?![0-9A-Fa-f])')
 OTHER = re.compile(r"(?:Deadpool|N&B|Katamari|katamari-nx: N&B|EoT|Edge of Time)(?:'s)? (?:sub_|0x)?$")
 WHOLE = re.compile(r'^(tools/tasm_|app/src/cpu/tasm_|app/src/cpu/hot/localized_bulk\.txt|app/overrides\.toml|app/renut_config\.toml|app/config/renut_funcs\.toml)')
 SKIP = {'tools/tu_image_map.py', 'tools/tu_rewrite.py', 'tools/tasm_hook_map_hand.txt', 'tools/tasm_renut_map.py', 'tools/tasm_d3d_db.py'}
