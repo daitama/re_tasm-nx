@@ -16,6 +16,14 @@
 #include "renut_engine/gpu/log.h"
 #include "renut_engine/gpu/ultimate.h"
 
+// tasm-nx (2026-12-08, the two crashes of free roam at night): the game takes what guest physical memory is free at its
+// start, less 4.5 MB, for its heaps. With 64 MB of it here the game's main heap was 287 MB, some 30 MB less than on the
+// console, and it ran out.
+REXCVAR_DEFINE_INT32(tasm_record_heap_mb, 16, "TASM",
+                     "Renut's record heap, in MB of the guest's 512 MB of physical memory: the rest is the game's")
+    .range(4, 64)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 namespace renut::gpu::records {
 
 namespace {
@@ -134,7 +142,7 @@ bool Init() {
   // game's own pools grown for a larger scene) 48, 32, 24 or 16 MiB, the first that can be reserved, instead of no
   // record heap at all. The lock-free table keeps kHeapSize's span: offsets past the heap are never allocated.
   u32 guest_va = 0, size = 0;
-  for (const u32 mb : {kHeapSize >> 20, 48u, 32u, 24u, 16u}) {
+  for (const u32 mb : {u32(REXCVAR_GET(tasm_record_heap_mb)), 48u, 32u, 24u, 16u}) {
     size = mb << 20;
     if (size > kHeapSize)
       continue;
@@ -145,8 +153,8 @@ bool Init() {
     RGPU_ERROR("Record heap: reserving even {} bytes failed", size);
     return false;
   }
-  if (size != kHeapSize)
-    RGPU_WARN("Record heap: {} MiB (the {} MiB could not be reserved)", size >> 20, kHeapSize >> 20);
+  if (size != u32(REXCVAR_GET(tasm_record_heap_mb)) << 20)
+    RGPU_WARN("Record heap: {} MiB (the {} MiB could not be reserved)", size >> 20, REXCVAR_GET(tasm_record_heap_mb));
   g_heap = o1heapInit(memory->TranslateVirtual<void *>(guest_va), size);
   if (!g_heap) {
     RGPU_ERROR("Record heap: o1heapInit failed");
@@ -168,6 +176,14 @@ void *AllocRaw(size_t size) {
     g_oom_logged = true;
   }
   return p;
+}
+
+HeapUse Use() {
+  std::lock_guard lock(g_heap_mutex);
+  if (!g_heap)
+    return {};
+  const O1HeapDiagnostics d = o1heapGetDiagnostics(g_heap);
+  return {d.capacity, d.allocated, d.peak_allocated, d.oom_count};
 }
 
 void FreeRaw(void *host) {

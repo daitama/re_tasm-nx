@@ -75,3 +75,6 @@ title.keys
 app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/bin/
 app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/lib/
 /pgo-inplace/
+
+# tasm-nx (2026-12-08): the NRO icon, from the user's cover art (../icons/icon.png, 256x256 baseline JPEG): not committed.
+tools/switch/icon/tasm_icon.jpg

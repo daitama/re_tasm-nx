@@ -55,6 +55,12 @@ int OursFast(u32 guest_va);
 
 // A block of the guest physical window for renderer-owned guest memory (the
 // Begin*Vertices scratch). Never freed. 0 on failure.
+// tasm-nx: the record heap's bytes and refused requests, for the memory line in the log.
+struct HeapUse {
+  size_t capacity = 0, used = 0, most = 0;
+  uint64_t refused = 0;
+};
+HeapUse Use();
 u32 AllocPhysicalBlock(u32 size, bool quiet = false);  // quiet: no error logged on failure (port 161)
 
 } // namespace records
