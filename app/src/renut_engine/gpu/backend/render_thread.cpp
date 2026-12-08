@@ -325,7 +325,7 @@ std::atomic<uint64_t> g_items_done{0};  // blur-nx (2026-11-17, audit #12): see 
 uint64_t g_frames_queued = 0;
 uint64_t g_frames_done = 0;
 uint64_t g_fences_done = 0;  // fence completions written, plus callbacks reached
-uint64_t g_callbacks_reached = 0;
+std::atomic<uint64_t> g_callbacks_reached{0};  // tasm-nx: written under g_mutex, read without it (RunReadyCallbacks, every draw)
 uint64_t g_callbacks_run = 0;
 // Fence completions waiting for their callbacks, in order.
 struct PendingFence {
@@ -1328,7 +1328,7 @@ void QueueCallbackMarker(uint64_t seq) {
     bool wake;
     {
       std::lock_guard lock(g_mutex);
-      g_callbacks_reached = std::max(g_callbacks_reached, seq);
+      g_callbacks_reached.store(std::max(g_callbacks_reached.load(std::memory_order_relaxed), seq), std::memory_order_release);
       ++g_fences_done;  // wakes WaitForFenceProgress: there is a callback to run
       wake = g_done_waiters > 0 || DoneNotifyAll();  // banjo-nx (from sa2-nx)
     }
@@ -1338,8 +1338,7 @@ void QueueCallbackMarker(uint64_t seq) {
 }
 
 uint64_t CallbacksReached() {
-  std::lock_guard lock(g_mutex);
-  return g_callbacks_reached;
+  return g_callbacks_reached.load(std::memory_order_acquire);
 }
 
 void CallbacksRun(uint64_t seq) {

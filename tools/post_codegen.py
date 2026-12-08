@@ -139,6 +139,7 @@ def main():
     # tasm-nx (2026-12-07): the removed objects' guard out first (put back last).
     run(tool('tasm_job_queue.py'), '--gen', gen, '--restore')
     run(tool('tasm_texture_heap.py'), '--gen', gen, '--restore')
+    run(tool('tasm_shadows.py'), '--gen', gen, '--restore')
     run(tool('vec_dcbz_zva.py'), '--gen', gen, '--restore')
     # banjo-nx (2026-10-19): the store cards were the last step: out first.
     run(tool('store_cards.py'), '--gen', gen, '--restore')
@@ -335,6 +336,7 @@ def main():
     run(tool('vec_dcbz_zva.py'), '--gen', gen)
     run(tool('tasm_job_queue.py'), '--gen', gen, '--guard')
     run(tool('tasm_texture_heap.py'), '--gen', gen, '--guard')
+    run(tool('tasm_shadows.py'), '--gen', gen, '--guard')
     # blur-nx (2026-11-16, the 15 ms batch, CG-26): the files that write the guest FPSCR keep -ftrapping-math when the
     # rest gets -fno-trapping-math (a port's CMake option: Blur's BLUR_NO_TRAPPING_MATH); last, on the final text.
     run(tool('fp_env_files.py'), '--gen', gen)

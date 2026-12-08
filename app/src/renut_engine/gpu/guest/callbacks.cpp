@@ -55,6 +55,9 @@ bool g_running = false;
 // A hook that reads 0 while another thread inserts one runs it at its next call; on the inserting thread the count is
 // in program order.
 std::atomic<size_t> g_waiting{0};
+// tasm-nx (2026-12-08): the first waiting one's number, kept the same way. TASM nearly always has one waiting, so every
+// draw took the lock to find that the render thread had not reached it.
+std::atomic<uint64_t> g_first{0};
 
 } // namespace
 
@@ -70,6 +73,7 @@ void InsertCallback(u32 function, u32 context) {
     std::lock_guard lock(g_mutex);
     seq = ++g_last_seq;
     g_callbacks.push_back({seq, function, context});
+    g_first.store(g_callbacks.front().seq, std::memory_order_relaxed);
     g_waiting.store(g_callbacks.size(), std::memory_order_release);
   }
   // The linear textures of the work before it are read now, not when the
@@ -98,6 +102,8 @@ void RunReadyCallbacks() {
   if (HookFastPathsOn() && g_waiting.load(std::memory_order_relaxed) == 0)
     return;  // banjo-nx (from sa2-nx): nothing inserted and not run
   const uint64_t reached = render_thread::CallbacksReached();
+  if (HookFastPathsOn() && g_first.load(std::memory_order_relaxed) > reached)
+    return;
   std::vector<Callback> ready;
   {
     std::lock_guard lock(g_mutex);
@@ -107,6 +113,8 @@ void RunReadyCallbacks() {
       ready.push_back(g_callbacks.front());
       g_callbacks.pop_front();
     }
+    if (!g_callbacks.empty())
+      g_first.store(g_callbacks.front().seq, std::memory_order_relaxed);
     g_waiting.store(g_callbacks.size(), std::memory_order_release);
     g_running = true;
   }
