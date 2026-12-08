@@ -174,6 +174,10 @@ class Map:
 
     def any(self, a):
         o = a - BASE
+        for s in ('PSFD00',):  # code of the same size in both, moved as a whole
+            (x, n), (y, m) = self.sa[s], self.sb[s]
+            if x <= o < x + n and n == m:
+                return a + y - x, 'section'
         return self.code(a) if self.ta[0] <= o < self.ta[0] + self.ta[1] else self.data(a)
 
 

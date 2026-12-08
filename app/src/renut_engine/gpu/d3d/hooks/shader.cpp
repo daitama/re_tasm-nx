@@ -1302,45 +1302,45 @@ void renut::gpu::ForgetDeclarationContent(u32 declaration_va) {
     DeclarationSlot(declaration_va).store(0, std::memory_order_release);
 }
 
-// void XGRegisterVertexShader(D3DVertexShader*, void *pPhysicalPart) [sub_82D9E680]
-DEADPOOL_RENUT_HOOK_RAW(sub_829410E0) {  // TASM: Deadpool sub_82D9E680
+// void XGRegisterVertexShader(D3DVertexShader*, void *pPhysicalPart) [sub_82DBEE68]
+DEADPOOL_RENUT_HOOK_RAW(sub_8295B1C8) {  // TASM: Deadpool sub_82D9E680
   const u32 shader = ctx.r3.u32, physical = ctx.r4.u32;
-  __imp__sub_829410E0(ctx, base);
+  __imp__sub_8295B1C8(ctx, base);
   RegisterGuestShader(shader, physical, false);
 }
 
-// void XGRegisterPixelShader(D3DPixelShader*, void *pPhysicalPart) [sub_82D9CA18]
-DEADPOOL_RENUT_HOOK_RAW(sub_8293DFC8) {  // TASM: Deadpool sub_82D9CA18
+// void XGRegisterPixelShader(D3DPixelShader*, void *pPhysicalPart) [sub_82DBD200]
+DEADPOOL_RENUT_HOOK_RAW(sub_829580B0) {  // TASM: Deadpool sub_82D9CA18
   const u32 shader = ctx.r3.u32, physical = ctx.r4.u32;
-  __imp__sub_8293DFC8(ctx, base);
+  __imp__sub_829580B0(ctx, base);
   RegisterGuestShader(shader, physical, true);
 }
 
-// D3DVertexDeclaration *D3DDevice_CreateVertexDeclaration(const D3DVERTEXELEMENT9*) [sub_82D9CF78]
-DEADPOOL_RENUT_HOOK_RAW(sub_8293E570) {  // TASM: Deadpool sub_82D9CF78
+// D3DVertexDeclaration *D3DDevice_CreateVertexDeclaration(const D3DVERTEXELEMENT9*) [sub_82DBD760]
+DEADPOOL_RENUT_HOOK_RAW(sub_82958658) {  // TASM: Deadpool sub_82D9CF78
   const u32 elements_va = ctx.r3.u32;
-  __imp__sub_8293E570(ctx, base);
+  __imp__sub_82958658(ctx, base);
   const u32 declaration = ctx.r3.u32;
   if (const auto *elements = declaration ? GuestPtr<const GuestVertexElement>(elements_va) : nullptr)
     RegisterGuestDeclaration(declaration, elements, "CreateVertexDeclaration");
 }
 
-// void D3D_FVFToVertexDeclaration(DWORD FVF, D3DVertexDeclaration *pDecl) [sub_82D9AD70]
-DEADPOOL_RENUT_HOOK_RAW(sub_8293B020) {  // TASM: Deadpool sub_82D9AD70
+// void D3D_FVFToVertexDeclaration(DWORD FVF, D3DVertexDeclaration *pDecl) [sub_82DBB558]
+DEADPOOL_RENUT_HOOK_RAW(sub_82955108) {  // TASM: Deadpool sub_82D9AD70
   const u32 declaration = ctx.r4.u32;
-  __imp__sub_8293B020(ctx, base);
+  __imp__sub_82955108(ctx, base);
   if (const auto *elements = declaration ? GuestPtr<const GuestVertexElement>(declaration + 52) : nullptr)
     RegisterGuestDeclaration(declaration, elements, "FVFToVertexDeclaration");
 }
 
 // void D3DVertexShader_Bind(D3DVertexShader *pShader, DWORD Flags,
-//     D3DVertexDeclaration *pDecl, const DWORD *pStreamStrides, D3DPixelShader *pPixelShader) [sub_82DACA68]
+//     D3DVertexDeclaration *pDecl, const DWORD *pStreamStrides, D3DPixelShader *pPixelShader) [sub_82DCD250]
 #if 0  // tasm-nx: Deadpool sub_82DACA68 not bound: D3DVertexShader_Bind? is only a candidate (tools/tasm_hook_map_hand.txt)
-DEADPOOL_RENUT_HOOK_RAW(sub_82DACA68) {
+DEADPOOL_RENUT_HOOK_RAW(sub_82DCD250) {
   const u32 shader_va = ctx.r3.u32;
   const u32 declaration_va = ctx.r5.u32;
   const u32 strides_va = ctx.r6.u32;
-  __imp__sub_82DACA68(ctx, base);
+  __imp__sub_82DCD250(ctx, base);
 
   const auto *words = declaration_va ? GuestPtr<const be_u32>(declaration_va) : nullptr;
   const auto *elements = declaration_va ? GuestPtr<const GuestVertexElement>(declaration_va + 52) : nullptr;

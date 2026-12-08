@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include <rex/cvar.h>
+#include <rex/filesystem.h>
 #include <rex/logging.h>
 
 #include "renut_engine/dlc_install.h"
@@ -33,47 +34,52 @@ constexpr KnownDlc kKnownDlc[] = {
     {"Rhino Challenge", 25645056, false},
     {"Oscorp Search and Destroy Pack", 118603776, false},
     {"Stan Lee Adventure Pack", 121090048, false},
-    {"Lizard Rampage Pack", 51695616, true},
+    {"Lizard Rampage Pack", 51695616, false},
 };
 
 enum Text {
-  kStart, kSettings, kGameFiles, kDlc, kProgram, kData, kVideo, kCount, kMissing, kOtherProgram, kNotInstalled, kUnplayable,
-  kOtherSize, kHelpMissing, kHelpProgram, kHelpOther, kHelpReady, kKeys, kLoading, kTextCount
+  kStart, kSettings, kGameFiles, kDlc, kProgram, kUpdate, kData, kVideo, kCount, kMissing, kOtherProgram, kNotInstalled, kUnplayable,
+  kOtherSize, kHelpMissing, kHelpProgram, kHelpUpdate, kHelpOther, kHelpReady, kKeys, kLoading, kTextCount
 };
 // The disc's languages, in game_menu_text.h's order. (%d of %d: found, expected.)
 const char* const kText[5][kTextCount] = {
-    {"Start", "Settings", "Game files", "DLC (optional)", "Program (Default.xex)", "Game data (Data)", "Videos (Video)",
+    {"Start", "Settings", "Game files", "DLC (optional)", "Program (Default.xex)", "Title update 2", "Game data (Data)", "Videos (Video)",
      "%d of %d files", "missing", "not the supported version", "not installed", "cannot be played yet", "size differs",
      "Game files are missing. Copy Default.xex, Data and Video from your own disc to:",
      "This Default.xex is not the version this port was made for. Use the one from the disc in:",
+     "Title update 2 of the game is missing. Copy its file (TU_...) to:",
      "All files are there, but some differ in size. If the game stops, copy them again. The first:",
      "All game files are there.", "A / B: choose     -: check the files again", "Loading..."},
-    {"Jouer", "Paramètres", "Fichiers du jeu", "DLC (facultatif)", "Programme (Default.xex)", "Données du jeu (Data)",
+    {"Jouer", "Paramètres", "Fichiers du jeu", "DLC (facultatif)", "Programme (Default.xex)", "Mise à jour 2 (Title Update)", "Données du jeu (Data)",
      "Vidéos (Video)", "%d fichiers sur %d", "absent", "version non prise en charge", "non installé", "pas encore jouable",
      "taille différente",
      "Il manque des fichiers du jeu. Copiez Default.xex, Data et Video de votre propre disque dans :",
      "Ce Default.xex n'est pas la version prévue pour ce portage. Utilisez celui du disque dans :",
+     "Il manque la mise à jour 2 du jeu (Title Update). Copiez son fichier (TU_...) dans :",
      "Tous les fichiers sont là, mais certains n'ont pas la bonne taille. Si le jeu s'arrête, recopiez-les. Le premier :",
      "Tous les fichiers du jeu sont là.", "A / B : choisir     - : revérifier les fichiers", "Chargement..."},
-    {"Starten", "Einstellungen", "Spieldateien", "DLC (optional)", "Programm (Default.xex)", "Spieldaten (Data)",
+    {"Starten", "Einstellungen", "Spieldateien", "DLC (optional)", "Programm (Default.xex)", "Title Update 2", "Spieldaten (Data)",
      "Videos (Video)", "%d von %d Dateien", "fehlt", "nicht unterstützte Version", "nicht installiert", "noch nicht spielbar",
      "andere Größe",
      "Es fehlen Spieldateien. Kopiere Default.xex, Data und Video von deiner eigenen Disc nach:",
      "Diese Default.xex ist nicht die Version, für die dieser Port gemacht ist. Nimm die der Disc in:",
+     "Title Update 2 des Spiels fehlt. Kopiere seine Datei (TU_...) nach:",
      "Alle Dateien sind da, aber einige haben eine andere Größe. Falls das Spiel anhält, kopiere sie neu. Die erste:",
      "Alle Spieldateien sind da.", "A / B: wählen     -: Dateien erneut prüfen", "Wird geladen..."},
-    {"Avvia", "Impostazioni", "File del gioco", "DLC (facoltativo)", "Programma (Default.xex)", "Dati del gioco (Data)",
+    {"Avvia", "Impostazioni", "File del gioco", "DLC (facoltativo)", "Programma (Default.xex)", "Aggiornamento 2 (Title Update)", "Dati del gioco (Data)",
      "Video (Video)", "%d file su %d", "mancante", "versione non supportata", "non installato", "non ancora giocabile",
      "dimensione diversa",
      "Mancano dei file del gioco. Copia Default.xex, Data e Video dal tuo disco in:",
      "Questo Default.xex non è la versione per cui è fatto questo port. Usa quello del disco in:",
+     "Manca l'aggiornamento 2 del gioco (Title Update). Copia il suo file (TU_...) in:",
      "Tutti i file ci sono, ma alcuni hanno una dimensione diversa. Se il gioco si ferma, copiali di nuovo. Il primo:",
      "Tutti i file del gioco ci sono.", "A / B: scegli     -: ricontrolla i file", "Caricamento..."},
-    {"Empezar", "Ajustes", "Archivos del juego", "DLC (opcional)", "Programa (Default.xex)", "Datos del juego (Data)",
+    {"Empezar", "Ajustes", "Archivos del juego", "DLC (opcional)", "Programa (Default.xex)", "Actualización 2 (Title Update)", "Datos del juego (Data)",
      "Vídeos (Video)", "%d de %d archivos", "falta", "versión no compatible", "no instalado", "aún no se puede jugar",
      "tamaño distinto",
      "Faltan archivos del juego. Copia Default.xex, Data y Video de tu propio disco a:",
      "Este Default.xex no es la versión para la que se hizo este port. Usa el del disco en:",
+     "Falta la actualización 2 del juego (Title Update). Copia su archivo (TU_...) a:",
      "Están todos los archivos, pero algunos tienen otro tamaño. Si el juego se detiene, cópialos de nuevo. El primero:",
      "Están todos los archivos del juego.", "A / B: elegir     -: volver a comprobar", "Cargando..."},
 };
@@ -130,6 +136,9 @@ bool StartMenuDialog::WantsFrame() const {
 
 void StartMenuDialog::Check() {
   files_ = CheckGameFiles(root_);
+  if ((!files_.update.Complete() || files_.update.other_size) && files_.program.Complete() &&
+      renut::dlc::InstallTitleUpdate(kTitleId, kUpdateFile, kUpdateSize, rex::to_path(root_) / kUpdateFile))
+    files_ = CheckGameFiles(root_);
   const auto found = renut::dlc::ListPackages(kTitleId);
   dlc_.clear();
   for (const KnownDlc& k : kKnownDlc) {
@@ -142,6 +151,7 @@ void StartMenuDialog::Check() {
                 g.first_other.empty() ? "" : "; another size: ", g.first_other);
   };
   log("program", files_.program);
+  log("title update", files_.update);
   log("data", files_.data);
   log("video", files_.video);
   for (const Dlc& d : dlc_)
@@ -184,6 +194,8 @@ void StartMenuDialog::DrawList(const blur::MenuLook& look, float x, float y, flo
     item(Mark::kBad, Tr(look, kProgram), Tr(look, kOtherProgram));
   else
     item(Mark::kOk, Tr(look, kProgram), "");
+  item(files_.update.Complete() && !files_.update.other_size ? Mark::kOk : Mark::kBad, Tr(look, kUpdate),
+       !files_.update.Complete() ? Tr(look, kMissing) : files_.update.other_size ? Tr(look, kOtherProgram) : "");
   auto group = [&](Text name, const FileGroup& g) {
     char count[96];
     std::snprintf(count, sizeof(count), Tr(look, kCount), g.found, g.expected);
@@ -206,8 +218,11 @@ void StartMenuDialog::DrawList(const blur::MenuLook& look, float x, float y, flo
   const bool ready = files_.Ready();
   const FileGroup& other = files_.data.other_size ? files_.data : files_.video;
   const bool program = files_.program.Complete() && files_.program.other_size;
-  const Text id = program ? kHelpProgram : !ready ? kHelpMissing : other.other_size ? kHelpOther : kHelpReady;
-  const std::string& first = id == kHelpOther ? other.first_other : root_;
+  const bool update = files_.program.Complete() && files_.data.Complete() && files_.video.Complete() && !program && !ready;
+  const Text id = program ? kHelpProgram : update ? kHelpUpdate : !ready ? kHelpMissing : other.other_size ? kHelpOther : kHelpReady;
+  const std::string first = id == kHelpOther    ? other.first_other
+                            : id == kHelpUpdate ? rex::path_to_utf8(renut::dlc::Folder())
+                                                : root_;
   std::string help = Tr(look, id);
   if (id != kHelpReady)
     help += "\n" + first;

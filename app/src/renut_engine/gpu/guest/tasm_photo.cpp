@@ -3,7 +3,7 @@
  * @brief   The Amazing Spider-Man's photos: the picture the camera took, for the game's JPEG encoder.
  *
  * tasm-nx (2026-12-07). "Save photo" (Chapter 4's camera) hands the photo's D3DTexture to the encoder's thread
- * (sub_828F9B88 -> sub_828F98E0 -> sub_82A0F0C0, the image object's "save to memory"), which locks its surface and
+ * (sub_82913BF8 -> sub_82913950 -> sub_82A29228, the image object's "save to memory"), which locks its surface and
  * compresses what is in guest memory. The photo was resolved there, and the renderer's resolves stay on the host GPU:
  * the saved pictures were noise (whatever the memory held). Here the resolved image is read back first and written as
  * the resolve would have left it (tiled when the texture is).
@@ -74,8 +74,8 @@ void PhotoToGuestMemory(u32 texture) {
 
 }  // namespace
 
-REX_EXTERN(__imp__sub_82A0F0C0);
-REX_HOOK_RAW(sub_82A0F0C0) {
+REX_EXTERN(__imp__sub_82A29228);
+REX_HOOK_RAW(sub_82A29228) {
   if (::banjo::renut_gpu::Active()) {
     const u32 image = ctx.r3.u32;
     const auto word = [&](u32 at) {
@@ -86,5 +86,5 @@ REX_HOOK_RAW(sub_82A0F0C0) {
     if ((word(image + 528) & 7) == 2)
       PhotoToGuestMemory(word(image + 8));
   }
-  __imp__sub_82A0F0C0(ctx, base);
+  __imp__sub_82A29228(ctx, base);
 }

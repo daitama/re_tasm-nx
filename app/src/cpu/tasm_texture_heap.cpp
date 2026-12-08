@@ -2,12 +2,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
-#include <cstring>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
 
 #include "renut_engine/gpu/guest/guest_records.h"
 
@@ -67,7 +64,7 @@ void MainFreeBlocks(uint8_t *base, uint32_t main, uint32_t &count, uint32_t &tot
 void Report(uint8_t *base, uint32_t heap, const char *what) {
   uint32_t count, total, largest;
   FreeBlocks(base, heap, count, total, largest);
-  const uint32_t main = Word(base, Word(base, 0x82D4A520u) + 4);
+  const uint32_t main = Word(base, Word(base, 0x82D6AD08u) + 4);
   REXLOG_INFO("[tasm] texture heap {}: {} KB used (most {}), {} KB free in {} blocks, largest {} KB; defragmenter state {}, "
               "copy done {}, {} moves; main heap {} of {} KB used (most {}); {} requests without room",
               what, Word(base, heap + 32) >> 10, Word(base, heap + 36) >> 10, total >> 10, count, largest >> 10,
@@ -110,7 +107,7 @@ extern "C" void TasmHeapFull(uint8_t *base, uint32_t heap, uint32_t size, uint32
   }
 }
 
-// The sharp mips of a streamed texture had no room: its two handles unlocked again (sub_828A9910's own end).
+// The sharp mips of a streamed texture had no room: its two handles unlocked again (sub_828C3958's own end).
 extern "C" void TasmNoMips(uint8_t *base, uint32_t texture) {
   const uint32_t unlocked = __builtin_bswap32(0x80000000u);
   __atomic_fetch_or(At<uint32_t>(base, texture + 212), unlocked, __ATOMIC_ACQ_REL);
@@ -120,12 +117,12 @@ extern "C" void TasmNoMips(uint8_t *base, uint32_t texture) {
 // The game's own heaps, at its start: bytes to leave out of them (tasm_heap_less_mb, for tests).
 extern "C" uint32_t TasmHeapLess() { return uint32_t(REXCVAR_GET(tasm_heap_less_mb)) << 20; }
 
-// sub_82708A08: the game's heaps refused a request (its caller gets 0, and few callers look).
+// sub_82722400: the game's heaps refused a request (its caller gets 0, and few callers look).
 extern "C" void TasmMainFull(uint8_t *base, uint32_t size) {
   const uint32_t n = g_main_full.fetch_add(1, std::memory_order_relaxed);
   if (n >= 64 && (n & 255) != 0)
     return;
-  const uint32_t main = Word(base, Word(base, 0x82D4A520u) + 4);
+  const uint32_t main = Word(base, Word(base, 0x82D6AD08u) + 4);
   uint32_t count = 0, total = 0, largest = 0;
   if (main >= 0x40000000u)
     MainFreeBlocks(base, main, count, total, largest);
@@ -134,7 +131,7 @@ extern "C" void TasmMainFull(uint8_t *base, uint32_t size) {
               main >= 0x40000000u ? Word(base, main + 4) >> 10 : 0, total >> 10, count, largest >> 10);
 }
 
-// A city tile's detail (sub_82A886B0: medium, sub_82A887B8: high) whose buffer the loader could not get was asked for
+// A city tile's detail (sub_82AA2818: medium, sub_82AA2920: high) whose buffer the loader could not get was asked for
 // again: whether it came.
 extern "C" void TasmTileRetry(bool came) {
   g_tile_retries.fetch_add(1, std::memory_order_relaxed);
@@ -177,7 +174,7 @@ extern "C" uint32_t TasmTileLoaded(uint8_t *base, uint32_t state, uint32_t loade
   return loaded & ~unloading;
 }
 
-// tools/tasm_dlc.py (sub_82789F98): an event for a component without an object, as of a class the disc's program lacks
+// tools/tasm_dlc.py (sub_827A3A70): an event for a component without an object, as of a class the disc's program lacks
 // (the Lizard Rampage pack's HUD). It is not handled, as the engine does elsewhere.
 extern "C" void TasmNoObject(uint8_t *base, uint32_t component, uint32_t event) {
   static std::atomic<uint32_t> g_events{0};
@@ -185,32 +182,4 @@ extern "C" void TasmNoObject(uint8_t *base, uint32_t component, uint32_t event) 
   if (n < 32 || (n & 0xFFFFu) == 0)
     REXLOG_WARN("[tasm] component {:08X} (type {:08X}) has no object: event {} left out ({} so far)", component,
                 Word(base, component), event, n + 1);
-}
-
-// tools/tasm_dlc.py (sub_8248BA90): the button names of the DLC packs' texts that the disc's program lacks, as entries of
-// its own table (60 bytes: the name in UTF-16, the action at +40, room for the button's text at +44). The actions are what
-// this program reads there: Rhino's dash is the jump (sub_822C7070), the Snake's zoom the camera stick (sub_82158E18).
-extern "C" uint32_t TasmDlcPrompts(uint8_t *base) {
-  struct Prompt {
-    const char *name;
-    uint32_t action;
-  };
-  static constexpr Prompt kPrompts[5] = {
-      {"DASH", 0x2E}, {"SNAKEZOOM", 0x3A}, {"LIZARDJUMP", 0x2E}, {"LIZARDATTACK", 0x44}, {"LIZARDNEXTANTENNA", 0x33},
-  };
-  static const uint32_t table = [base] {
-    const uint32_t at = rex::system::kernel_state()->memory()->SystemHeapAlloc(sizeof(kPrompts) / sizeof(kPrompts[0]) * 60, 16);
-    if (at == 0)
-      return 0u;
-    for (uint32_t i = 0; i < 5; ++i) {
-      uint8_t *entry = At<uint8_t>(base, at + i * 60);
-      std::memset(entry, 0, 60);
-      for (uint32_t c = 0; kPrompts[i].name[c] != 0; ++c)
-        entry[c * 2 + 1] = uint8_t(kPrompts[i].name[c]);
-      entry[43] = uint8_t(kPrompts[i].action);
-    }
-    REXLOG_INFO("[tasm] the DLC packs' button names are at {:08X}", at);
-    return at;
-  }();
-  return table;
 }

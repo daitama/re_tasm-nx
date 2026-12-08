@@ -4,30 +4,30 @@
 Their dumps have texture data in the first MB of guest memory (the store cards), so the game had written a texture to a
 null pointer: its movable texture heap was full. Two defects of the game's own, both timing dependent:
 
-1. The heap is kept in one piece by a defragmenter. Its copy thread (sub_827864E8) does ResetEvent, then Wait, on a manual
-   reset event. The thread that asks for a copy (sub_82787AA0's tick) may see the last one done and ask for the next
+1. The heap is kept in one piece by a defragmenter. Its copy thread (sub_8279FFC0) does ResetEvent, then Wait, on a manual
+   reset event. The thread that asks for a copy (sub_827A1578's tick) may see the last one done and ask for the next
    before the copy thread got to its ResetEvent: the request is lost and the tick waits for it for ever, so nothing is
    moved again until the game is restarted. Here: a request (done flag 0, set before the event) is taken whether the
    event is still set or not, and a wake without one is not a copy. Also the order the Xbox 360's in-order CPU gave: the
    block is written before the flag (lwsync), the request before its flag (lwsync), the flag read before the rest.
-2. When the texture heap and then the main heap have no room, sub_82787570 goes on with a null block and returns the word
-   at guest address 0x14 as the texture's memory. Here: the function's own failure return (0). sub_8271E760 copied into a
-   null destination when the data was in its buffer (its other path skips it): skipped too. sub_828A9910 (the sharp
+2. When the texture heap and then the main heap have no room, sub_827A1048 goes on with a null block and returns the word
+   at guest address 0x14 as the texture's memory. Here: the function's own failure return (0). sub_82738158 copied into a
+   null destination when the data was in its buffer (its other path skips it): skipped too. sub_828C3958 (the sharp
    mips of a streamed texture) leaves the texture as it is.
 
 Both say so in the log (app/src/cpu/tasm_texture_heap.cpp), and the heap's state is logged now and then.
 
 3. (2026-12-08, the two crashes of free roam at night) A city tile's medium and high detail need a buffer each from the
-   main heap (the loader's sub_82A87370 and sub_82A88308: the tile's +40 and +44). When the heap refused it, Main's
-   sub_82A886B0 / sub_82A887B8 left out the tables' making and then read the tables. Here: the buffer is asked for again,
+   main heap (the loader's sub_82AA14D8 and sub_82AA2470: the tile's +40 and +44). When the heap refused it, Main's
+   sub_82AA2818 / sub_82AA2920 left out the tables' making and then read the tables. Here: the buffer is asked for again,
    and without it the tile stays at the detail it has (the low 7 bits of +17: 0 high, 1 medium, 2 low), which the two
-   functions that take the detail back (sub_82A87E38 high, sub_82A87B80 medium) look at. Refused requests are logged.
+   functions that take the detail back (sub_82AA1FA0 high, sub_82AA1CE8 medium) look at. Refused requests are logged.
 
-4. (the same crashes) A loader thread picks a city tile to finish (sub_82978ED0) under the lock at manager+688, waits for
-   its textures without it, then marks the tile loaded (sub_8297B780 high, sub_8297B558 medium, sub_8297B3D8). Meanwhile
+4. (the same crashes) A loader thread picks a city tile to finish (sub_82992FF0) under the lock at manager+688, waits for
+   its textures without it, then marks the tile loaded (sub_829958A0 high, sub_82995678 medium, sub_829954F8). Meanwhile
    Main may have taken the tile out of that queue and asked for its unload, which another thread does: all the pointers
    the marking looks at are 0 by then, so it passes, and Main activates a tile whose memory is gone. Here: the tile must
-   still be in the queue, and Main (sub_8297F1D8) leaves a detail alone that it has itself asked to unload.
+   still be in the queue, and Main (sub_829992F8) leaves a detail alone that it has itself asked to unload.
 
   python tools/tasm_texture_heap.py --gen app/generated --guard | --restore
 --guard is one of the last steps of post_codegen.py, --restore one of the first. Every added line ends in the mark."""
@@ -53,11 +53,11 @@ def put(t, anchor, text, after=False, start=0):
 
 
 def worker(t):
-    wait = '\t// bl 0x826fc068\n\t__imp__sub_826FC068(ctx, base); REX_R1_ASSUMED();\n'
+    wait = '\t// bl 0x82715a60\n\t__imp__sub_82715A60(ctx, base); REX_R1_ASSUMED();\n'
     t = put(t, wait, ['tasm_requested:;'], after=True)
     t = put(t, wait, ['\tREX_GUEST_SYNC(); if (REX_LOAD_D_U8(r31.u32, 29) == 0 && REX_LOAD_D_U32(r31.u32, 24) != 0) goto tasm_requested;'])
     t = put(t, '\t// lwz r11,24(r31)\n',
-            ['\tif (REX_LOAD_D_U8(r31.u32, 29) != 0 || REX_LOAD_D_U32(r31.u32, 24) == 0) goto loc_8278650C;', '\tREX_GUEST_LWSYNC();'])
+            ['\tif (REX_LOAD_D_U8(r31.u32, 29) != 0 || REX_LOAD_D_U32(r31.u32, 24) == 0) goto loc_8279FFE4;', '\tREX_GUEST_LWSYNC();'])
     return put(t, '\t// stb r30,29(r31)\n', ['\tREX_GUEST_LWSYNC();'])
 
 
@@ -66,25 +66,25 @@ def request(reg):
 
 
 def allocate(t):
-    return put(t, '\nloc_82787664:\n',
+    return put(t, '\nloc_827A113C:\n',
                ['\tif (r25.u32 == 0) { extern void TasmHeapFull(uint8_t*, uint32_t, uint32_t, uint32_t); '
-                'TasmHeapFull(base, r30.u32, ctx.r29_, r31.u32); goto loc_82787740; }'.replace('ctx.r29_', 'r29_size.u32')],
+                'TasmHeapFull(base, r30.u32, ctx.r29_, r31.u32); goto loc_827A1218; }'.replace('ctx.r29_', 'r29_size.u32')],
                after=True)
 
 
 EDITS = {
-    'sub_827864E8': worker,
-    'sub_827872D0': lambda t: put(t, '\nloc_82787308:\n', ['\tREX_GUEST_LWSYNC();'], after=True),
-    'sub_82786D20': request('r11'),
-    'sub_82786C38': request('r10'),
-    'sub_82787760': request('r22'),
-    'sub_82787AA0': lambda t: put(t, '\t// lwz r11,148(r31)\n', [
+    'sub_8279FFC0': worker,
+    'sub_827A0DA8': lambda t: put(t, '\nloc_827A0DE0:\n', ['\tREX_GUEST_LWSYNC();'], after=True),
+    'sub_827A07F8': request('r11'),
+    'sub_827A0710': request('r10'),
+    'sub_827A1238': request('r22'),
+    'sub_827A1578': lambda t: put(t, '\t// lwz r11,148(r31)\n', [
         '\t{ extern void TasmHeapTick(uint8_t*, uint32_t); TasmHeapTick(base, r31.u32); }'], start=1),
     # r29 is the size until the main heap's answer replaces it (0 here): the size is in the frame's copy (stw r29,88(r1)).
-    'sub_82787570': lambda t: allocate(t).replace('r29_size.u32', 'REX_LOAD_D_U32(r1l.u32, 88)'),
-    'sub_8271E760': lambda t: put(t, '\tsub_82BF07E0(ctx, base); REX_R1_ASSUMED();\n', ['\tif (ctx.r3.u32 >= 0x10000u)']),
-    'sub_828A9910': lambda t: put(t, '\t// mr r4,r28\n', [
-        '\tif (r28.u32 == 0) { extern void TasmNoMips(uint8_t*, uint32_t); TasmNoMips(base, r31.u32); goto loc_828A9BB4; }']),
+    'sub_827A1048': lambda t: allocate(t).replace('r29_size.u32', 'REX_LOAD_D_U32(r1l.u32, 88)'),
+    'sub_82738158': lambda t: put(t, '\tsub_82C0A950(ctx, base); REX_R1_ASSUMED();\n', ['\tif (ctx.r3.u32 >= 0x10000u)']),
+    'sub_828C3958': lambda t: put(t, '\t// mr r4,r28\n', [
+        '\tif (r28.u32 == 0) { extern void TasmNoMips(uint8_t*, uint32_t); TasmNoMips(base, r31.u32); goto loc_828C3BFC; }']),
 }
 
 
@@ -99,23 +99,23 @@ def tile(buffer, ask, level):
 
 LEVEL = '(REX_LOAD_D_U8(%s.u32, 17) & 0x7F)'
 EDITS.update({
-    'sub_82A886B0': tile(40, 'sub_82A87370', 'false'),
-    'sub_82A887B8': tile(44, 'sub_82A88308', LEVEL % 'ctx.r3' + ' != 1'),
-    'sub_82A87E38': lambda t: put(t, '\t// std r30,-16(r1)\n', [
+    'sub_82AA2818': tile(40, 'sub_82AA14D8', 'false'),
+    'sub_82AA2920': tile(44, 'sub_82AA2470', LEVEL % 'ctx.r3' + ' != 1'),
+    'sub_82AA1FA0': lambda t: put(t, '\t// std r30,-16(r1)\n', [
         '\tif (REX_LOAD_D_U8(l_r3.u32, 16) != 0 && %s != 0) return;' % (LEVEL % 'l_r3')]),
-    'sub_82A87B80': lambda t: put(t, '\t// lwz r10,4(r3)\n', [
+    'sub_82AA1CE8': lambda t: put(t, '\t// lwz r10,4(r3)\n', [
         '\tif (REX_LOAD_D_U8(ctx.r3.u32, 16) != 0 && %s == 2) return;' % (LEVEL % 'ctx.r3')]),
-    'sub_82708A08': lambda t: put(t, '\tREX_LR_READ(r12);\n', [
+    'sub_82722400': lambda t: put(t, '\tREX_LR_READ(r12);\n', [
         '\t{ extern void TasmMainFull(uint8_t*, uint32_t); TasmMainFull(base, ctx.r4.u32); }']),
-    'sub_82702378': lambda t: put(t, '\tr26.s64 = ctx.r10.s64 + -4718592;\n', [
+    'sub_8271BD70': lambda t: put(t, '\tr26.s64 = ctx.r10.s64 + -4718592;\n', [
         '\t{ extern uint32_t TasmHeapLess(); r26.s64 -= TasmHeapLess(); }'], after=True),
 })
 
 EDITS.update({
-    'sub_82978ED0': lambda t: put(t, '\tif (!cr6.eq) goto loc_8297997C;\n', [
+    'sub_82992FF0': lambda t: put(t, '\tif (!cr6.eq) goto loc_82993A9C;\n', [
         '\t{ extern bool TasmTileQueued(uint8_t*, uint32_t, uint32_t, uint32_t); '
-        'if (!TasmTileQueued(base, r18.u32, r20.u32, r16.u32)) goto loc_829799B0; }']),
-    'sub_8297F1D8': lambda t: put(t, '\tr31.u64 = REX_LOAD_D_U32(ctx.r10.u32, 36);\n', [
+        'if (!TasmTileQueued(base, r18.u32, r20.u32, r16.u32)) goto loc_82993AD0; }']),
+    'sub_829992F8': lambda t: put(t, '\tr31.u64 = REX_LOAD_D_U32(ctx.r10.u32, 36);\n', [
         '\t{ extern uint32_t TasmTileLoaded(uint8_t*, uint32_t, uint32_t); '
         'r31.u64 = TasmTileLoaded(base, ctx.r10.u32, r31.u32); }'], after=True),
 })

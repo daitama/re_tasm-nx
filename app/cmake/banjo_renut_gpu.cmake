@@ -176,7 +176,7 @@ target_compile_definitions(renut PRIVATE BANJO_RENUT_RENDERER=1)
 # katamari-nx (2026-10-30): Renut's hooks at Beautiful Katamari's functions (tools/renut_hook_remap_katamari.py,
 # docs/katamari-notes.md) are registered in this build; OFF compiles them unregistered (banjo_renut_select.h).
 # tasm-nx (2026-12-07): always OFF here. The Switch builds had it ON (the default), and eight of Katamari's addresses are
-# functions of this game: Renut's hooks replaced them. sub_824DCA00 is the constructor of the game's photo saver, so
+# functions of this game: Renut's hooks replaced them. sub_824EF480 is the constructor of the game's photo saver, so
 # "Save photo" waited for ever (docs/tasm-notes.md). FORCE: the build folders' caches hold ON.
 set(KATAMARI_RENUT_HOOKS OFF CACHE BOOL "Register Renut's hooks at Beautiful Katamari's functions" FORCE)
 if(KATAMARI_RENUT_HOOKS)

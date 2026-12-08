@@ -1600,7 +1600,7 @@ constexpr uint64_t MakeReadTouchBits() {
 constexpr uint64_t kReadTouchBits = MakeReadTouchBits();
 static_assert(std::popcount(kReadTouchBits) == kDeltaReadChunks.count);  // every read chunk has its bit
 // tasm-nx (2026-12-08): the viewport's chunks (the window packet 0x28C0, the floats 0x32E0 and what follows at 0x3300), which TASM's own
-// SetViewport (sub_827E1510, not a native setter) writes without a tag. The check found them in the first second of every
+// SetViewport (sub_827FB368, not a native setter) writes without a tag. The check found them in the first second of every
 // run, and the marked deltas were off for all of it: every draw compared the 40 chunks. Compared at every draw now.
 constexpr uint64_t TouchBitOf(u32 at) {
   return uint64_t(1) << (kTouchFetchBits + (at - native::kTouchTailBegin) / kDeltaUnitBytes);

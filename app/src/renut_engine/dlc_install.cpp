@@ -170,6 +170,97 @@ std::vector<FoundPackage> ListPackages(uint32_t title_id) {
     return out;
 }
 
+std::filesystem::path Folder() { return DlcFolder(); }
+
+namespace {
+
+// One file of an STFS package, as tools/stfs_extract.py reads it. Empty: not in it.
+std::vector<uint8_t> ReadStfsFile(const fs::path &path, const std::string &name, uint64_t want) {
+    constexpr uint32_t kBlock = 0x1000, kPerTable = 0xAA;
+    std::ifstream f(path, std::ios::binary);
+    std::vector<uint8_t> h(0x971A);
+    if (!f.read(reinterpret_cast<char *>(h.data()), std::streamsize(h.size())) || h[0x3A9] != 0)
+        return {};
+    const uint32_t tables = (h[0x379 + 2] & 1) ? 1 : 2;
+    const uint64_t base = (uint64_t(LoadBe32(h.data() + 0x340)) + kBlock - 1) & ~uint64_t(kBlock - 1);
+    const auto le24 = [](const uint8_t *p) { return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16; };
+    const auto physical = [&](uint32_t block) {
+        uint32_t out = block;
+        for (uint32_t level = kPerTable;; level *= kPerTable) {
+            out += (block + level) / level * tables;
+            if (block < level || level == kPerTable * kPerTable * kPerTable)
+                return out;
+        }
+    };
+    const auto read = [&](uint64_t at, uint8_t *to, size_t n) {
+        f.clear();
+        f.seekg(std::streamoff(at));
+        return bool(f.read(reinterpret_cast<char *>(to), std::streamsize(n)));
+    };
+    const auto next = [&](uint32_t block) -> uint32_t {
+        uint8_t e[0x18];
+        const uint64_t table = physical(block / kPerTable * kPerTable) - tables;
+        if (!read(base + table * kBlock + (block % kPerTable) * 0x18, e, sizeof(e)))
+            return 0xFFFFFF;
+        return uint32_t(e[0x15]) << 16 | uint32_t(e[0x16]) << 8 | e[0x17];
+    };
+    uint32_t block = le24(h.data() + 0x379 + 5);
+    uint8_t dir[kBlock];
+    for (uint32_t i = 0, n = h[0x379 + 3] | uint32_t(h[0x379 + 4]) << 8; i < n && block != 0xFFFFFF; ++i, block = next(block)) {
+        if (!read(base + uint64_t(physical(block)) * kBlock, dir, sizeof(dir)))
+            return {};
+        for (uint32_t e = 0; e < kBlock; e += 0x40) {
+            const uint8_t *p = dir + e;
+            if ((p[0x28] & 0x80) || std::string(reinterpret_cast<const char *>(p), p[0x28] & 0x3F) != name ||
+                LoadBe32(p + 0x34) != want)
+                continue;
+            std::vector<uint8_t> out(want);
+            uint32_t b = le24(p + 0x2F);
+            for (uint64_t at = 0; at < want; at += kBlock) {
+                if (!read(base + uint64_t(physical(b)) * kBlock, out.data() + at, size_t(std::min<uint64_t>(kBlock, want - at))))
+                    return {};
+                b = (p[0x28] & 0x40) ? b + 1 : next(b);
+            }
+            return out;
+        }
+    }
+    return {};
+}
+
+} // namespace
+
+bool InstallTitleUpdate(uint32_t title_id, const std::string &name, uint64_t size, const fs::path &target) {
+    constexpr uint32_t kContentTypeUpdate = 0x000B0000;
+    std::error_code ec;
+    for (const auto &entry :
+         fs::recursive_directory_iterator(DlcFolder(), fs::directory_options::skip_permission_denied, ec)) {
+        std::error_code file_ec;
+        if (!entry.is_regular_file(file_ec))
+            continue;
+        std::vector<uint8_t> data;
+        Package package;
+        if (ReadPackage(entry.path(), package)) {
+            if (package.title_id == title_id && package.content_type == kContentTypeUpdate)
+                data = ReadStfsFile(entry.path(), name, size);
+        } else if (entry.path().filename() == name && entry.file_size(file_ec) == size) {
+            data.resize(size);
+            std::ifstream f(entry.path(), std::ios::binary);
+            if (!f.read(reinterpret_cast<char *>(data.data()), std::streamsize(size)))
+                data.clear();
+        }
+        if (data.size() != size || std::string(data.begin(), data.begin() + 4) != "XEX2")
+            continue;
+        std::ofstream o(target, std::ios::binary | std::ios::trunc);
+        if (!o.write(reinterpret_cast<const char *>(data.data()), std::streamsize(data.size())) || !o.flush()) {
+            REXLOG_ERROR("title update: {} could not be written", rex::path_to_utf8(target));
+            return false;
+        }
+        REXLOG_INFO("title update: {} from {}", rex::path_to_utf8(target), rex::path_to_utf8(entry.path()));
+        return true;
+    }
+    return false;
+}
+
 void InstallPackages(rex::Runtime *runtime) {
     if (!runtime || !runtime->kernel_state())
         return;

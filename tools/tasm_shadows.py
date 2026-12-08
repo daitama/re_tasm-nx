@@ -24,13 +24,13 @@ def put(t, anchor, line, after=False):
 
 
 EDITS = {
-    'sub_82904C40': lambda t: put(t, '\nloc_82905230:\n', '\t{ extern void TasmShadowSetup(uint8_t*, uint32_t, uint32_t); '
+    'sub_8291ED28': lambda t: put(t, '\nloc_8291F318:\n', '\t{ extern void TasmShadowSetup(uint8_t*, uint32_t, uint32_t); '
                                   'TasmShadowSetup(base, r27.u32, r25.u32); }', after=True),
-    'sub_82A676A8': lambda t: put(t, '\t// bl 0x829c6dc8\n', '\textern bool TasmShadowDraws(uint8_t*, uint32_t); '
+    'sub_82A81810': lambda t: put(t, '\t// bl 0x829e0ec8\n', '\textern bool TasmShadowDraws(uint8_t*, uint32_t); '
                                   'if (TasmShadowDraws(base, r30.u32))', after=True),
-    'sub_827F6B98': lambda t: put(t, '\t// mflr r12\n', '\t{ extern bool TasmShadowBegin(uint8_t*, uint32_t); '
+    'sub_828109F0': lambda t: put(t, '\t// mflr r12\n', '\t{ extern bool TasmShadowBegin(uint8_t*, uint32_t); '
                                   'if (TasmShadowBegin(base, ctx.r4.u32)) return; }'),
-    'sub_827F6458': lambda t: put(t, '\t// mflr r12\n', '\t{ extern bool TasmShadowEnd(); if (TasmShadowEnd()) return; }'),
+    'sub_828102B0': lambda t: put(t, '\t// mflr r12\n', '\t{ extern bool TasmShadowEnd(); if (TasmShadowEnd()) return; }'),
 }
 
 if __name__ == '__main__':

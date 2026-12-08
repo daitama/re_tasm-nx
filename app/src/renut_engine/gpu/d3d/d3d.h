@@ -279,7 +279,7 @@ constexpr u32 kDeviceOffsetStreamStrides = 12904;      // SetStreamSource, u8[16
 constexpr u32 kDeviceOffsetTextures = 12920;           // SetTexture, [kTextureFetchSlots]
 constexpr u32 kDeviceOffsetPixelShader = 13068;        // SetPixelShader
 constexpr u32 kDeviceOffsetVertexShader = 13072;       // SetVertexShader
-constexpr u32 kDeviceOffsetViewport = 0x32E0;  // tasm-nx: TASM's viewport floats 0x32E0-0x32F4 (written by sub_827E1510); Deadpool's d3d.h said 0x3168, its native state 0x32E0
+constexpr u32 kDeviceOffsetViewport = 0x32E0;  // tasm-nx: TASM's viewport floats 0x32E0-0x32F4 (written by sub_827FB368); Deadpool's d3d.h said 0x3168, its native state 0x32E0
 // In m_TessellatorPacket, which holds registers 0x2280 on: VGT_HOS_CNTL
 // (tessellation mode in bits 0-1: 0 discrete, 1 continuous, 2 adaptive) and
 // the float VGT_HOS_MAX_TESS_LEVEL / VGT_HOS_MIN_TESS_LEVEL.

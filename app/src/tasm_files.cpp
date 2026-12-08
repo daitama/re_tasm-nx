@@ -72,6 +72,12 @@ GameFiles CheckGameFiles(const std::string& root) {
       listed = f.folder;
       listing = root.empty() ? Listing() : List(*f.folder ? root + "/" + f.folder : root);
     }
+    if (!*f.folder && out.update.expected == 0) {
+      out.update.expected = 1;
+      const auto u = listing.find(Lower(kUpdateFile));
+      out.update.found = u != listing.end() && u->second != 0;
+      out.update.other_size = out.update.found && u->second != kUpdateSize;
+    }
     FileGroup& g = !*f.folder ? out.program : std::strncmp(f.folder, "Data", 4) == 0 ? out.data : out.video;
     const std::string name = *f.folder ? std::string(f.folder) + "/" + f.name : std::string(f.name);
     ++g.expected;

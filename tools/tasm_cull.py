@@ -14,7 +14,7 @@ import sys
 from tasm_job_queue import edit
 
 MARK = ' // tasm-nx cull\n'
-TESTS = ('82A06CE8', '82A08840', '8296BEF8', '8290AD68')
+TESTS = ('82A20E50', '82A229A8', '82985FE0', '82924E50')
 ARGS = '(PPCContext&, uint8_t*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t&);'
 
 
@@ -54,7 +54,7 @@ def copies(gen, guard):
             if not m:
                 continue
             given = 'PPCRegister& l_r3' in m[1]
-            if given and not all('PPCRegister& l_r%d' % i in m[1] for i in (4, 5, 6)[:3 if name == '8296BEF8' else 2]):
+            if given and not all('PPCRegister& l_r%d' % i in m[1] for i in (4, 5, 6)[:3 if name == '82985FE0' else 2]):
                 sys.exit('tasm_cull: %s: sub_%s takes its registers another way' % (path, name))
             line = call(name, 'l_r' if given else 'ctx.r', '')
             if given and 'PPCRegister& l_r6' not in m[1]:

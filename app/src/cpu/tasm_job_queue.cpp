@@ -1,4 +1,4 @@
-// tasm-nx (2026-12-07, the console crash of test 8): sub_82428820's list of removed objects held an entry that is no
+// tasm-nx (2026-12-07, the console crash of test 8): sub_8243AA30's list of removed objects held an entry that is no
 // guest pointer (tools/tasm_job_queue.py puts the check in the generated code). What the list looked like, in the log.
 #include <atomic>
 #include <cstdint>

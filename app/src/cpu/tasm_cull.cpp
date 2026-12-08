@@ -4,10 +4,10 @@
 // and a seventh of Main's in the city (Ryujinx) were in the box test alone. Here four planes at a time, and an occluder is
 // left at the first four planes that show the box outside. The same products and sums in the same order as the game's.
 //
-//   sub_82A06CE8  (box, occluders' mask, occluders): the first occluder the whole box is in, -1: none.
-//   sub_82A08840  (sphere, mask, occluders): the same for a sphere.
-//   sub_8296BEF8  (box, mask, mask out, occluders): the same, and of no occluder has it whole, which ones it touches.
-//   sub_8290AD68  (box, planes' mask, planes): 1 when the box is outside one of the view's planes.
+//   sub_82A20E50  (box, occluders' mask, occluders): the first occluder the whole box is in, -1: none.
+//   sub_82A229A8  (sphere, mask, occluders): the same for a sphere.
+//   sub_82985FE0  (box, mask, mask out, occluders): the same, and of no occluder has it whole, which ones it touches.
+//   sub_82924E50  (box, planes' mask, planes): 1 when the box is outside one of the view's planes.
 // A box is its centre and half size (6 floats), a sphere its centre and radius, a plane 4 floats; an occluder is 108
 // bytes: its planes' number, then the planes.
 #include <atomic>
@@ -31,10 +31,10 @@ REXCVAR_DEFINE_BOOL(tasm_cull_native, true, "TASM",
 REXCVAR_DEFINE_BOOL(tasm_cull_check, false, "TASM",
                     "With tasm_cull_native: every test by the game's own code too, and a log line for a different answer");
 
-extern "C" void sub_82A06CE8(PPCContext &ctx, uint8_t *base);
-extern "C" void sub_82A08840(PPCContext &ctx, uint8_t *base);
-extern "C" void sub_8296BEF8(PPCContext &ctx, uint8_t *base);
-extern "C" void sub_8290AD68(PPCContext &ctx, uint8_t *base);
+extern "C" void sub_82A20E50(PPCContext &ctx, uint8_t *base);
+extern "C" void sub_82A229A8(PPCContext &ctx, uint8_t *base);
+extern "C" void sub_82985FE0(PPCContext &ctx, uint8_t *base);
+extern "C" void sub_82924E50(PPCContext &ctx, uint8_t *base);
 
 namespace {
 constexpr int kAbTarget = 257;
@@ -246,13 +246,13 @@ std::atomic<uint64_t> g_checked{0}, g_differ{0};
 #endif
 
 extern "C" bool TasmCull82A06CE8(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
-  TASM_CULL(82A06CE8, BoxIn(base, a, b, c), 0, 0)
+  TASM_CULL(82A20E50, BoxIn(base, a, b, c), 0, 0)
 }
 extern "C" bool TasmCull82A08840(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
-  TASM_CULL(82A08840, SphereIn(base, a, b, c), 0, 0)
+  TASM_CULL(82A229A8, SphereIn(base, a, b, c), 0, 0)
 }
 extern "C" bool TasmCull8290AD68(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
-  TASM_CULL(8290AD68, BoxOut(base, a, b, c), 0, 0)
+  TASM_CULL(82924E50, BoxOut(base, a, b, c), 0, 0)
 }
 // The mask out is written only when no occluder has the box whole, as the game does.
 extern "C" bool TasmCull8296BEF8(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
@@ -267,5 +267,5 @@ extern "C" bool TasmCull8296BEF8(PPCContext &ctx, uint8_t *base, uint32_t a, uin
     return in;
   };
 #endif
-  TASM_CULL(8296BEF8, run(), c, touched)
+  TASM_CULL(82985FE0, run(), c, touched)
 }

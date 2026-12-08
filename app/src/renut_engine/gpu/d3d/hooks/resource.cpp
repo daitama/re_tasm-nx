@@ -1845,7 +1845,7 @@ BANJO_RENUT_HOOK(sub_824D0788, BlockSizeOfGpuFormat_hook);  // D3D_BlockSizeOfGp
 BANJO_RENUT_HOOK(sub_824D08A8, AlignTextureDimensions_hook);  // D3D_AlignTextureDimensions  // katamari-nx: N&B sub_821D7140, signature 1.00 (next 0.29)
 BANJO_RENUT_HOOK(sub_824D0D38, GetMipTailLevelOffsetCoords_hook);  // D3D_GetMipTailLevelOffsetCoords  // katamari-nx: N&B sub_8263DD48, signature 0.95 (next 0.28)
 
-DEADPOOL_RENUT_HOOK_RAW(sub_827E68F8) {  // TASM: Deadpool sub_82D918F8
+DEADPOOL_RENUT_HOOK_RAW(sub_82800750) {  // TASM: Deadpool sub_82D918F8
   const u32 resource = ctx.r3.u32;
   ForgetDeclarationContent(resource);
   render_thread::Queue([resource] {
@@ -1854,5 +1854,5 @@ DEADPOOL_RENUT_HOOK_RAW(sub_827E68F8) {  // TASM: Deadpool sub_82D918F8
     ReleaseGuestShaderLocked(resource);
     ReleaseGuestDeclarationLocked(resource);
   });
-  __imp__sub_827E68F8(ctx, base);
+  __imp__sub_82800750(ctx, base);
 }

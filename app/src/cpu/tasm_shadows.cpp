@@ -4,10 +4,10 @@
 // drawn the frame before, together with the matrix it was drawn with: the shadows stay where they are in the world, and
 // what is 60 m away moves in its shadow a frame later. The skipped one costs nothing: no culling, no commands, no draws.
 //
-// The game's parts: sub_82904C40 (Main) sets one light's cascades up (its views, at most 4, in light+8...; a view's
+// The game's parts: sub_8291ED28 (Main) sets one light's cascades up (its views, at most 4, in light+8...; a view's
 // shadow block is at +640: light type, quarter (byte +4), bounding sphere +8, world to shadow +24, camera to shadow
-// (transposed) +88, light direction +152, the atlas rectangle +280); sub_82A676A8 (Main) puts a view in the frame's
-// command list (begin 59, what is in it, end 60), sub_827F6B98 and sub_827F6458 run 59 and 60 on the submitter thread.
+// (transposed) +88, light direction +152, the atlas rectangle +280); sub_82A81810 (Main) puts a view in the frame's
+// command list (begin 59, what is in it, end 60), sub_828109F0 and sub_828102B0 run 59 and 60 on the submitter thread.
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -27,7 +27,7 @@ namespace {
 constexpr uint32_t kShadow = 640, kShadowSize = 296;
 constexpr uint32_t kKept = kShadow + 5;  // a byte of padding after the quarter's number: 1 = this view is not drawn now
 constexpr uint32_t kMainShadows = 644;   // the camera view's block; the cascades' matrices (transposed) at +112
-constexpr uint32_t kDevice = 0x82DAE438u;
+constexpr uint32_t kDevice = 0x82DCEC20u;
 constexpr int kAbTarget = 256;
 
 // As the generated code's REX_RAW_ADDR.
@@ -95,7 +95,7 @@ void Report() {
 }
 }  // namespace
 
-// The end of sub_82904C40: the light's views are set up, nothing of them is drawn yet.
+// The end of sub_8291ED28: the light's views are set up, nothing of them is drawn yet.
 extern "C" void TasmShadowSetup(uint8_t *base, uint32_t light, uint32_t params) {
   const uint8_t *l = At(base, light);
   const uint32_t count = Word(l + 4);
@@ -156,7 +156,7 @@ extern "C" void TasmShadowSetup(uint8_t *base, uint32_t light, uint32_t params) 
   Report();
 }
 
-// sub_82A676A8, a shadow view going into the command list: false leaves out what is in it.
+// sub_82A81810, a shadow view going into the command list: false leaves out what is in it.
 extern "C" bool TasmShadowDraws(uint8_t *base, uint32_t view_at) {
   const uint8_t *view = At(base, view_at);
   const uint8_t *block = view + kShadow;
@@ -178,7 +178,7 @@ extern "C" bool TasmShadowDraws(uint8_t *base, uint32_t view_at) {
 }
 
 // The submitter at a shadow's begin: true for a kept one, whose atlas rectangle alone goes to the pixel shader's
-// constants (c67 and up), as sub_827F6B98 ends.
+// constants (c67 and up), as sub_828109F0 ends.
 extern "C" bool TasmShadowBegin(uint8_t *base, uint32_t node) {
   const uint8_t *view = At(base, Word(At(base, node + 12)));
   const uint8_t *block = view + kShadow;
@@ -200,5 +200,5 @@ extern "C" bool TasmShadowBegin(uint8_t *base, uint32_t node) {
   return true;
 }
 
-// And at its end (sub_827F6458): true when there is nothing to copy to the atlas.
+// And at its end (sub_828102B0): true when there is nothing to copy to the atlas.
 extern "C" bool TasmShadowEnd() { return g_open_kept; }

@@ -108,9 +108,9 @@ def main():
     # statement; isync's statement is nothing) decide the relaxed form's order (REX_GUEST_CAS_ORDER above).
     isyncs = sum(len(re.findall(r'(?m)^\s*// isync\s*$', open(os.path.join(a.gen, f), encoding='utf-8').read()))
                  for f in files)
-    # tasm-nx (2026-12-08, the console crash of test 9): this game has no isync, yet its own lock (sub_82708168, every
-    # heap and streaming list) is taken with a bare lwarx / stwcx., and its handles' lock bits (sub_828A8BB8,
-    # sub_828A8C18) are also given back with one, nothing before it. The 360's in-order CPU makes that safe; the A57 does
+    # tasm-nx (2026-12-08, the console crash of test 9): this game has no isync, yet its own lock (sub_82721B60, every
+    # heap and streaming list) is taken with a bare lwarx / stwcx., and its handles' lock bits (sub_828C2C00,
+    # sub_828C2C60) are also given back with one, nothing before it. The 360's in-order CPU makes that safe; the A57 does
     # not: what a lock protects could be read before the lock was held, or seen after it was given back. So the order is
     # acquire and release here, isync or not.
     block = MACROS.replace('@ORDER@', '__ATOMIC_ACQ_REL')

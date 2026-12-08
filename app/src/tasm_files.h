@@ -14,12 +14,18 @@ struct FileGroup {
 };
 
 struct GameFiles {
-  FileGroup program, data, video;  // Default.xex; Data; Video (with its folders)
-  // Every file is there, and the program is the one this port was made from.
-  bool Ready() const { return program.Complete() && program.other_size == 0 && data.Complete() && video.Complete(); }
+  FileGroup program, update, data, video;  // Default.xex; Default.xexp (title update 2); Data; Video (with its folders)
+  // Every file is there, and the program and its update are the ones this port was made from.
+  bool Ready() const {
+    return program.Complete() && program.other_size == 0 && update.Complete() && update.other_size == 0 && data.Complete() &&
+           video.Complete();
+  }
 };
 
 // Reads the folders' listings only (names and sizes): quick, also from an SD card.
+// Title update 2 of the game: the patch of Default.xex (0.0.0.6 to 0.0.2.6), next to it.
+inline constexpr char kUpdateFile[] = "Default.xexp";
+inline constexpr unsigned kUpdateSize = 1085440;
 GameFiles CheckGameFiles(const std::string& root);
 
 }  // namespace tasm

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """tasm-nx (2026-12-01): code pointers stored in data that land INSIDE a generated function, right after a terminator
 (blr / bctr / unconditional b). Such an address is almost always a function the analysis absorbed into the one before
-it (the console's "Call to invalid or unregistered function at guest address 0x829278D0": a vtable slot pointing past
-sub_82927818's tail bctr). tools/pointer_fixpoint.py only looks at pointers into unclaimed gaps, so it never saw them.
+it (the console's "Call to invalid or unregistered function at guest address 0x829419B8": a vtable slot pointing past
+sub_82941900's tail bctr). tools/pointer_fixpoint.py only looks at pointers into unclaimed gaps, so it never saw them.
 
   python tools/mid_entry_scan.py [--image out/renut_image.bin]
 

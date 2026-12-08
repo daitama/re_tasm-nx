@@ -36,4 +36,9 @@ struct FoundPackage {
 };
 std::vector<FoundPackage> ListPackages(uint32_t title_id);
 
+// tasm-nx (2026-12-09): the DLC folder, and a title update's file 'name' (size bytes) taken from a package of type 000B0000
+// for the title there, or from a file of that name and size, and written to 'target'. False: none there.
+std::filesystem::path Folder();
+bool InstallTitleUpdate(uint32_t title_id, const std::string &name, uint64_t size, const std::filesystem::path &target);
+
 } // namespace renut::dlc

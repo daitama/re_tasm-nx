@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""tasm-nx (2026-12-07, the console crash of test 8: a read of guest 0x00480077 in sub_82428820, swinging in the city).
+"""tasm-nx (2026-12-07, the console crash of test 8: a read of guest 0x00480077 in sub_8243AA30, swinging in the city).
 
---barrier: the job manager's lock-free pop (sub_8271AB90) loads the queue's head and then its tail with nothing between
+--barrier: the job manager's lock-free pop (sub_82734588) loads the queue's head and then its tail with nothing between
 them. The Xbox 360's CPU is in order, so the tail is never older than the head. The Switch's A57 (and GCC) may take the
 tail first: a worker that then sees a newer head than its tail finds "tail < head", reads it as a wrapped queue, and takes
 nearly a whole ring of old jobs, which its compare-and-swap of the (unchanged) head accepts. Jobs run twice write the same
 lists from two threads. An lwsync between the two loads (`dmb ishld; dmb ishst`) gives the console's order back. Runs
 right after guest_fences.py, so the machine copy (app/generated/hot) has it too.
 
---guard (the last step) / --restore (the first): sub_82428820 walks the list of removed objects such a job fills. An
+--guard (the last step) / --restore (the first): sub_8243AA30 walks the list of removed objects such a job fills. An
 entry that is no guest pointer ends the walk (TasmBadRemovedObject, app/src/cpu/tasm_job_queue.cpp: says which entry in
 the log) instead of the crash.
 
@@ -23,8 +23,8 @@ import sys
 BARRIER = '\t// lwsync \n\tREX_GUEST_LWSYNC();\n'
 TAIL = '\t// lhz r9,86(r10)\n'
 GUARD = ('\tif (r31.u32 < 0x40000000u || (r31.u32 & 3u)) [[unlikely]] { extern void TasmBadRemovedObject(const uint8_t*, uint32_t, '
-         'uint32_t, uint32_t); TasmBadRemovedObject((const uint8_t*)REX_RAW_ADDR(r24.u32), r24.u32, r23.u32, REX_LOAD_D_U32(r1l.u32, 80)); '
-         'goto loc_82428924; } // tasm-nx guard\n')
+         'uint32_t, uint32_t); TasmBadRemovedObject((const uint8_t*)REX_RAW_ADDR(r25.u32), r25.u32, r23.u32, REX_LOAD_D_U32(r1l.u32, 80)); '
+         'goto loc_8243AB3C; } // tasm-nx guard\n')
 
 
 def body(text, name):
@@ -68,8 +68,8 @@ def barrier(t):
 
 def guard(t):
     t = t.replace(GUARD, '')
-    at = t.find('\t// lhz r11,14(r31)\n', t.find('loc_82428874:'))
-    if at < 0 or '// lwz r31,0(r24)' not in t[at - 120:at]:
+    at = t.find('\t// lhz r11,14(r31)\n', t.find('loc_8243AA84:'))
+    if at < 0 or '// lwz r31,0(r25)' not in t[at - 120:at]:
         sys.exit('tasm_job_queue: the list walk is not as expected')
     return t[:at] + GUARD + t[at:]
 
@@ -82,8 +82,8 @@ if __name__ == '__main__':
         mode.add_argument(m, action='store_true')
     a = ap.parse_args()
     if a.barrier:
-        edit(a.gen, 'sub_8271AB90', barrier)
+        edit(a.gen, 'sub_82734588', barrier)
     elif a.guard:
-        edit(a.gen, 'sub_82428820', guard)
+        edit(a.gen, 'sub_8243AA30', guard)
     else:
-        edit(a.gen, 'sub_82428820', lambda t: t.replace(GUARD, ''))
+        edit(a.gen, 'sub_8243AA30', lambda t: t.replace(GUARD, ''))

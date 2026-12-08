@@ -747,8 +747,8 @@ constexpr SamplerStateFn kSamplerStateFns[kSamplerStates] = {
 };
 
 // Deadpool's state tables: {getter, setter, default} per state (XDK 21173).
-constexpr u32 kRenderStateTable = 0x82C68690;  // tasm-nx: TASM's table (101 records; tools/tasm_renut_map.py), Deadpool 0x8359BB28
-constexpr u32 kSamplerStateTable = 0x82C68B50;  // tasm-nx: TASM's table (20 records), Deadpool 0x8359BFE8
+constexpr u32 kRenderStateTable = 0x82C88690;  // tasm-nx: TASM's table (101 records; tools/tasm_renut_map.py), Deadpool 0x8359BB28
+constexpr u32 kSamplerStateTable = 0x82C88B50;  // tasm-nx: TASM's table (20 records), Deadpool 0x8359BFE8
 constexpr u32 kTextureSamplers = 26;
 
 u32 TableWord(u32 table, u32 index, u32 field) {

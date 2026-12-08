@@ -142,7 +142,7 @@ constexpr u32 kDeviceOffsetsMinusOne[] = {21968, 21972, 15340};
 constexpr u32 kDeviceTypeNoHardware = 2;
 // Copied from the global qword at 0x82F39B38 into every device.
 constexpr u32 kDeviceOffsetGlobalQword = 11008;
-constexpr u32 kGlobalQwordVa = 0x82C68FF0;  // tasm-nx: holds 0x0002000052544000 (XDK 2.0.21076), read with ld by sub_82984EA8 (CreateDevice's init); Deadpool 0x82980268
+constexpr u32 kGlobalQwordVa = 0x82C88FF0;  // tasm-nx: holds 0x0002000052544000 (XDK 2.0.21076), read with ld by sub_8299EFA8 (CreateDevice's init); Deadpool 0x82980268
 // Hardware-path fields: two critical sections, QueryPerformanceFrequency and
 // its reciprocal as floats, and 41 words set to -1.
 constexpr u32 kDeviceOffsetCriticalSection0 = 15348;
@@ -150,12 +150,12 @@ constexpr u32 kDeviceOffsetCriticalSection1 = 15376;
 constexpr u32 kDeviceOffsetPerfFrequency = 21996;
 constexpr u32 kDeviceOffsetTitleMinusOne = 23380;
 // Import slot holding the address of the kernel's VdGlobalDevice variable.
-constexpr u32 kVdGlobalDeviceImportSlot = 0x82000780;  // tasm-nx: the title's VdGlobalDevice record (IsFencePending sub_827F12B8 reads 0x82000780 in a title process, 0x82000784 otherwise); Katamari 0x82000750, Deadpool 0x820007F0
+constexpr u32 kVdGlobalDeviceImportSlot = 0x82000780;  // tasm-nx: the title's VdGlobalDevice record (IsFencePending sub_8280B110 reads 0x82000780 in a title process, 0x82000784 otherwise); Katamari 0x82000750, Deadpool 0x820007F0
 // The device's gamma (+0x3A84 here: red, green, blue, 256 words each) for the display to pick up (StoreGamma; the
 // Swap hook hands it to Video::NoteGameGamma). dmc_devil-nx (527367bb): named once for both (its remap changed the
 // two by hand; this was defined after the Swap hook, which used the literal).
-constexpr u32 kDeviceOffsetGammaRamp = 0x3C30;  // katamari-nx: 0x3A9C->0x3A84; tasm-nx: 0x3C30 (SetGammaRamp sub_827E0FD8 and
-// SetPWLGamma sub_827E10C0 compare and copy 1536 bytes at device + 15408)
+constexpr u32 kDeviceOffsetGammaRamp = 0x3C30;  // katamari-nx: 0x3A9C->0x3A84; tasm-nx: 0x3C30 (SetGammaRamp sub_827FAE30 and
+// SetPWLGamma sub_827FAF18 compare and copy 1536 bytes at device + 15408)
 // SetScalerParameters' copy of the scaler parameters (14 words; the Swap's crop reads its source rect from it when
 // the game passes none), and the word StoreGamma ORs 2 into when the ramp changes (InitializePresentationParameters
 // sets it to ~0). dmc_devil-nx (527367bb): each named once (its remap changed the Swap's and StoreGamma's by hand).
@@ -1425,14 +1425,14 @@ BANJO_RENUT_HOOK(sub_824E03D0, IsFencePending_hook);  // D3DDevice_IsFencePendin
 // Deadpool device, ring, sync, fence & query hooks (XDK 21173)
 // ---------------------------------------------------------------------------
 
-REX_EXTERN(__imp__sub_827DD908);  // Direct3D_CreateDevice, the original
-REX_EXTERN(__imp__sub_829851C0);  // D3D::InitializePresentationParameters (CDevice*, D3DPRESENT_PARAMETERS*)
-REX_EXTERN(__imp__sub_829847F0);  // D3D::InitializeApiState (CDevice*)
+REX_EXTERN(__imp__sub_827F7760);  // Direct3D_CreateDevice, the original
+REX_EXTERN(__imp__sub_8299F2C0);  // D3D::InitializePresentationParameters (CDevice*, D3DPRESENT_PARAMETERS*)
+REX_EXTERN(__imp__sub_8299E8F0);  // D3D::InitializeApiState (CDevice*)
 
 namespace {
 
 // HRESULT Direct3D_CreateDevice(UINT Adapter, D3DDEVTYPE DeviceType, void*, DWORD BehaviorFlags,
-//     D3DPRESENT_PARAMETERS*, IDirect3DDevice9 **ppReturnedDeviceInterface) [sub_82D92B70]
+//     D3DPRESENT_PARAMETERS*, IDirect3DDevice9 **ppReturnedDeviceInterface) [sub_82DB3358]
 void DeadpoolCreateDevice(PPCContext &ctx, uint8_t *base) {
   const u32 device_type = ctx.r4.u32;
   u32 behavior_flags = ctx.r6.u32;
@@ -1458,7 +1458,7 @@ void DeadpoolCreateDevice(PPCContext &ctx, uint8_t *base) {
 
   // Deadpool's own no-hardware device.
   ctx.r4.u64 = kDeviceTypeNoHardware;
-  __imp__sub_827DD908(ctx, base);
+  __imp__sub_827F7760(ctx, base);
   if (ctx.r3.u32 != 0)
     return;
   const u32 device_va = LoadGuestU32(out_va);
@@ -1490,7 +1490,7 @@ void DeadpoolCreateDevice(PPCContext &ctx, uint8_t *base) {
     if (present_parameters) {
       ctx.r3.u64 = device_va;
       ctx.r4.u64 = present_parameters;
-      __imp__sub_829851C0(ctx, base);
+      __imp__sub_8299F2C0(ctx, base);
       if (!ctx.r3.u32) {
         RGPU_ERROR("Direct3D_CreateDevice: InitializePresentationParameters failed");
         ctx.r3.u64 = kE_OUTOFMEMORY;
@@ -1498,7 +1498,7 @@ void DeadpoolCreateDevice(PPCContext &ctx, uint8_t *base) {
       }
     }
     ctx.r3.u64 = device_va;
-    __imp__sub_829847F0(ctx, base);
+    __imp__sub_8299E8F0(ctx, base);
     native::RewindRing(d);
     // From here the title device's fences complete on the render thread (KickFence).
     bytes[kDeviceOffsetFlags2] &= u8(~kDeviceFlagImmediateFences);
@@ -1508,7 +1508,7 @@ void DeadpoolCreateDevice(PPCContext &ctx, uint8_t *base) {
   ctx.r3.u64 = 0;  // S_OK
 }
 
-// D3D::SynchronizeToPresentationInterval(CDevice*, BOOL) [sub_82DA3288]
+// D3D::SynchronizeToPresentationInterval(CDevice*, BOOL) [sub_82DC3A70]
 void DeadpoolSynchronizeToPresentationInterval_hook(u32 device_va, u32 /*immediate*/) {
   native::Device d = native::DeviceAt(device_va);
   if (d)
@@ -1517,44 +1517,44 @@ void DeadpoolSynchronizeToPresentationInterval_hook(u32 device_va, u32 /*immedia
 
 }  // namespace
 
-DEADPOOL_RENUT_HOOK_RAW(sub_827DD908) {  // Direct3D_CreateDevice  // TASM: Deadpool sub_82D92B70
+DEADPOOL_RENUT_HOOK_RAW(sub_827F7760) {  // Direct3D_CreateDevice  // TASM: Deadpool sub_82D92B70
   DeadpoolCreateDevice(ctx, base);
 }
 #if 0  // tasm-nx: Deadpool sub_82DB06C8 not bound: no TASM address (tools/tasm_hook_map_hand.txt, "Open")
 DEADPOOL_RENUT_HOOK(sub_82DB06C8, D3DDevice_InsertCallback_hook);  // D3DDevice_InsertCallback
 #endif
-DEADPOOL_RENUT_HOOK(sub_827E9E00, DeadpoolSynchronizeToPresentationInterval_hook);  // D3D_SynchronizeToPresentationInterval  // TASM: Deadpool sub_82DA3288
-DEADPOOL_RENUT_HOOK(sub_827F1110, KickOff_hook);  // D3D_CDevice_KickOff  // TASM: Deadpool sub_82DA9CB8
-DEADPOOL_RENUT_HOOK(sub_827F0D88, KickOffSegment_hook);  // D3D_CDevice_KickOffSegment  // TASM: Deadpool sub_82DA8F18
-DEADPOOL_RENUT_HOOK(sub_827F13B8, BeginRingBig_hook);  // D3D_CDevice_BeginRingBig  // TASM: Deadpool sub_82DAA238
-DEADPOOL_RENUT_HOOK(sub_827EF700, RingBufferDeviceAllocate_hook);  // D3D_RingBufferDeviceAllocate  // TASM: Deadpool sub_82DA8E30
-DEADPOOL_RENUT_HOOK(sub_827EFE10, AllocateInlineData_hook);  // D3D_CDevice_AllocateInlineData  // TASM: Deadpool sub_82DA8988
-DEADPOOL_RENUT_HOOK(sub_827DD1A0, D3DDevice_SetRingBufferParameters_hook);  // D3DDevice_SetRingBufferParameters  // TASM: Deadpool sub_82DAA380
-DEADPOOL_RENUT_HOOK(sub_827EA2C0, D3DDevice_Swap_hook);  // D3DDevice_Swap  // TASM: Deadpool sub_82DA3DC8
-// tasm-nx (2026-12-02): TASM's D3DDevice_SetGammaRamp (sub_827E0FD8) and D3DDevice_SetPWLGamma (sub_827E10C0), both
-// (device, flags, ramp): the game's own code runs (the gamma table helper sub_8298C158 with VdGetCurrentDisplayGamma, then
+DEADPOOL_RENUT_HOOK(sub_82803C58, DeadpoolSynchronizeToPresentationInterval_hook);  // D3D_SynchronizeToPresentationInterval  // TASM: Deadpool sub_82DA3288
+DEADPOOL_RENUT_HOOK(sub_8280AF68, KickOff_hook);  // D3D_CDevice_KickOff  // TASM: Deadpool sub_82DA9CB8
+DEADPOOL_RENUT_HOOK(sub_8280ABE0, KickOffSegment_hook);  // D3D_CDevice_KickOffSegment  // TASM: Deadpool sub_82DA8F18
+DEADPOOL_RENUT_HOOK(sub_8280B210, BeginRingBig_hook);  // D3D_CDevice_BeginRingBig  // TASM: Deadpool sub_82DAA238
+DEADPOOL_RENUT_HOOK(sub_82809558, RingBufferDeviceAllocate_hook);  // D3D_RingBufferDeviceAllocate  // TASM: Deadpool sub_82DA8E30
+DEADPOOL_RENUT_HOOK(sub_82809C68, AllocateInlineData_hook);  // D3D_CDevice_AllocateInlineData  // TASM: Deadpool sub_82DA8988
+DEADPOOL_RENUT_HOOK(sub_827F6FF8, D3DDevice_SetRingBufferParameters_hook);  // D3DDevice_SetRingBufferParameters  // TASM: Deadpool sub_82DAA380
+DEADPOOL_RENUT_HOOK(sub_82804118, D3DDevice_Swap_hook);  // D3DDevice_Swap  // TASM: Deadpool sub_82DA3DC8
+// tasm-nx (2026-12-02): TASM's D3DDevice_SetGammaRamp (sub_827FAE30) and D3DDevice_SetPWLGamma (sub_827FAF18), both
+// (device, flags, ramp): the game's own code runs (the gamma table helper sub_829A6258 with VdGetCurrentDisplayGamma, then
 // StoreGamma's work at device + kDeviceOffsetGammaRamp, the same 10-bit-in-the-top words NoteGameGamma reads); the hooks
-// only note which form the ramp is in for the Swap's Video::NoteGameGamma. Katamari's sub_824DE218 / sub_824DE2F8 above
+// only note which form the ramp is in for the Swap's Video::NoteGameGamma. Katamari's sub_824DE218 / sub_824F0D60 above
 // are a label inside another function in TASM: the brightness screen's ramp never reached the present (its logo stayed
 // at 2-3 / 255).
-DEADPOOL_RENUT_HOOK_RAW(sub_827E0FD8) {  // D3DDevice_SetGammaRamp
+DEADPOOL_RENUT_HOOK_RAW(sub_827FAE30) {  // D3DDevice_SetGammaRamp
   g_gamma_piecewise = false;
   RGPU_INFO("[tasm gamma] SetGammaRamp device {:08X} flags {:X} ramp {:08X}", ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
-  __imp__sub_827E0FD8(ctx, base);
+  __imp__sub_827FAE30(ctx, base);
 }
-DEADPOOL_RENUT_HOOK_RAW(sub_827E10C0) {  // D3DDevice_SetPWLGamma
+DEADPOOL_RENUT_HOOK_RAW(sub_827FAF18) {  // D3DDevice_SetPWLGamma
   g_gamma_piecewise = true;
   RGPU_INFO("[tasm gamma] SetPWLGamma device {:08X} flags {:X} ramp {:08X}", ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
-  __imp__sub_827E10C0(ctx, base);
+  __imp__sub_827FAF18(ctx, base);
 }
-DEADPOOL_RENUT_HOOK(sub_827EFA90, BlockOnFence_hook);  // D3D_CDevice_BlockOnFence  // TASM: Deadpool sub_82DA8BB8
-DEADPOOL_RENUT_HOOK(sub_827DCD98, CBlocker_Check_hook);  // D3D_CBlocker_Check  // TASM: Deadpool sub_82D92290
-DEADPOOL_RENUT_HOOK(sub_827F12B8, IsFencePending_hook);  // D3DDevice_IsFencePending  // TASM: Deadpool sub_82DAA138
+DEADPOOL_RENUT_HOOK(sub_828098E8, BlockOnFence_hook);  // D3D_CDevice_BlockOnFence  // TASM: Deadpool sub_82DA8BB8
+DEADPOOL_RENUT_HOOK(sub_827F6BF0, CBlocker_Check_hook);  // D3D_CBlocker_Check  // TASM: Deadpool sub_82D92290
+DEADPOOL_RENUT_HOOK(sub_8280B110, IsFencePending_hook);  // D3DDevice_IsFencePending  // TASM: Deadpool sub_82DAA138
 
 // ---------------------------------------------------------------------------
 // D3D Query emulation (Occlusion / Event / Timestamps)
 // ---------------------------------------------------------------------------
-DEADPOOL_RENUT_HOOK_RAW(sub_827F3DF8) {  // IDirect3DQuery9::Issue  // TASM: Deadpool sub_82D938E0
+DEADPOOL_RENUT_HOOK_RAW(sub_8280DC50) {  // IDirect3DQuery9::Issue  // TASM: Deadpool sub_82D938E0
   const u32 query_va = ctx.r3.u32;
   const u32 flags = ctx.r4.u32;
 
@@ -1568,7 +1568,7 @@ DEADPOOL_RENUT_HOOK_RAW(sub_827F3DF8) {  // IDirect3DQuery9::Issue  // TASM: Dea
   ctx.r3.u64 = 0;  // S_OK
 }
 
-DEADPOOL_RENUT_HOOK_RAW(sub_827F40A8) {  // IDirect3DQuery9::GetData  // TASM: Deadpool sub_82D93B90
+DEADPOOL_RENUT_HOOK_RAW(sub_8280DF00) {  // IDirect3DQuery9::GetData  // TASM: Deadpool sub_82D93B90
   static bool s_logged = false;
   if (!s_logged) {
     s_logged = true;
@@ -1599,15 +1599,15 @@ DEADPOOL_RENUT_HOOK_RAW(sub_827F40A8) {  // IDirect3DQuery9::GetData  // TASM: D
   ctx.r3.u64 = 0;  // S_OK
 }
 
-// tasm-nx (2026-11-29, run hang1): the query batch's sample-count reset, D3D::... (sub_827F1FC8; called from
-// sub_827F3AD0 and sub_827F5AA0). It fills every 32-byte entry of the batch's buffer (count +32 * +24 / 32 at +40)
+// tasm-nx (2026-11-29, run hang1): the query batch's sample-count reset, D3D::... (sub_8280BE20; called from
+// sub_8280D928 and sub_8280F8F8). It fills every 32-byte entry of the batch's buffer (count +32 * +24 / 32 at +40)
 // with 0xFFFFFEED, which the GPU's EVENT_WRITE_ZPD replaces with the depth sample counts (xe_gpu_depth_sample_counts,
-// little-endian). sub_827F3AE8 (from sub_829A0D90 / sub_829A0B98, as gameplay starts) then spins until the last entry
+// little-endian). sub_8280D940 (from sub_829BAE90 / sub_829BAC98, as gameplay starts) then spins until the last entry
 // is no longer the marker: with Renut no GPU writes it, and the game thread F8000144 spun there for ever (the render
 // thread idle, the last frame on screen). Written here at once as the SDK's emulated GPU writes each finished query
 // (command_processor.cpp, ExecutePacketType3_EVENT_WRITE_ZPD: zeroes, then ZPass_A = Total_A = 1000, its
 // query_occlusion_fake_sample_count default): every query reads as visible.
-DEADPOOL_RENUT_HOOK_RAW(sub_827F1FC8) {  // D3D query batch: reset sample counts (TASM only)
+DEADPOOL_RENUT_HOOK_RAW(sub_8280BE20) {  // D3D query batch: reset sample counts (TASM only)
   const u32 batch = ctx.r3.u32;
   const auto *b = batch ? GuestPtr<const be_u32>(batch) : nullptr;
   if (!b)
@@ -1628,7 +1628,7 @@ DEADPOOL_RENUT_HOOK_RAW(sub_827F1FC8) {  // D3D query batch: reset sample counts
 }
 
 #if 0  // tasm-nx: Deadpool sub_829ACFF0 not bound: no TASM address (tools/tasm_hook_map_hand.txt, "Open")
-DEADPOOL_RENUT_HOOK_RAW(sub_829ACFF0) {  // D3DQuery_BlockUntilComplete / RHIGetQueryResult
+DEADPOOL_RENUT_HOOK_RAW(sub_829C70F0) {  // D3DQuery_BlockUntilComplete / RHIGetQueryResult
   const u32 query_va = ctx.r3.u32;
   const u32 data_va = ctx.r4.u32;
   (void)ctx.r5.u32;

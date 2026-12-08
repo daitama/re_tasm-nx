@@ -31,13 +31,13 @@ fp_moves_modeless = true
 # game on code generated without them (notes 38):
 #   - non_volatile_as_local (r14-r31, f14-f31, v14-v31 as C++ locals: the __savegprlr / __restgprlr calls at both ends of
 #     most functions go; they were about a quarter of the main thread's samples in Ryujinx and more of Wwise's thread):
-#     tools/read_before_write.py --noreturn=82BF6750 on code generated with it: 5 functions, none of which needs its
+#     tools/read_before_write.py --noreturn=82C108C0 on code generated with it: 5 functions, none of which needs its
 #     caller's value (setjmp, two `xor r30,r30,r30`, a `subfe` of a register from itself, an uninitialised vector).
 #     tools/clobber_audit.py (new: registers handed back to a caller): four CRT __finally funclets, whose callers the
 #     generator already hands every register over and back; no caller reads v14-v31 from a callee.
 #   - v64-v127 stay in ctx (Katamari's movie codec, docs/codegen-crash-fixes.md).
 #   - elide_lr_stores: the link register is read only by prologue saves and setjmp / longjmp (below).
-#   - non_argument_as_local (r0, r2, r11, r12, f0, v32-v63 as locals): tools/non_argument_audit.py --noreturn=82BF6750:
+#   - non_argument_as_local (r0, r2, r11, r12, f0, v32-v63 as locals): tools/non_argument_audit.py --noreturn=82C108C0:
 #     every ENTRY and RET function is kept below (tools/diet_keep_list.py).
 non_volatile_as_local = true
 non_volatile_as_local_keep = ["v64-v127"]
@@ -45,21 +45,21 @@ elide_lr_stores = true
 non_argument_as_local = true
 # 74 ENTRY and 6 RET functions (tools/diet_keep_list.py, from tools/non_argument_audit.py).
 non_argument_as_local_keep = [
-    0x82104780, 0x82415B00, 0x826FC2E4, 0x826FC304, 0x826FED50, 0x826FED78, 0x826FF71C, 0x826FF73C,
-    0x826FFA2C, 0x826FFA54, 0x826FFCFC, 0x826FFD1C, 0x827005C0, 0x827005E0, 0x82AEBFEC, 0x82B8B0F0,
-    0x82B8B5D8, 0x82B8D598, 0x82B8D9E8, 0x82B8DD58, 0x82B8E160, 0x82BF001C, 0x82BF003C, 0x82BF35E4,
-    0x82BF3A0C, 0x82BF3A2C, 0x82BF3C00, 0x82BF3EB4, 0x82BF3ED4, 0x82BF8134, 0x82BF8154, 0x82BF830C,
-    0x82BF832C, 0x82BF866C, 0x82BF868C, 0x82BF8EAC, 0x82BF8ECC, 0x82BF9DF8, 0x82C01F08, 0x82C01F28,
-    0x82C02268, 0x82C02294, 0x82C0239C, 0x82C023BC, 0x82C02ADC, 0x82C048D0, 0x82C048F0, 0x82C05FF8,
-    0x82C06018, 0x82C062E4, 0x82C06304, 0x82C065EC, 0x82C0660C, 0x82C069B4, 0x82C069D4, 0x82C06E40,
-    0x82C06E6C, 0x82C07574, 0x82C076D4, 0x82C076F4, 0x82C08150, 0x82C08170, 0x82C0A990, 0x82C0A9B0,
-    0x82C0ACAC, 0x82C0ACCC, 0x82C0AEE8, 0x82C0AFB0, 0x82C0B3C0, 0x82C0B3E8, 0x82C0B590, 0x82C0B5B0,
-    0x82C0B9B4, 0x82C0BCDC, 0x82C0BCFC, 0x82C0BFCC, 0x82C0BFEC, 0x82C19E74, 0x82C19E9C, 0x82C1E898,
+    0x82104AC0, 0x82426B48, 0x82715CDC, 0x82715CFC, 0x82718748, 0x82718770, 0x82719114, 0x82719134,
+    0x82719424, 0x8271944C, 0x827196F4, 0x82719714, 0x82719FB8, 0x82719FD8, 0x82B06154, 0x82BA5258,
+    0x82BA5740, 0x82BA7700, 0x82BA7B50, 0x82BA7EC0, 0x82BA82C8, 0x82C0A18C, 0x82C0A1AC, 0x82C0D754,
+    0x82C0DB7C, 0x82C0DB9C, 0x82C0DD70, 0x82C0E024, 0x82C0E044, 0x82C122A4, 0x82C122C4, 0x82C1247C,
+    0x82C1249C, 0x82C127DC, 0x82C127FC, 0x82C1301C, 0x82C1303C, 0x82C13F68, 0x82C1C078, 0x82C1C098,
+    0x82C1C3D8, 0x82C1C404, 0x82C1C50C, 0x82C1C52C, 0x82C1CC4C, 0x82C1EA40, 0x82C1EA60, 0x82C20168,
+    0x82C20188, 0x82C20454, 0x82C20474, 0x82C2075C, 0x82C2077C, 0x82C20B24, 0x82C20B44, 0x82C20FB0,
+    0x82C20FDC, 0x82C216E4, 0x82C21844, 0x82C21864, 0x82C222C0, 0x82C222E0, 0x82C24B00, 0x82C24B20,
+    0x82C24E1C, 0x82C24E3C, 0x82C25058, 0x82C25120, 0x82C25530, 0x82C25558, 0x82C25700, 0x82C25720,
+    0x82C25B24, 0x82C25E4C, 0x82C25E6C, 0x82C2613C, 0x82C2615C, 0x82C33FE4, 0x82C3400C, 0x82C38A08,
 ]
 
 # setjmp / longjmp, found by shape (stfd f14.. / std r14.. into the buffer at r3); six callers.
-setjmp_address = 0x82BF6C80
-longjmp_address = 0x82BF6750
+setjmp_address = 0x82C10DF0
+longjmp_address = 0x82C108C0
 
 project_name = "renut"
 file_path = "assets/Default.xex"

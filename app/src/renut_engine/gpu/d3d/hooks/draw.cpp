@@ -60,7 +60,7 @@ namespace {
 constexpr u32 kE_OUTOFMEMORY = 0x8007000Eu;
 // D3DVIEWPORT9 {0, 0, 0xFFFF, 0xFFFF, 0.0, 1.0} in N&B's data (unk_82001744):
 // the whole surface.
-constexpr u32 kFullViewport = 0x82004A48;  // tasm-nx: {0, 0, 0xFFFF, 0xFFFF, 0.0f, 1.0f}, referenced by D3D sub_827E1818, sub_8298FA28, sub_829900C0; Deadpool 0x820018DC
+constexpr u32 kFullViewport = 0x82004A48;  // tasm-nx: {0, 0, 0xFFFF, 0xFFFF, 0.0f, 1.0f}, referenced by D3D sub_827FB670, sub_829A9B28, sub_829AA1C0; Deadpool 0x820018DC
 // D3DRS_HIZWRITEENABLE's index in the render state table.
 constexpr u32 kRenderStateHiZWriteEnable = 97;
 
@@ -279,7 +279,7 @@ u32 D3DDevice_BeginVertices_hook(u32 device, u32 primitive, u32 vertex_count, u3
 
 // HRESULT D3DDevice_BeginIndexedVertices(D3DDevice*, D3DPRIMITIVETYPE, INT BaseVertexIndex,
 //     UINT NumVertices, UINT IndexCount, D3DFORMAT IndexDataFormat, UINT VertexStreamZeroStride,
-//     void **ppIndexData, void **ppVertexData) [sub_82DA5AC8]
+//     void **ppIndexData, void **ppVertexData) [sub_82DC62B0]
 u32 D3DDevice_BeginIndexedVertices_hook(u32 device, u32 primitive, i32 base_vertex,
                                         u32 num_vertices, u32 index_count, u32 index_format,
                                         u32 stride, u32 pp_index_data, u32 pp_vertex_data) {
@@ -331,7 +331,7 @@ u32 D3DDevice_BeginIndexedVertices_hook(u32 device, u32 primitive, i32 base_vert
   return 0;
 }
 
-// void D3DDevice_EndVertices(D3DDevice*) / D3DDevice_EndIndexedVertices(D3DDevice*) [sub_82DA55B0]
+// void D3DDevice_EndVertices(D3DDevice*) / D3DDevice_EndIndexedVertices(D3DDevice*) [sub_82DC5D98]
 void D3DDevice_EndVertices_hook(u32 device) {
   StoreU32(device + u32(offsetof(d3d::Device, m_pRing)),
            LoadU32(device + d3d::kDeviceOffsetVerticesRingEnd));
@@ -836,29 +836,29 @@ void QueueHostResolve(u32 device, u32 flags, const ClearRect *rect, u32 dest_tex
 
 }  // namespace
 
-DEADPOOL_RENUT_HOOK(sub_827EBC58, D3DDevice_DrawVertices_hook);  // D3DDevice_DrawVertices  // TASM: Deadpool sub_82DA60A8
-DEADPOOL_RENUT_HOOK(sub_827EC070, D3DDevice_DrawIndexedVertices_hook);  // D3DDevice_DrawIndexedVertices  // TASM: Deadpool sub_82DA64C0
-DEADPOOL_RENUT_HOOK(sub_827EB630, D3DDevice_DrawVerticesUP_hook);  // D3DDevice_DrawVerticesUP  // TASM: Deadpool sub_82DA5A80
-DEADPOOL_RENUT_HOOK(sub_827EB170, D3DDevice_BeginVertices_hook);  // D3DDevice_BeginVertices  // TASM: Deadpool sub_82DA55C0
-DEADPOOL_RENUT_HOOK(sub_827EB138, D3DDevice_EndVertices_hook);  // D3DDevice_EndVertices / EndIndexedVertices  // TASM: Deadpool sub_82DA55B0
-DEADPOOL_RENUT_HOOK(sub_827EB148, D3DDevice_EndVertices_hook);  // D3DDevice_EndVertices / EndIndexedVertices  // TASM: Deadpool sub_82DA55B0 (second copy)
+DEADPOOL_RENUT_HOOK(sub_82805AB0, D3DDevice_DrawVertices_hook);  // D3DDevice_DrawVertices  // TASM: Deadpool sub_82DA60A8
+DEADPOOL_RENUT_HOOK(sub_82805EC8, D3DDevice_DrawIndexedVertices_hook);  // D3DDevice_DrawIndexedVertices  // TASM: Deadpool sub_82DA64C0
+DEADPOOL_RENUT_HOOK(sub_82805488, D3DDevice_DrawVerticesUP_hook);  // D3DDevice_DrawVerticesUP  // TASM: Deadpool sub_82DA5A80
+DEADPOOL_RENUT_HOOK(sub_82804FC8, D3DDevice_BeginVertices_hook);  // D3DDevice_BeginVertices  // TASM: Deadpool sub_82DA55C0
+DEADPOOL_RENUT_HOOK(sub_82804F90, D3DDevice_EndVertices_hook);  // D3DDevice_EndVertices / EndIndexedVertices  // TASM: Deadpool sub_82DA55B0
+DEADPOOL_RENUT_HOOK(sub_82804FA0, D3DDevice_EndVertices_hook);  // D3DDevice_EndVertices / EndIndexedVertices  // TASM: Deadpool sub_82DA55B0 (second copy)
 
-// void D3DDevice_DrawIndexedVerticesUP(...) [sub_82DA6008]: VertexStreamZeroStride in caller's stack at +84.
-DEADPOOL_RENUT_HOOK_RAW(sub_827EBBB8) {  // TASM: Deadpool sub_82DA6008
+// void D3DDevice_DrawIndexedVerticesUP(...) [sub_82DC67F0]: VertexStreamZeroStride in caller's stack at +84.
+DEADPOOL_RENUT_HOOK_RAW(sub_82805A10) {  // TASM: Deadpool sub_82DA6008
   const u32 stride = LoadU32(ctx.r1.u32 + 84);
   D3DDevice_DrawIndexedVerticesUP_hook(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32, ctx.r8.u32,
                                        ctx.r9.u32, ctx.r10.u32, stride);
 }
 
-// HRESULT D3DDevice_BeginIndexedVertices(...) [sub_82DA5AC8]: ppVertexData in caller's stack at +84.
-DEADPOOL_RENUT_HOOK_RAW(sub_827EB678) {  // TASM: Deadpool sub_82DA5AC8
+// HRESULT D3DDevice_BeginIndexedVertices(...) [sub_82DC62B0]: ppVertexData in caller's stack at +84.
+DEADPOOL_RENUT_HOOK_RAW(sub_828054D0) {  // TASM: Deadpool sub_82DA5AC8
   const u32 pp_vertex_data = LoadU32(ctx.r1.u32 + 84);
   ctx.r3.u64 = D3DDevice_BeginIndexedVertices_hook(ctx.r3.u32, ctx.r4.u32, i32(ctx.r5.u32), ctx.r6.u32, ctx.r7.u32,
                                                    ctx.r8.u32, ctx.r9.u32, ctx.r10.u32, pp_vertex_data);
 }
 
-// void D3DDevice_ClearF(...) [sub_82DA25C0]: Z in f1 (r7's slot), Stencil in r8.
-DEADPOOL_RENUT_HOOK_RAW(sub_827E8370) {  // TASM: Deadpool sub_82DA25C0
+// void D3DDevice_ClearF(...) [sub_82DC2DA8]: Z in f1 (r7's slot), Stencil in r8.
+DEADPOOL_RENUT_HOOK_RAW(sub_828021C8) {  // TASM: Deadpool sub_82DA25C0
   const u32 device = ctx.r3.u32, flags = ctx.r4.u32, rect_va = ctx.r5.u32, color_va = ctx.r6.u32;
   ClearRect rect;
   const bool has_rect = rect_va && ReadRect(rect_va, rect);
@@ -866,11 +866,11 @@ DEADPOOL_RENUT_HOOK_RAW(sub_827E8370) {  // TASM: Deadpool sub_82DA25C0
   if (color_va)
     ReadVector4(color_va, color);
   QueueHostClear(device, flags, has_rect ? &rect : nullptr, color, float(ctx.f1.f64), ctx.r8.u32);
-  __imp__sub_827E8370(ctx, base);
+  __imp__sub_828021C8(ctx, base);
 }
 
-// void D3DDevice_Resolve(...) [sub_82DA84C0]: ClearZ in f1, ClearStencil at +92.
-DEADPOOL_RENUT_HOOK_RAW(sub_827EEE98) {  // TASM: Deadpool sub_82DA84C0
+// void D3DDevice_Resolve(...) [sub_82DC8CA8]: ClearZ in f1, ClearStencil at +92.
+DEADPOOL_RENUT_HOOK_RAW(sub_82808CF0) {  // TASM: Deadpool sub_82DA84C0
   const u32 device = ctx.r3.u32, flags = ctx.r4.u32, rect_va = ctx.r5.u32, dest_texture = ctx.r6.u32;
   const u32 point_va = ctx.r7.u32, dest_level = ctx.r8.u32, dest_slice = ctx.r9.u32, color_va = ctx.r10.u32;
   const u32 clear_stencil = LoadU32(ctx.r1.u32 + 92);
@@ -883,5 +883,5 @@ DEADPOOL_RENUT_HOOK_RAW(sub_827EEE98) {  // TASM: Deadpool sub_82DA84C0
   }
   QueueHostResolve(device, flags, has_rect ? &rect : nullptr, dest_texture, dest_x, dest_y, dest_level, dest_slice,
                    color_va, float(ctx.f1.f64), clear_stencil);
-  __imp__sub_827EEE98(ctx, base);
+  __imp__sub_82808CF0(ctx, base);
 }
