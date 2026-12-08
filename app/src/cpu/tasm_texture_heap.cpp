@@ -173,3 +173,13 @@ extern "C" uint32_t TasmTileLoaded(uint8_t *base, uint32_t state, uint32_t loade
     REXLOG_WARN("[tasm] a city tile that is being unloaded was not activated (loaded {:X}, wanted {:X})", loaded, wanted);
   return loaded & ~unloading;
 }
+
+// tools/tasm_dlc.py (sub_82789F98): an event for a component without an object, as of a class the disc's program lacks
+// (the Lizard Rampage pack's HUD). It is not handled, as the engine does elsewhere.
+extern "C" void TasmNoObject(uint8_t *base, uint32_t component, uint32_t event) {
+  static std::atomic<uint32_t> g_events{0};
+  const uint32_t n = g_events.fetch_add(1, std::memory_order_relaxed);
+  if (n < 32 || (n & 0xFFFFu) == 0)
+    REXLOG_WARN("[tasm] component {:08X} (type {:08X}) has no object: event {} left out ({} so far)", component,
+                Word(base, component), event, n + 1);
+}
