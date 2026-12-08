@@ -6,6 +6,7 @@
 
 #include <rex/cvar.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -47,6 +48,11 @@ REXCVAR_DEFINE_STRING(frame_cap, "Off", "Katamari/Performance",
 // blur-nx (2026-11-18, the game menu): the cap chosen in the menu, from the next frame (-1: frame_cap's, read at start).
 // The key itself stays as read (a string another thread would be writing); the menu writes the player's file.
 static std::atomic<int> g_frame_cap_live{-1};
+// tasm-nx (2026-12-09, console test 13): in the busy city frames of 36-45 ms and of 25-30 ms alternate. A late frame went at
+// once, and the next one's time was counted from it: the quick one was held 70-400 ms a second at 25-28 fps. The time is now
+// counted from where the late one should have gone, at most a refresh back (no burst after a long stall).
+REXCVAR_DEFINE_BOOL(tasm_cap_catch_up, true, "TASM", "Frame cap: the frames after a late one may make up its delay, up to a refresh")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 void BlurSetFrameCapLive(int fps) { g_frame_cap_live.store(fps < 0 ? 0 : fps, std::memory_order_relaxed); }
 int BlurFrameCapNow() {
   const int live = g_frame_cap_live.load(std::memory_order_relaxed);
@@ -95,21 +101,26 @@ void renutFrameLimit() {
     }
   };
   bool anchored = false;
-  uint64_t release = banjo::display_sync::NextRelease(
-      uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count()), previous_release,
-      uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(frame).count()), &anchored);
+  static const bool catch_up = REXCVAR_GET(tasm_cap_catch_up);
+  const uint64_t now_ns = uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count());
+  const uint64_t frame_ns = uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(frame).count());
+  const uint64_t due = previous_release ? previous_release + frame_ns : 0;
+  uint64_t release = banjo::display_sync::NextRelease(now_ns, previous_release, frame_ns, &anchored);
   if (release && hold)
     release += kRefreshNs;
   if (release) {
     previous_release = release;
+    if (catch_up && due && release == now_ns && now_ns > due)
+      previous_release = std::max(due, now_ns - kRefreshNs);
     next = clock::time_point(std::chrono::duration_cast<clock::duration>(std::chrono::nanoseconds(release)));
     wait_until(next);
     banjo::display_sync::NoteRelease(release, anchored);
   } else {
     previous_release = 0;
     next += frame;
-    if (next <= now)
-      next = now;  // a slow frame: from the present, no burst to catch up
+    if (next <= now)  // a slow frame: from the present (no burst), or at most a refresh back
+      next = catch_up ? std::max(next, now - std::chrono::duration_cast<clock::duration>(std::chrono::nanoseconds(kRefreshNs)))
+                      : now;
     else
       wait_until(next);
   }

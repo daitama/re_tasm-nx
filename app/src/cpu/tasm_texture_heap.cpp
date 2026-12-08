@@ -2,9 +2,12 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xmemory.h>
 
 #include "renut_engine/gpu/guest/guest_records.h"
 
@@ -182,4 +185,32 @@ extern "C" void TasmNoObject(uint8_t *base, uint32_t component, uint32_t event) 
   if (n < 32 || (n & 0xFFFFu) == 0)
     REXLOG_WARN("[tasm] component {:08X} (type {:08X}) has no object: event {} left out ({} so far)", component,
                 Word(base, component), event, n + 1);
+}
+
+// tools/tasm_dlc.py (sub_8248BA90): the button names of the DLC packs' texts that the disc's program lacks, as entries of
+// its own table (60 bytes: the name in UTF-16, the action at +40, room for the button's text at +44). The actions are what
+// this program reads there: Rhino's dash is the jump (sub_822C7070), the Snake's zoom the camera stick (sub_82158E18).
+extern "C" uint32_t TasmDlcPrompts(uint8_t *base) {
+  struct Prompt {
+    const char *name;
+    uint32_t action;
+  };
+  static constexpr Prompt kPrompts[5] = {
+      {"DASH", 0x2E}, {"SNAKEZOOM", 0x3A}, {"LIZARDJUMP", 0x2E}, {"LIZARDATTACK", 0x44}, {"LIZARDNEXTANTENNA", 0x33},
+  };
+  static const uint32_t table = [base] {
+    const uint32_t at = rex::system::kernel_state()->memory()->SystemHeapAlloc(sizeof(kPrompts) / sizeof(kPrompts[0]) * 60, 16);
+    if (at == 0)
+      return 0u;
+    for (uint32_t i = 0; i < 5; ++i) {
+      uint8_t *entry = At<uint8_t>(base, at + i * 60);
+      std::memset(entry, 0, 60);
+      for (uint32_t c = 0; kPrompts[i].name[c] != 0; ++c)
+        entry[c * 2 + 1] = uint8_t(kPrompts[i].name[c]);
+      entry[43] = uint8_t(kPrompts[i].action);
+    }
+    REXLOG_INFO("[tasm] the DLC packs' button names are at {:08X}", at);
+    return at;
+  }();
+  return table;
 }

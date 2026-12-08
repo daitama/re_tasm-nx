@@ -115,6 +115,9 @@ struct UiTarget {
 // The composite's target's, and (made when a draw after the composite tests depth: the menus' 3D icons) the depth
 // target's bound with it.
 UiTarget g_ui, g_ui_depth;
+// tasm-nx (2026-12-09, console test 13): the last other depth target's. The game draws its markers in the city with two depth
+// targets by turns, so the one above was made and dropped twice a frame (20,000 times in a session, each with a log line).
+UiTarget g_ui_depth_spare;
 bool g_composite_seen = false;
 uint32_t g_frames_without_composite = kMenuFrames;
 
@@ -247,7 +250,7 @@ uint64_t g_sasrt_table_epoch = 1;
 void RetireTarget(HostSurface &surface) {
   ++g_sasrt_table_epoch;  // sasrt-nx (2026-11-09, sasrt_rt_restore_candidates; port 54)
   // banjo-nx (2026-10-21, internal resolution): the composite's target goes, and its UI target with it.
-  for (UiTarget *u : {&g_ui, &g_ui_depth}) {
+  for (UiTarget *u : {&g_ui, &g_ui_depth, &g_ui_depth_spare}) {
     if (&surface == u->scene) {
       u->scene = nullptr;
       u->redirect = false;
@@ -552,7 +555,7 @@ void RetireIdleTargetsLocked(bool emergency = false) {
       limit = emergency ? 4 : stale;
     if (g_sasrt_frames - surface->sasrt_used_frame < uint64_t(limit))
       continue;
-    if (surface.get() == g_ui.scene || surface.get() == g_ui_depth.scene)
+    if (surface.get() == g_ui.scene || surface.get() == g_ui_depth.scene || surface.get() == g_ui_depth_spare.scene)
       continue;
     bytes += target_bytes;
     RetireTarget(*surface);
@@ -791,7 +794,7 @@ void LatchResolutionScaleLocked() {
 #endif
   }
   // The frame's redirect to the UI target ends with it.
-  for (UiTarget *u : {&g_ui, &g_ui_depth}) {
+  for (UiTarget *u : {&g_ui, &g_ui_depth, &g_ui_depth_spare}) {
     if (u->redirect) {
       u->redirect = false;
       ++g_surface_epoch;
@@ -1813,7 +1816,14 @@ HostSurface *UiSurfaceLocked(HostSurface *scene) {
 }
 
 HostSurface *UiDepthSurfaceLocked(HostSurface *scene_depth) {
-  return scene_depth && scene_depth->depth ? MakeUiTarget(g_ui_depth, scene_depth) : nullptr;
+  if (!scene_depth || !scene_depth->depth)
+    return nullptr;
+  if (g_ui_depth.scene != scene_depth && g_ui_depth.scene) {
+    std::swap(g_ui_depth, g_ui_depth_spare);
+    g_ui_depth.redirect = g_ui_depth_spare.redirect = false;  // filled again by the caller, which turns it on
+    ++g_surface_epoch;
+  }
+  return MakeUiTarget(g_ui_depth, scene_depth);
 }
 
 HostSurface *GetHostSurfaceSlow(u32 surface_va, const d3d::SurfaceDesc *desc) {
@@ -2021,7 +2031,7 @@ HostSurface *SurfaceByGenerationLocked(uint64_t generation) {
   for (const auto &[key, surface] : g_targets)
     if (surface && surface->texture && surface->generation == generation)
       return surface.get();
-  for (const UiTarget *u : {&g_ui, &g_ui_depth})  // banjo-nx (2026-10-21): the UI targets are no view's
+  for (const UiTarget *u : {&g_ui, &g_ui_depth, &g_ui_depth_spare})  // banjo-nx (2026-10-21): the UI targets are no view's
     if (u->surface && u->surface->texture && u->surface->generation == generation)
       return u->surface.get();
   return nullptr;
@@ -2038,7 +2048,7 @@ void SurfaceMemoryLocked(size_t &targets, uint64_t &bytes) {
     bytes += uint64_t(surface->scale.Size(surface->width)) * surface->scale.Size(surface->height) *
              texel * surface->samples;
   }
-  for (const UiTarget *u : {&g_ui, &g_ui_depth}) {  // banjo-nx (2026-10-21)
+  for (const UiTarget *u : {&g_ui, &g_ui_depth, &g_ui_depth_spare}) {  // banjo-nx (2026-10-21)
     if (const HostSurface *ui = u->surface.get(); ui && ui->texture) {
       ++targets;
       bytes += uint64_t(ui->scale.Size(ui->width)) * ui->scale.Size(ui->height) *

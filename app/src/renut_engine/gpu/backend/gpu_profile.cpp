@@ -367,6 +367,16 @@ void Write(VideoState &s, Slot &slot, uint32_t label) {
   slot.current = label;
 }
 
+// tasm-nx (2026-12-09): in a session with the stack profiler (logs/rex/stacks_profile.flag) the GPU's time by pass is logged
+// too, every 10 s, from one frame in 8; else as renut_gpu_profile says.
+bool StackSession() {
+  return RexSwitchPerfStacksActive && RexSwitchPerfStacksActive();
+}
+double ProfileInterval() {
+  const double key = REXCVAR_GET(renut_gpu_profile);
+  return key > 0.0 ? key : StackSession() ? 10.0 : 0.0;
+}
+
 void Report(double interval) {
   const auto now = std::chrono::steady_clock::now();
   if (std::chrono::duration<double>(now - g_last_report).count() < interval || !g_frames)
@@ -482,13 +492,13 @@ void BeginList(VideoState &s) {
     slot.dropped_marks = 0;
     slot.list = 0;
     slot.diag_capture = false;
-    slot.regular_profile = REXCVAR_GET(renut_gpu_profile) > 0.0 && s.device->getCapabilities().queryPools;
+    slot.regular_profile = ProfileInterval() > 0.0 && s.device->getCapabilities().queryPools;
     // banjo-nx (2026-10-19, GPU): with the per-shader breakdown (a timestamp at nearly every draw), one frame in
     // kShaderSample is timed; the report's averages are over the timed frames (draws are counted in them only).
     static uint32_t frames_seen = 0;
     // banjo-nx (2026-10-28, per-draw night): 8 (was 4): the timed frames' marks and labels cost the render thread.
     constexpr uint32_t kShaderSample = 8;
-    if (slot.regular_profile && REXCVAR_GET(banjo_renut_diag_gpu_shaders) && (frames_seen++ % kShaderSample) != 0)
+    if (slot.regular_profile && (REXCVAR_GET(banjo_renut_diag_gpu_shaders) || REXCVAR_GET(renut_gpu_profile) <= 0.0) && (frames_seen++ % kShaderSample) != 0)
       slot.regular_profile = false;
 
     static const double diag_at_s = REXCVAR_GET(deadpool_frame_diag_at_s);
@@ -640,7 +650,7 @@ void Collect(VideoState &s, uint32_t index) {
     }
 #endif
     ++g_frames;
-    Report(REXCVAR_GET(renut_gpu_profile));
+    Report(ProfileInterval());
   }
 
   if (diag) {

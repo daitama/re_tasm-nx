@@ -341,6 +341,7 @@ def main():
     run(tool('tasm_shadows.py'), '--gen', gen, '--guard')
     run(tool('tasm_dlc.py'), '--gen', gen, '--guard')
     run(tool('tasm_cull.py'), '--gen', gen, '--guard')
+    run(tool('tasm_patched_check.py'), '--gen', gen)
     # blur-nx (2026-11-16, the 15 ms batch, CG-26): the files that write the guest FPSCR keep -ftrapping-math when the
     # rest gets -fno-trapping-math (a port's CMake option: Blur's BLUR_NO_TRAPPING_MATH); last, on the final text.
     run(tool('fp_env_files.py'), '--gen', gen)

@@ -15,6 +15,7 @@
 
 #include <memory>
 #include <unordered_map>
+#include <utility>
 
 #include <plume_render_interface.h>
 
@@ -61,6 +62,10 @@ struct UiScalePass {
   const HostSurface *depth_target = nullptr;
   uint64_t depth_generation = 0;
   std::unique_ptr<plume::RenderFramebuffer> depth_framebuffer;
+  // The other one (surfaces.cpp, g_ui_depth_spare).
+  const HostSurface *depth_target_spare = nullptr;
+  uint64_t depth_generation_spare = 0;
+  std::unique_ptr<plume::RenderFramebuffer> depth_framebuffer_spare;
   bool depth_failed = false;
 };
 UiScalePass g_pass;
@@ -151,6 +156,11 @@ HostSurface *UiDepthAfterCompositeLocked(HostSurface *depth) {
   const uint32_t source_slot = SurfaceSampleSlotLocked(depth);
   if (!ui || source_slot == kInvalidDescriptor)
     return nullptr;
+  if (p.depth_target != ui) {  // tasm-nx (2026-12-09): two depth targets by turns (surfaces.cpp, g_ui_depth_spare)
+    std::swap(p.depth_target, p.depth_target_spare);
+    std::swap(p.depth_generation, p.depth_generation_spare);
+    std::swap(p.depth_framebuffer, p.depth_framebuffer_spare);
+  }
   if (p.depth_target != ui || p.depth_generation != ui->generation || !p.depth_framebuffer) {
     p.depth_framebuffer = s.device->createFramebuffer(plume::RenderFramebufferDesc(nullptr, 0, ui->texture.get()));
     p.depth_target = ui;

@@ -153,6 +153,9 @@ banjo_system_core_mixer_priority = 45
 # tasm-nx (2026-12-07): Wwise's event thread took 38-45 % of a core in the city with cores 0-2 at 295 of 300 %
 # (Switch_Test7). With a four-core forwarder it may run on the system core too, and prefers it; with three, no change.
 switch_thread_cores = "AK::EventManage=0xF"
+# tasm-nx (2026-12-09, test 13): the game's main thread sets the frame in the busy city (75-88 % of a core); one step above
+# the job threads, so none of them takes its core for a 10 ms slice.
+switch_thread_priorities = "Main XThread=0x3A"
 banjo_renut_host_packets = false
 banjo_renut_literals_resident = true
 banjo_renut_replay_lookahead = false
