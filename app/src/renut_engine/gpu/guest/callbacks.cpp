@@ -18,7 +18,7 @@
 #include "renut_engine/gpu/render/textures.h"
 #include "renut_engine/gpu/banjo_renut_checks.h"  // banjo-nx (package 27c)
 
-// banjo-nx (2026-10-20, from sa2-nx): see g_waiting.
+// banjo-nx (2026-10-20, from sa2-nx): see g_callbacks_waiting.
 REXCVAR_DEFINE_BOOL(banjo_renut_callbacks_fast, true, "Banjo/Enhancements",
                     "Renut's renderer: every draw, clear and resolve hook first runs the guest's GPU callbacks the "
                     "render thread has reached; with none waiting (nearly always) it returns without "
@@ -54,12 +54,13 @@ bool g_running = false;
 // banjo-nx (2026-10-20, from sa2-nx, banjo_renut_callbacks_fast): g_callbacks.size(), kept with it under g_mutex and read without it.
 // A hook that reads 0 while another thread inserts one runs it at its next call; on the inserting thread the count is
 // in program order.
-std::atomic<size_t> g_waiting{0};
 // tasm-nx (2026-12-08): the first waiting one's number, kept the same way. TASM nearly always has one waiting, so every
 // draw took the lock to find that the render thread had not reached it.
-std::atomic<uint64_t> g_first{0};
+// (g_callbacks_waiting and g_callbacks_first: callbacks.h reads them)
 
 } // namespace
+std::atomic<size_t> g_callbacks_waiting{0};
+std::atomic<uint64_t> g_callbacks_first{0};
 
 void InsertCallback(u32 function, u32 context) {
   // culdcept-nx (banjo_renut_callbacks_at_waits): set once, at the game's first callback.
@@ -73,8 +74,8 @@ void InsertCallback(u32 function, u32 context) {
     std::lock_guard lock(g_mutex);
     seq = ++g_last_seq;
     g_callbacks.push_back({seq, function, context});
-    g_first.store(g_callbacks.front().seq, std::memory_order_relaxed);
-    g_waiting.store(g_callbacks.size(), std::memory_order_release);
+    g_callbacks_first.store(g_callbacks.front().seq, std::memory_order_relaxed);
+    g_callbacks_waiting.store(g_callbacks.size(), std::memory_order_release);
   }
   // The linear textures of the work before it are read now, not when the
   // command list is submitted: after the callback the game may rewrite them
@@ -97,12 +98,12 @@ bool HookFastPathsInit() {
   return on;
 }
 
-void RunReadyCallbacks() {
+void RunReachedCallbacks() {
   // ssasr-nx (2026-11-27): relaxed (was acquire): a nonzero count goes on to the lock below, which orders the list.
-  if (HookFastPathsOn() && g_waiting.load(std::memory_order_relaxed) == 0)
+  if (HookFastPathsOn() && g_callbacks_waiting.load(std::memory_order_relaxed) == 0)
     return;  // banjo-nx (from sa2-nx): nothing inserted and not run
   const uint64_t reached = render_thread::CallbacksReached();
-  if (HookFastPathsOn() && g_first.load(std::memory_order_relaxed) > reached)
+  if (HookFastPathsOn() && g_callbacks_first.load(std::memory_order_relaxed) > reached)
     return;
   std::vector<Callback> ready;
   {
@@ -114,8 +115,8 @@ void RunReadyCallbacks() {
       g_callbacks.pop_front();
     }
     if (!g_callbacks.empty())
-      g_first.store(g_callbacks.front().seq, std::memory_order_relaxed);
-    g_waiting.store(g_callbacks.size(), std::memory_order_release);
+      g_callbacks_first.store(g_callbacks.front().seq, std::memory_order_relaxed);
+    g_callbacks_waiting.store(g_callbacks.size(), std::memory_order_release);
     g_running = true;
   }
   for (const Callback &callback : ready) {

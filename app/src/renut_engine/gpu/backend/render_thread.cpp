@@ -325,7 +325,9 @@ std::atomic<uint64_t> g_items_done{0};  // blur-nx (2026-11-17, audit #12): see 
 uint64_t g_frames_queued = 0;
 uint64_t g_frames_done = 0;
 uint64_t g_fences_done = 0;  // fence completions written, plus callbacks reached
-std::atomic<uint64_t> g_callbacks_reached{0};  // tasm-nx: written under g_mutex, read without it (RunReadyCallbacks, every draw)
+}  // namespace
+std::atomic<uint64_t> g_callbacks_reached{0};  // tasm-nx: written under g_mutex, read without it (callbacks.h, every draw)
+namespace {
 uint64_t g_callbacks_run = 0;
 // Fence completions waiting for their callbacks, in order.
 struct PendingFence {

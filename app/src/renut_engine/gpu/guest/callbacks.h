@@ -28,9 +28,6 @@ void InsertCallback(u32 function, u32 context);
 // after it (render_thread::QueueFenceCompletion).
 uint64_t LastCallback();
 
-// Runs the callbacks the render thread has reached, in order, on this thread.
-void RunReadyCallbacks();
-
 // banjo-nx (2026-10-20, from sa2-nx, banjo_renut_callbacks_fast): the hooks' first calls (RunReadyCallbacks, FlushDeferredVertices,
 // FlushRecordedVertices) return without their locks when nothing waits. A plain flag, set at the first call (1 on, -1
 // off; the same value whichever thread sets it): an inline read instead of a call with a static's guard.
@@ -39,6 +36,23 @@ bool HookFastPathsInit();
 inline bool HookFastPathsOn() {
   const int v = g_hook_fast_paths.load(std::memory_order_relaxed);
   return v ? v > 0 : HookFastPathsInit();
+}
+
+// Runs the callbacks the render thread has reached, in order, on this thread.
+// tasm-nx (2026-12-08): the two looks that end nearly every call inline (a call a draw, clear and resolve before):
+// the callbacks waiting, the first one's number, and the number the render thread has reached.
+extern std::atomic<size_t> g_callbacks_waiting;
+extern std::atomic<uint64_t> g_callbacks_first;
+namespace render_thread {
+extern std::atomic<uint64_t> g_callbacks_reached;
+}
+void RunReachedCallbacks();
+inline void RunReadyCallbacks() {
+  if (HookFastPathsOn() && (g_callbacks_waiting.load(std::memory_order_relaxed) == 0 ||
+                            g_callbacks_first.load(std::memory_order_relaxed) >
+                                render_thread::g_callbacks_reached.load(std::memory_order_acquire))) [[likely]]
+    return;
+  RunReachedCallbacks();
 }
 
 } // namespace renut::gpu

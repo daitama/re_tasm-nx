@@ -85,9 +85,10 @@ extern std::atomic<uint64_t> g_count[kCountCount];
 }
 uint64_t Ticks();
 // #2's sparse check (the console's guard): a change the marks missed turns the marked compare off for the run.
-void MarksMissed(uint32_t chunk_offset, uint64_t marks);
+void MarksMissed(uint32_t chunk_offset, uint64_t marks, uint64_t bit);
 [[gnu::always_inline]] inline int MarkCheckEvery() { return S().mark_check; }  // ssasr_renut_host50_mark_check
 extern std::atomic<bool> g_marks_failed;
+extern std::atomic<uint64_t> g_marks_learned;  // tasm-nx: touch bits found changed with no mark: always compared
 // N13 (batch 5): the dirty tags pending at a marked delta (m_Pending words 2-4: with H3, the game's own inline writes'
 // and Begin/End/ResetAllState's), each bit's count and the chunks taken that no setter marked while it was pending
 // (what that tag stood for, as seen). TagChunks makes any state tag compare the 17 render state chunks.

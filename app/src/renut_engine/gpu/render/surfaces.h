@@ -237,7 +237,7 @@ struct StackHeaderSet {
   u32 va[5] = {};
   d3d::SurfaceDesc desc[5] = {};
 };
-void CaptureStackHeaders(const u8 *device, StackHeaderSet &out);
+void CaptureStackHeaders(const u8 *device, StackHeaderSet &out, bool chain_locked = false);
 void SetReplayStackHeaders(const StackHeaderSet *set);
 // tasm-nx (banjo_renut_chain_reuse with banjo_renut_all_surface_headers), render thread: the replayed operation's own
 // header of 'surface_va' (null: it has none, the one in guest memory holds); and whether its set of headers is another

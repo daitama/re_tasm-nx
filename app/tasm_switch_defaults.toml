@@ -32,6 +32,9 @@ banjo_gpu_boost = true
 banjo_cpu_guest_cas_no_barrier = true
 kernel_critsec_pcr_owner = true
 thread_signal_skip_idle = true
+# tasm-nx (2026-12-08): the job threads sleep on an address: Main released their semaphores into a lock the woken thread
+# was handed before it ran (Ryujinx, dense city: 13.0 -> 13.8 fps).
+thread_semaphore_address_wait = true
 # tasm-nx (2026-12-01, switch_test3: the console crashed swinging in the city with GPU memory exhausted: deko3d blocks
 # 1,235 MB, heap 241 MB free, texture and target creation refused, then nvservices refused a submission and deko3d
 # aborted). The guest threads' host stacks were 38 x 8 MB = 304 MB; Ryujinx's city run with the stack sampler

@@ -1599,6 +1599,14 @@ constexpr uint64_t MakeReadTouchBits() {
 }
 constexpr uint64_t kReadTouchBits = MakeReadTouchBits();
 static_assert(std::popcount(kReadTouchBits) == kDeltaReadChunks.count);  // every read chunk has its bit
+// tasm-nx (2026-12-08): the viewport's chunks (the window packet 0x28C0, the floats 0x32E0 and what follows at 0x3300), which TASM's own
+// SetViewport (sub_827E1510, not a native setter) writes without a tag. The check found them in the first second of every
+// run, and the marked deltas were off for all of it: every draw compared the 40 chunks. Compared at every draw now.
+constexpr uint64_t TouchBitOf(u32 at) {
+  return uint64_t(1) << (kTouchFetchBits + (at - native::kTouchTailBegin) / kDeltaUnitBytes);
+}
+constexpr uint64_t kUnmarkedBits = TouchBitOf(0x28C0) | TouchBitOf(0x32C0) | TouchBitOf(0x3300);
+static_assert((kUnmarkedBits & ~kReadTouchBits) == 0);
 u32 g_marked_deltas = 0;  // under the chain's lock: the sparse check's count
 
 inline uint64_t &DeltaMarksOf(u32 device_va) {
@@ -1756,7 +1764,8 @@ inline uint64_t ChangedGroups(uint64_t dirty, const u8 *bytes, const u8 *shadow,
   marks = 0;
   const uint64_t tag_states = uint64_t(device->m_Pending[2]), tag_fetch = uint64_t(device->m_Pending[3]),
                  tag_misc = uint64_t(device->m_Pending[4]);
-  const uint64_t tagged = native::TagChunks(tag_states, tag_fetch, tag_misc) & kReadTouchBits;
+  const uint64_t tagged = (native::TagChunks(tag_states, tag_fetch, tag_misc) & kReadTouchBits) | kUnmarkedBits |
+                          h50::g_marks_learned.load(std::memory_order_relaxed);
   const uint64_t vs = c.vs | uint64_t(device->m_Pending[0]);
   const uint64_t ps = c.ps | uint64_t(device->m_Pending[1]);
   c.vs = c.ps = 0;
@@ -1775,7 +1784,7 @@ inline uint64_t ChangedGroups(uint64_t dirty, const u8 *bytes, const u8 *shadow,
       h50::Add(h50::kMarkChecks);
     const uint64_t missed = DifferingChunks(kReadTouchBits & ~(tagged | touched), bytes, c.shadow, neon);
     for (uint64_t m = missed; m; m &= m - 1)
-      h50::MarksMissed(kTouchBit.at[std::countr_zero(m)], tagged | touched);
+      h50::MarksMissed(kTouchBit.at[std::countr_zero(m)], tagged | touched, m & -m);
     take |= missed;
   }
   if (h50::CensusOn())
@@ -1978,7 +1987,8 @@ bool StagingOn() {
   marks = 0;
   const uint64_t st = uint64_t(device->m_Pending[2]), ft = uint64_t(device->m_Pending[3]),
                  mt = uint64_t(device->m_Pending[4]);  // (N18's census reads them after the clear below)
-  const uint64_t tagged = native::TagChunks(st, ft, mt) & kReadTouchBits;
+  const uint64_t tagged = (native::TagChunks(st, ft, mt) & kReadTouchBits) | kUnmarkedBits |
+                          h50::g_marks_learned.load(std::memory_order_relaxed);
   const uint64_t vs = c.vs | uint64_t(device->m_Pending[0]);
   const uint64_t ps = c.ps | uint64_t(device->m_Pending[1]);
   c.vs = c.ps = 0;
@@ -2156,7 +2166,7 @@ void FinishStagedWithLog(DrawCapture *capture, const StageHeader &sh) {
     if (differs) {
       take |= uint64_t(1) << b;
       if ((sh.check >> b) & 1)
-        h50::MarksMissed(at, sh.marked);
+        h50::MarksMissed(at, sh.marked, uint64_t(1) << b);
     }
   }
   uint64_t taken_groups[2] = {0, 0};
@@ -2266,7 +2276,7 @@ void FinishStagedCapture(void *arg) {
       if (differs) {
         take |= uint64_t(1) << b;
         if ((sh.check >> b) & 1)
-          h50::MarksMissed(at, sh.marked);
+          h50::MarksMissed(at, sh.marked, uint64_t(1) << b);
       }
     }
     in += csize;
@@ -2406,7 +2416,7 @@ void LayoutGuardInit() {
   capture->call.up_vertices = nullptr;
   capture->call.up_indices = nullptr;
   const auto *bytes = reinterpret_cast<const u8 *>(device);
-  CaptureStackHeaders(bytes, capture->stack_headers);  // blur-nx (2026-11-10, port 76; its key 215)
+  CaptureStackHeaders(bytes, capture->stack_headers, true);  // blur-nx (2026-11-10, port 76; its key 215)
   const bool staging = StagingOn();  // ssasr-nx (2026-11-27, the thread batch T1): the submit worker owns the shadow
   if (rebase) {
     // The chain's first draw (or a frame's): the whole device, which the render thread takes as its own.

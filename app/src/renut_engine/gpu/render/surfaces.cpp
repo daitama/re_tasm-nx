@@ -1504,7 +1504,39 @@ int g_stack_header_mode = 0;
   return g_stack_header_mode;
 }
 
-void CaptureStackHeaders(const u8 *device, StackHeaderSet &out) {
+// tasm-nx: the last set again while the bound surfaces and the headers noted are the same (every draw of a pass: up to
+// five lookups under the lock a draw before, ~4,700 draws a frame in the city). 2026-12-08: also when a surface's header
+// is not in the table and is read from guest memory (TASM binds one that way at every city draw, so nothing was ever kept
+// and the lookups were a third of the drawing thread's samples): that header is compared with the kept one.
+struct KeptHeaders {
+  u32 generation = 0, bound[5] = {};  // the device's words, as they are there
+  u32 live = 0;                       // a bit for each header of the set read from guest memory
+  StackHeaderSet set;
+};
+KeptHeaders g_chain_kept_headers;  // CaptureDelta's, under the chain's lock (a thread_local is a call on the Switch)
+
+inline bool UseKeptHeaders(const KeptHeaders &kept, const u32 (&bound)[5], StackHeaderSet &out) {
+  if (kept.generation != g_stack_headers_generation.load(std::memory_order_acquire) ||
+      std::memcmp(kept.bound, bound, sizeof(bound)) != 0)
+    return false;
+  for (u32 m = kept.live; m; m &= m - 1) {
+    const u32 i = u32(__builtin_ctz(m));
+    const auto *desc = GuestPtr<const d3d::SurfaceDesc>(kept.set.va[i] + sizeof(d3d::Resource));
+    if (!desc || std::memcmp(desc, &kept.set.desc[i], sizeof(*desc)) != 0)
+      return false;
+  }
+  out = kept.set;
+  return true;
+}
+
+void CaptureStackHeaders(const u8 *device, StackHeaderSet &out, bool chain_locked) {
+  u32 bound[5];
+  if (g_stack_header_mode == 3 && chain_locked && device && banjo::renut_gpu::g_ab_off_plain != 215) [[likely]] {
+    std::memcpy(bound, device + d3d::kDeviceOffsetRenderTargets, 16);
+    std::memcpy(bound + 4, device + d3d::kDeviceOffsetDepthStencil, 4);
+    if (UseKeptHeaders(g_chain_kept_headers, bound, out))
+      return;
+  }
   out.count = 0;
   if (::ssasr::host50::On(17) && device) {
     const int mode = g_stack_header_mode ? g_stack_header_mode : LatchStackHeaderMode();
@@ -1534,20 +1566,15 @@ void CaptureStackHeaders(const u8 *device, StackHeaderSet &out) {
   const u32 vas[5] = {be(d3d::kDeviceOffsetRenderTargets), be(d3d::kDeviceOffsetRenderTargets + 4),
                       be(d3d::kDeviceOffsetRenderTargets + 8), be(d3d::kDeviceOffsetRenderTargets + 12),
                       be(d3d::kDeviceOffsetDepthStencil)};
-  // tasm-nx: the last set again while the bound surfaces and the headers noted are the same (every draw of a pass: up to
-  // five lookups under the lock a draw before, ~4,700 draws a frame in the city).
-  struct Kept {
-    u32 generation = 0, vas[5] = {};
-    StackHeaderSet set;
-  };
-  static thread_local Kept kept;
+  std::memcpy(bound, device + d3d::kDeviceOffsetRenderTargets, 16);
+  std::memcpy(bound + 4, device + d3d::kDeviceOffsetDepthStencil, 4);
+  static thread_local KeptHeaders t_kept;
+  KeptHeaders &kept = chain_locked ? g_chain_kept_headers : t_kept;
   const u32 generation = g_stack_headers_generation.load(std::memory_order_acquire);
-  if (kept.generation == generation && std::memcmp(kept.vas, vas, sizeof(vas)) == 0) {
-    out = kept.set;
+  if (UseKeptHeaders(kept, bound, out))
     return;
-  }
   out.id = 0;
-  bool all_noted = AllSurfaceHeadersOn();
+  u32 live = 0;
   for (const u32 va : vas) {
     if (!va || !CapturedHeaderVa(va) || out.count >= 5)  // port 174: every bound surface with the key on
       continue;
@@ -1565,14 +1592,15 @@ void CaptureStackHeaders(const u8 *device, StackHeaderSet &out) {
     if (const auto *desc = GuestPtr<const d3d::SurfaceDesc>(va + sizeof(d3d::Resource))) {
       out.va[out.count] = va;
       out.desc[out.count] = *desc;
+      live |= 1u << out.count;  // read live: compared at each use
       ++out.count;
-      all_noted = false;  // read live: not kept
     }
   }
-  if (all_noted) {
+  if (AllSurfaceHeadersOn()) {
     out.id = g_stack_headers_id.fetch_add(1, std::memory_order_relaxed) + 1;
     kept.generation = generation;
-    std::memcpy(kept.vas, vas, sizeof(vas));
+    std::memcpy(kept.bound, bound, sizeof(bound));
+    kept.live = live;
     kept.set = out;
   }
 }

@@ -61,6 +61,7 @@ Switches g_switches;
 std::atomic<bool> g_ready{false};
 std::atomic<uint64_t> g_count[kCountCount];
 std::atomic<bool> g_marks_failed{false};
+std::atomic<uint64_t> g_marks_learned{0};
 
 void LatchSwitches() {
   Switches s;
@@ -109,15 +110,28 @@ double TickUs() {
 }
 }  // namespace
 
-void MarksMissed(uint32_t chunk_offset, uint64_t marks) {
+// tasm-nx (2026-12-08): a missed chunk is learned (compared at every delta from then on) instead of the marked compare
+// going off for the whole run at the first one; it goes off only if many different chunks are missed. Each chunk is
+// logged twice at most, so that one run names them all.
+void MarksMissed(uint32_t chunk_offset, uint64_t marks, uint64_t bit) {
   Add(kMarkMisses);
-  static std::atomic<uint32_t> logged{0};
-  if (logged.fetch_add(1, std::memory_order_relaxed) < 24)
+  static std::atomic<uint8_t> logged[512];
+  const uint32_t slot = (chunk_offset / 64) & 511;
+  const bool log = logged[slot].load(std::memory_order_relaxed) < 2;
+  if (log)
+    logged[slot].fetch_add(1, std::memory_order_relaxed);
+  bool off = false;
+  if (!VerifyOn()) {
+    const uint64_t learned = g_marks_learned.fetch_or(bit, std::memory_order_relaxed) | bit;
+    off = std::popcount(learned) > 10;
+    if (off)
+      g_marks_failed.store(true, std::memory_order_relaxed);
+  }
+  if (log)
     REXLOG_WARN("[renut] ssasr_renut_host50 #2: device chunk +{} (0x{:X}) changed with no mark (marks {:016X}){}",
                 chunk_offset, chunk_offset, marks,
-                VerifyOn() ? "" : ": the marked compare is off for the rest of the run");
-  if (!VerifyOn())
-    g_marks_failed.store(true, std::memory_order_relaxed);
+                VerifyOn() ? "" : off ? ": the marked compare is off for the rest of the run"
+                                      : ": compared at every delta from here");
 }
 
 namespace {
