@@ -22,6 +22,7 @@
 #include "profiler/profiler.h"
 #include "profiler/profiler_overlay.h"
 #include "game_menu.h"  // blur-nx (2026-11-18): the game menu (A+B+X+Y+L+R, F8)
+#include "start_menu.h"  // tasm-nx (2026-12-08): the menu before the game
 #include "shader_prep_screen.h"  // S4ep2-XBLA-nx: the "Preparing shaders" screen (s4ep2_prepare_shaders_list)
 #include "me/me_native_system.h"
 // banjo-nx (2026-10-16): Renut's Direct3D-level renderer, the boot choice banjo_renderer = "renut"
@@ -155,7 +156,9 @@ public:
         // asks for no ImGui frame while closed (WantsFrame), so the drawer builds none for it then.
         game_menu_ = std::make_unique<blur::GameMenuDialog>(drawer, config_path(), [this] { return runtime(); },
                                                             [this] { return immediate_drawer(); });
-#if !REX_PLATFORM_SWITCH
+#if REX_PLATFORM_SWITCH
+        start_menu_ = std::make_unique<tasm::StartMenuDialog>(drawer, game_menu_.get());
+#else
         path_wizard_ = new PathSetupWizard(drawer);
         drawer->AddDialog(path_wizard_);
 
@@ -300,6 +303,7 @@ public:
         // ImGui::IsAnyMouseDown (~GameMenuDialog -> ~ImGuiDialog -> ImGuiDrawer::ClearInput). The game menu first, as
         // Peggle's fix; the overlays the same way. OnDestroy runs this on the UI thread, where the overlay pump records
         // them (app_integration.cpp); port 159's close path runs it on a worker while the UI thread waits for it.
+        start_menu_.reset();  // tasm-nx: it has a pointer to the game menu
         game_menu_.reset();
         profiler_dialog_.reset();
         fps_dialog_.reset();
@@ -370,6 +374,18 @@ public:
         std::function<void(rex::PathConfig)> resume) override
     {
         StartRenutRenderer();
+        // tasm-nx (2026-12-08): the start menu. The game folder is game_root next to the NRO even when it is not there yet
+        // (OnConfigurePaths takes it only when it is): the files may be copied while the menu is up.
+        if (start_menu_) {
+            rex::PathConfig paths = defaults;
+            if (paths.game_data_root.empty())
+                paths.game_data_root = rex::filesystem::GetExecutableFolder() / "game_root";
+            if (start_menu_->Show(paths.game_data_root.string(), [this, paths, resume] {
+                    // Not within the ImGui frame that chose it.
+                    app_context().CallInUIThreadDeferred([paths, resume] { resume(paths); });
+                }))
+                return std::nullopt;
+        }
         return rex::ReXApp::OnFinalizePaths(defaults, std::move(resume));
     }
 #endif
@@ -383,4 +399,5 @@ private:
     std::unique_ptr<FpsOverlayDialog> fps_dialog_;
     std::unique_ptr<ProfilerOverlayDialog> profiler_dialog_;
     std::unique_ptr<blur::GameMenuDialog> game_menu_;  // blur-nx (2026-11-18)
+    std::unique_ptr<tasm::StartMenuDialog> start_menu_;  // tasm-nx (2026-12-08): the Switch only
 };

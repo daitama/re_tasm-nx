@@ -32,6 +32,9 @@ std::unique_ptr<rex::ui::ImmediateDrawer> CreateOverlayDrawer();
 bool StartRenderer(rex::ui::WindowedAppContext &app_context,
                    std::function<rex::ui::ImGuiDrawer *()> imgui_drawer);
 
+// tasm-nx: whether the guest has made its Direct3D device (the start menu's loading text stays until then). UI thread.
+bool GuestStarted();
+
 // OnWindowPixelSizeChanged.
 void OnWindowResized();
 

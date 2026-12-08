@@ -27,7 +27,7 @@
 REXCVAR_DECLARE(bool, input_xbox_layout);  // defined in switch_input_driver.cpp
 REXCVAR_DEFINE_STRING(input_menu_script, "", "Input",
                       "Test automation for the game menu: seconds:button presses, comma separated (MENU = the six buttons "
-                      "that open it, UP, DOWN, LEFT, RIGHT, PLUS, L, R). Needs a connected pad. Empty: none")
+                      "that open it, UP, DOWN, LEFT, RIGHT, A, B, PLUS, MINUS, L, R). Needs a connected pad. Empty: none")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace rex::ui {
@@ -219,7 +219,8 @@ uint64_t MenuScriptButtons() {
     static const std::pair<const char*, uint64_t> kNames[] = {
         {"MENU", HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y | HidNpadButton_L | HidNpadButton_R},
         {"UP", HidNpadButton_Up},     {"DOWN", HidNpadButton_Down}, {"LEFT", HidNpadButton_Left},
-        {"RIGHT", HidNpadButton_Right}, {"PLUS", HidNpadButton_Plus}, {"L", HidNpadButton_L}, {"R", HidNpadButton_R}};
+        {"RIGHT", HidNpadButton_Right}, {"PLUS", HidNpadButton_Plus},
+        {"A", HidNpadButton_A}, {"B", HidNpadButton_B}, {"MINUS", HidNpadButton_Minus}, {"L", HidNpadButton_L}, {"R", HidNpadButton_R}};
     const std::string text = REXCVAR_GET(input_menu_script);
     for (size_t at = 0; at < text.size();) {
       size_t end = text.find(',', at);

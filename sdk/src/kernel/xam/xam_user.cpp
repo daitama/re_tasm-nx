@@ -108,8 +108,9 @@ uint32_t setMakeLanguage(uint64_t LanguageCode, int* Language);
 #endif
 
 namespace rex::system {
-uint32_t EffectiveLanguage() {
-  static const uint32_t language = [] {
+namespace {
+std::atomic<uint32_t> g_language{0};  // 0: not read yet
+uint32_t ReadLanguage() {
     // The Xbox 360's language IDs (XLanguage) by the names the key takes.
     static const std::pair<const char*, uint32_t> kNames[] = {
         {"English", 1},  {"Japanese", 2}, {"German", 3},  {"French", 4},
@@ -156,9 +157,17 @@ uint32_t EffectiveLanguage() {
 #endif
     REXLOG_INFO("language: {} (the key says \"{}\")", id, name);
     return id;
-  }();
+}
+}  // namespace
+uint32_t EffectiveLanguage() {
+  uint32_t language = g_language.load(std::memory_order_relaxed);
+  if (language == 0) {
+    language = ReadLanguage();
+    g_language.store(language, std::memory_order_relaxed);
+  }
   return language;
 }
+void ReloadLanguage() { g_language.store(0, std::memory_order_relaxed); }
 }  // namespace rex::system
 
 // pokersmash-nx (2026-11-25): rex/system/xam/gamer_picture.h. None set: XamReadTileToTexture as before.

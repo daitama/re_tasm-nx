@@ -547,6 +547,18 @@ std::string TabName(int i) {
 
 }  // namespace
 
+MenuLook GetMenuLook(const ImGuiIO& io) {
+  SetTheme(REXCVAR_GET(menu_color), ImGui::GetTime());
+  PickTextFont(io);
+  ImFont* font = MenuFont(io);
+  return {font,        font ? MenuFontSize(io) : ImGui::GetFontSize() * 1.55f,
+          g_text_font, g_text_size,
+          kAccent,     kAccentDim,
+          kAccentDark, kPanel,
+          kText,       kTextDim,
+          kWarn,       RowOfXLanguage(rex::system::EffectiveLanguage())};
+}
+
 const char* GameMenuText(int id) { return Tr(id); }  // banjo-nx (2026-11-19): game_menu.h
 std::vector<GameMenuDialog::Setting> GameMenuSettingsRows(int language_row, const std::string& file) {
   const int saved = g_lang;
@@ -782,6 +794,13 @@ void GameMenuDialog::Change(Setting& s, int step) {
 }
 
 void GameMenuDialog::Apply(Setting& s) {
+  // tasm-nx (2026-12-08): from the start menu the game has not started: the language counts for this start.
+  if (s.key == "language" && s.value >= 0 && !(runtime_ && runtime_())) {
+    rex::cvar::SetFlagByName(s.key, s.choices[size_t(s.value)].raw);
+    rex::system::ReloadLanguage();
+    s.running = s.value;
+    return;
+  }
   if (s.restart || s.value < 0)
     return;  // read at start: written for the next one
   const Choice& c = s.choices[size_t(s.value)];

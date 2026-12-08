@@ -23,6 +23,8 @@
 #include <string>
 #include <vector>
 
+#include <imgui.h>
+
 #include <rex/ui/imgui_dialog.h>
 
 struct ImFont;
@@ -123,6 +125,17 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
 using GameMenuRowsHook = void (*)(std::vector<GameMenuDialog::Setting>& settings, int language_row,
                                   const std::string& file);
 void SetGameMenuRows(GameMenuRowsHook hook);
+// tasm-nx (2026-12-08): the menu's look this frame (its fonts, menu_color's colours, the language's row), for the start menu
+// (start_menu.cpp). Within an ImGui frame. font: null when the context's atlas lacks the menu's.
+struct MenuLook {
+  ImFont* font;
+  float size;
+  ImFont* text_font;
+  float text_size;
+  ImVec4 accent, accent_dim, accent_dark, panel, text, text_dim, warn;
+  int language;
+};
+MenuLook GetMenuLook(const ImGuiIO& io);
 // The menu's own text (game_menu_text.h's MenuText ids: On, Off, System ...) in the menu's language.
 const char* GameMenuText(int id);
 // The Settings tab's rows as the menu makes them in a language row (game hook included), for a check without the UI.

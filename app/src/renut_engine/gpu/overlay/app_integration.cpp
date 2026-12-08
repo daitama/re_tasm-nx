@@ -119,6 +119,10 @@ bool StartRenderer(rex::ui::WindowedAppContext &app_context,
   return true;
 }
 
+bool GuestStarted() {
+  return State().guest_ready;
+}
+
 void OnWindowResized() {
   Video::RequestResize();
 }

@@ -1,0 +1,25 @@
+// tasm-nx (2026-12-08): whether the game's files are on the SD card (the start menu's list).
+#pragma once
+
+#include <string>
+
+namespace tasm {
+
+struct FileGroup {
+  int found = 0, expected = 0;
+  int other_size = 0;         // found, with another size than the disc's
+  std::string first_missing;  // folder/name
+  std::string first_other;
+  bool Complete() const { return expected > 0 && found == expected; }
+};
+
+struct GameFiles {
+  FileGroup program, data, video;  // Default.xex; Data; Video (with its folders)
+  // Every file is there, and the program is the one this port was made from.
+  bool Ready() const { return program.Complete() && program.other_size == 0 && data.Complete() && video.Complete(); }
+};
+
+// Reads the folders' listings only (names and sizes): quick, also from an SD card.
+GameFiles CheckGameFiles(const std::string& root);
+
+}  // namespace tasm

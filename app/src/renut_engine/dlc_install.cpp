@@ -140,6 +140,12 @@ std::vector<std::string> ReadInstalledList(const fs::path &list) {
     return lines;
 }
 
+// renut_dlc_folder, next to the NRO / exe when relative.
+fs::path DlcFolder() {
+    fs::path folder = rex::to_path(REXCVAR_GET(renut_dlc_folder));
+    return folder.is_relative() ? rex::filesystem::GetExecutableFolder() / folder : folder;
+}
+
 std::string ListEntry(const std::string &file_name, uintmax_t size) {
     return file_name + " " + std::to_string(size);
 }
@@ -148,6 +154,20 @@ std::string ListEntry(const std::string &file_name, uintmax_t size) {
 
 void SetUserDataRoot(const fs::path &root) {
     g_user_data_root = root;
+}
+
+std::vector<FoundPackage> ListPackages(uint32_t title_id) {
+    std::vector<FoundPackage> out;
+    std::error_code ec;
+    for (const auto &entry :
+         fs::recursive_directory_iterator(DlcFolder(), fs::directory_options::skip_permission_denied, ec)) {
+        Package package;
+        std::error_code file_ec;
+        if (entry.is_regular_file(file_ec) && ReadPackage(entry.path(), package) && package.title_id == title_id &&
+            package.content_type == kContentTypeMarketplace)
+            out.push_back({package.name, uint64_t(entry.file_size(file_ec))});
+    }
+    return out;
 }
 
 void InstallPackages(rex::Runtime *runtime) {
@@ -170,9 +190,7 @@ void InstallPackages(rex::Runtime *runtime) {
         RNUT_INFO("DLC: katamari_dlc_unlock_packs = false: the accessory, character and special accessory packs "
                   "are kept from the game");
     }
-    fs::path folder = rex::to_path(REXCVAR_GET(renut_dlc_folder));
-    if (folder.is_relative())
-        folder = rex::filesystem::GetExecutableFolder() / folder;  // banjo-nx: next to the NRO / exe
+    const fs::path folder = DlcFolder();
     std::error_code ec;
     fs::create_directories(folder, ec);
 

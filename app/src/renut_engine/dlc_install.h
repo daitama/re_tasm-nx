@@ -9,7 +9,10 @@
 // uninstall it. Installing copies the package's files, so the first start
 // after adding one takes a moment longer.
 
+#include <cstdint>
 #include <filesystem>
+#include <string>
+#include <vector>
 
 namespace rex {
 class Runtime;
@@ -24,5 +27,13 @@ void SetUserDataRoot(const std::filesystem::path &root);
 // Call once the runtime is set up and before the game module starts
 // (ReXApp::OnPostSetup).
 void InstallPackages(rex::Runtime *runtime);
+
+// tasm-nx (2026-12-08): the DLC packages of a title in the DLC folder, by their headers (the start menu's list). Needs no
+// runtime.
+struct FoundPackage {
+    std::string name;  // the header's display name
+    uint64_t size = 0;
+};
+std::vector<FoundPackage> ListPackages(uint32_t title_id);
 
 } // namespace renut::dlc

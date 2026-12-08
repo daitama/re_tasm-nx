@@ -1,0 +1,55 @@
+// tasm-nx (2026-12-08, the user: "Tambahkan menu awal sebelum game dimulai yang berisi Start dan Settings, lalu checklist
+// data file game dan dlcnya. Jika data file game tidak ada maka Start di disable"): the start menu, shown before the game
+// is loaded. Start, Settings (the game menu, game_menu.h) and what is on the SD card: the disc's files (tasm_files.h),
+// without which Start is disabled, and the DLC packages, which are optional.
+//
+// A or B chooses (both, so the button layout does not matter here), - looks at the files again, and the touch screen works.
+// tasm_start_menu = false starts the game at once, unless files are missing.
+#pragma once
+
+#include <functional>
+#include <string>
+#include <vector>
+
+#include <rex/ui/imgui_dialog.h>
+
+#include "game_menu.h"
+#include "tasm_files.h"
+
+namespace tasm {
+
+class StartMenuDialog : public rex::ui::ImGuiDialog {
+ public:
+  StartMenuDialog(rex::ui::ImGuiDrawer* drawer, blur::GameMenuDialog* settings);
+
+  // Looks at the files in game_root. False: nothing to show (tasm_start_menu = false and every file there), the caller
+  // starts the game. True: the menu is up, and on_start is called once, in an ImGui frame, when Start is chosen.
+  bool Show(std::string game_root, std::function<void()> on_start);
+
+  bool WantsFrame() const override;
+
+ protected:
+  void OnDraw(ImGuiIO& io) override;
+
+ private:
+  enum class State { kHidden, kMenu, kLoading };
+  struct Dlc {
+    const char* name;
+    bool found, other_size, unplayable;
+  };
+
+  void Check();
+  void Choose(int row);
+  void DrawList(const blur::MenuLook& look, float x, float y, float width, float bottom);
+
+  blur::GameMenuDialog* settings_;
+  std::string root_;
+  std::function<void()> on_start_;
+  State state_ = State::kHidden;
+  int loading_frames_ = 0;
+  int row_ = 0;
+  GameFiles files_;
+  std::vector<Dlc> dlc_;
+};
+
+}  // namespace tasm
