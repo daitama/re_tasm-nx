@@ -259,6 +259,8 @@ set(RENUT_SOURCES
     # profile (docs/katamari-notes.md, "Hot functions"): src/cpu/hot/localized.txt and hand.txt.
     src/cpu/banjo_hot_guest.cpp
     src/cpu/tasm_job_queue.cpp
+    src/cpu/tasm_texture_heap.cpp
+    src/tasm_patch.cpp
     ${BANJO_HOT_SHARD_FILES}  # BANJO_HOT_SHARD_COUNT, above
     src/profiler/banjo_pc_profiler.cpp
     # PNG captures of the presented game image (nfsmw_captura_cada_s), from nfsmw-nx: for testing.
@@ -311,6 +313,19 @@ set_source_files_properties(src/build_stamp.cpp PROPERTIES SKIP_PRECOMPILE_HEADE
 # It is only used when the gpu_plugin cvar is "xenos"; empty means no GPU at all
 # (the game runs but the screen stays black).
 rexglue_setup_target(renut GPU_PLUGINS xenos)
+
+# tasm-nx (2026-12-08): tools/tasm_patch.py's button icons and texts, when they were made (from the user's own copies of
+# the game; git-ignored, not to be shared). Without the file the NRO shows the disc's own.
+set(TASM_PATCH_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../out/tasm_patch.bin" CACHE FILEPATH "tools/tasm_patch.py's result")
+get_filename_component(_tasm_patch "${TASM_PATCH_FILE}" ABSOLUTE)
+if(REXGLUE_PLATFORM_SWITCH)
+    set_source_files_properties(src/tasm_patch.cpp PROPERTIES COMPILE_OPTIONS "-fno-lto")
+    if(EXISTS "${_tasm_patch}")
+        message(STATUS "tasm-nx: the button icons and texts of ${_tasm_patch} go into the NRO (not to be shared)")
+        set_source_files_properties(src/tasm_patch.cpp PROPERTIES OBJECT_DEPENDS "${_tasm_patch}"
+                                    COMPILE_DEFINITIONS "TASM_PATCH_FILE=\"${_tasm_patch}\"")
+    endif()
+endif()
 
 # ssasr-nx (2026-11-27): the generated code's pch includes src/title_midasm_hooks.h when a port has one
 # (sdk/resources/templates/codegen/pch_h.inja: its title's mid-asm hook functions).

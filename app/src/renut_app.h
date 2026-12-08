@@ -1,5 +1,6 @@
 #pragma once
 #include "profiler/banjo_pc_profiler.h"
+#include "tasm_patch.h"  // tasm-nx
 #include "banjo_pgo.h"
 #include <rex/filesystem.h>
 #include <rex/platform.h>
@@ -320,6 +321,7 @@ public:
     // A game_root folder next to the executable is used when no path was given.
     // On the Switch that is sdmc:/switch/katamari-nx/game_root (the extracted disc).
     void OnConfigurePaths(rex::PathConfig& paths) override {
+        TasmPatchInstall();  // tasm-nx: the button icons and texts over the disc's files
 #if defined(KATAMARI_BUILTIN_CONFIG)
         // The player's settings file. Not renut.toml: the test builds' full one, left on an SD card, would override
         // every built-in setting.

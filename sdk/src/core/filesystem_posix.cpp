@@ -36,6 +36,7 @@
 
 #include <rex/assert.h>
 #include <rex/cvar.h>
+#include <rex/file_overlay.h>
 #include <rex/filesystem.h>
 #include <rex/logging.h>
 #include <rex/platform/env.h>
@@ -578,6 +579,10 @@ class PosixFileHandle : public FileHandle {
   int handle_ = -1;
 };
 
+static OpenOverlay g_open_overlay = nullptr;  // rex/file_overlay.h
+
+void SetOpenOverlay(OpenOverlay overlay) { g_open_overlay = overlay; }
+
 std::unique_ptr<FileHandle> FileHandle::OpenExisting(const std::filesystem::path& path,
                                                      uint32_t desired_access,
                                                      bool /*allow_share_delete*/) {
@@ -635,7 +640,9 @@ std::unique_ptr<FileHandle> FileHandle::OpenExisting(const std::filesystem::path
     // TODO(benvanik): pick correct response.
     return nullptr;
   }
-  return std::make_unique<PosixFileHandle>(path, handle);
+  std::unique_ptr<FileHandle> opened = std::make_unique<PosixFileHandle>(path, handle);
+  if (g_open_overlay && !want_write) return g_open_overlay(std::move(opened));
+  return opened;
 }
 
 bool GetInfo(const std::filesystem::path& path, FileInfo* out_info) {

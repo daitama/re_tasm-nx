@@ -5013,6 +5013,20 @@ std::string TextureAnswersReportLocal() {
                        std::exchange(g_tex_slot_skip_unheld, 0));
   return out;
 }
+// tasm-nx (2026-12-08, console test 10: "kilapnya terlalu putih"): see tasm_renut_gbuffer_normal_order's text. The shaders'
+// conversion (renutSigns) is (2x - 1) * 2^e; the G-buffer's texture held normal * 2^15 and e was -15, so the 1 was lost
+// (2 * 13410 - 1 is 26819) and every reader got 2n in 0..2 instead of 2n - 1: the sun and the lamps, the specular and the
+// ambient occlusion all took a normal pointing into one corner of the view. A city capture (frame_01_0200s, draws 2344-2351):
+// a lit wall's occlusion was 0, the wall black in the final picture.
+REXCVAR_DEFINE_BOOL(tasm_renut_gbuffer_normal_order, true, "TASM/Renut",
+                    "The G-buffer's normals (a k_16_16_16_16 integer texture resolved with exponent bias +16, read "
+                    "with -15 and sign 'unsigned biased') kept as 0..1 and read with no exponent, so the read is 2x - 1. "
+                    "false: kept as x * 2^15 and read as (2x * 2^15 - 1) * 2^-15, which loses the - 1")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+bool TasmGbufferNormalOrderOn() {
+  static const bool on = REXCVAR_GET(tasm_renut_gbuffer_normal_order);
+  return on;
+}
 // A bind's slot words (dimension, texture index word, sampler word): FillTextures' bind path and Phase A's verify.
 void BindingWords(const TextureBinding &binding, const TextureFetch &fetch, u32 &dim, u32 &index, u32 &sampler) {
   dim = binding.dimension == TextureDimension::Tex3D  ? 1
@@ -5066,6 +5080,11 @@ void BindingWords(const TextureBinding &binding, const TextureFetch &fetch, u32 
     else if (format == 2 || format == 6 || format == 10)  // k_8, k_8_8_8_8, k_8_8
       exponent += sign ? 7 : 8;
   }
+  // tasm-nx (tasm_renut_gbuffer_normal_order): an integer k_16_16_16_16 with red, green and blue biased (signs 2, 2, 2) and
+  // exponent adjust -15: the resolve below wrote it without the 2^15.
+  if (exponent == -15 && (fetch.dword[1] & 63u) == 26u && (fetch.dword[3] & 1u) && ((fetch.dword[0] >> 2) & 0x3Fu) == 0x2Au &&
+      TasmGbufferNormalOrderOn())
+    exponent = 0;
   exponent = std::max(-32, std::min(31, exponent));
   index |= u32(exponent & 63) << 20;
   sampler = SamplerWord(SamplerSlotLocked(fetch, binding.lod_scale));
@@ -20722,6 +20741,9 @@ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearR
       // (EDRAM 16_16_FLOAT / 16_16_16_16_FLOAT) into a 16-bit fixed texture (k_16_16 / k_16_16_16_16) with a bias: TASM
       // resolves its G-buffer with +16 and reads it with -15 (sign "unsigned biased"), so the normals come back doubled.
       float tasm_alpha_scale = 0.0f;  // tasm_renut_gbuffer_alpha_whole
+      const bool tasm_normals = exp_bias == 16 && !surface->depth && TasmGbufferNormalOrderOn() &&
+                                ((u32(surface->color_info_word) >> 16) & 0xFu) == 7u &&
+                                dest->guest_format == GpuTextureFormat::Fmt16_16_16_16;
       if (exp_bias != 0 && TasmResolveFixed16BiasDelta() != 0 && !surface->depth) {
         const u32 cf = (u32(surface->color_info_word) >> 16) & 0xFu;
         if ((cf == 6u || cf == 7u) && (dest->guest_format == GpuTextureFormat::Fmt16_16 ||
@@ -20732,7 +20754,9 @@ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearR
             tasm_alpha_scale = std::ldexp(1.0f, -TasmResolveFixed16BiasDelta());
         }
       }
-      const float exp_scale = std::ldexp(1.0f, exp_bias);
+      // tasm-nx (tasm_renut_gbuffer_normal_order): without the 2^15 that BindingWords' exponent would take off again. exp_bias
+      // itself stays not 0: the resolve is still a draw (alpha has its own scale).
+      const float exp_scale = std::ldexp(1.0f, tasm_normals ? exp_bias - 15 : exp_bias);
       uint64_t sig = fits ? ResolveSignature(surface, src, dest_x, dest_y, dest_level, dest_slice) : 0;
       if (sig && exp_bias)
         sig ^= (uint64_t(uint32_t(exp_bias) & 63u) + 1u) * 0x9E3779B97F4A7C15ull;  // a biased resolve is another one
