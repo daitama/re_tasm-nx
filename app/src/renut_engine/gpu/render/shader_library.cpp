@@ -14,6 +14,7 @@
 #include <fmt/format.h>
 #include <rex/cvar.h>
 #include <smolv.h>
+#include <iterator>
 #include <xxhash.h>
 #include <zstd.h>
 
@@ -124,7 +125,16 @@ const ShaderLiteral *g_activeShaderLiterals = g_shaderLiterals;
 uint64_t HashShaderContainer(const uint8_t *container) {
   const auto *header = reinterpret_cast<const d3d::ShaderContainer *>(container);
   const size_t size = size_t(u32(header->virtualSize)) + u32(header->physicalSize);
-  return XXH3_64bits(container, size);
+  const uint64_t hash = XXH3_64bits(container, size);
+  // tasm-nx (2026-12-09): title update 2's program has the disc's shaders with another compile time in the header and
+  // nothing else changed (tools/tu_shader_map.py): known by the disc's hash, so every cache made for it stays valid.
+  static constexpr struct { uint64_t update, disc; } kTitleUpdate[] = {
+#include "tu2_shader_hashes.inc"
+  };
+  const auto *const end = std::end(kTitleUpdate);
+  const auto *const it = std::lower_bound(std::begin(kTitleUpdate), end, hash,
+                                          [](const auto &row, uint64_t h) { return row.update < h; });
+  return it != end && it->update == hash ? it->disc : hash;
 }
 
 const ShaderCacheEntry *FindShaderEntry(uint64_t hash) {
