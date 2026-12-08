@@ -1605,7 +1605,7 @@ static_assert(std::popcount(kReadTouchBits) == kDeltaReadChunks.count);  // ever
 constexpr uint64_t TouchBitOf(u32 at) {
   return uint64_t(1) << (kTouchFetchBits + (at - native::kTouchTailBegin) / kDeltaUnitBytes);
 }
-constexpr uint64_t kUnmarkedBits = TouchBitOf(0x28C0) | TouchBitOf(0x32C0) | TouchBitOf(0x3300);
+constexpr uint64_t kUnmarkedBits = TouchBitOf(0x28C0) | TouchBitOf(0x3200) | TouchBitOf(0x32C0) | TouchBitOf(0x3300);
 static_assert((kUnmarkedBits & ~kReadTouchBits) == 0);
 u32 g_marked_deltas = 0;  // under the chain's lock: the sparse check's count
 
