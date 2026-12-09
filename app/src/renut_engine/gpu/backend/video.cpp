@@ -1231,7 +1231,7 @@ void SubmitAndAdvance(VideoState &s, plume::RenderCommandSemaphore *wait,
 } // namespace detail
 
 bool Video::CreateHostDevice() {
-  auto &s = State();
+  auto &s = State(); const auto boot_t0 = std::chrono::steady_clock::now(); auto boot_last = boot_t0; const auto boot_step = [&](const char *what) { const auto now = std::chrono::steady_clock::now(); RGPU_INFO("[startup] renderer: {} {:.0f} ms (in all {:.0f} ms)", what, std::chrono::duration<double, std::milli>(now - boot_last).count(), std::chrono::duration<double, std::milli>(now - boot_t0).count()); boot_last = now; };  // tasm-nx (2026-12-09): the console waits 20-24 s here
   std::lock_guard lock(s.mutex);
   if (s.host_ready)
     return true;
@@ -1265,7 +1265,7 @@ bool Video::CreateHostDevice() {
     RGPU_ERROR("{} render interface creation failed", BackendName(ActiveBackend()));
     return false;
   }
-  s.device = s.render_interface->createDevice();
+  s.device = s.render_interface->createDevice(); boot_step("render interface and device");
   if (!s.device) {
     RGPU_ERROR("{} device creation failed", BackendName(ActiveBackend()));
     return false;
@@ -1303,7 +1303,7 @@ bool Video::CreateHostDevice() {
   const uint32_t images = double_buffer ? 2u : kFramesInFlight + 1;
   plume::RenderSwapChainDesc swap_desc(render_window, kSwapChainFormat, images, false, kFramesInFlight);
   RGPU_INFO("Swapchain: {} images{}", images, double_buffer ? " (pacman_renut_double_buffer)" : "");
-  s.swap_chain = s.queue->createSwapChain(swap_desc);
+  boot_step("queue, command lists, upload rings"); s.swap_chain = s.queue->createSwapChain(swap_desc);
   // plume's Vulkan swapchain is created lazily by resize().
   if (s.swap_chain && IsVulkan())
     s.swap_chain->resize();
@@ -1322,18 +1322,18 @@ bool Video::CreateHostDevice() {
     RGPU_INFO("Swapchain: the window has no size yet (minimized); presenting starts when it has one");
   }
 
-  if (!BuildUtilityLayout(s) || !BuildSamplers(s) || !BuildNullTexture(s) ||
-      !BuildPresentPipeline(s) || !BuildDepthResolvePipelines(s) || !BuildDrawLayout(s)) {
+  if ((boot_step("swapchain"), !BuildUtilityLayout(s)) || (boot_step("utility layout"), !BuildSamplers(s)) || (boot_step("samplers"), !BuildNullTexture(s)) ||
+      (boot_step("null texture"), !BuildPresentPipeline(s)) || (boot_step("present pipeline"), !BuildDepthResolvePipelines(s)) || (boot_step("depth resolve pipelines"), !BuildDrawLayout(s))) {
     return false;
   }
-  BuildRectangleListShader(s);
-  BuildStreamConvertPipeline(s);
-  BuildFetchCopyPipeline(s);  // sasrt-nx (2026-11-08)
-  BuildTargetReadbackPipeline(s);
+  boot_step("draw layout"); BuildRectangleListShader(s); boot_step("rectangle list shader");
+  BuildStreamConvertPipeline(s); boot_step("stream convert pipeline");
+  BuildFetchCopyPipeline(s); boot_step("fetch copy pipeline");  // sasrt-nx (2026-11-08)
+  BuildTargetReadbackPipeline(s); boot_step("target readback pipeline");
   // Optional: without it, scaled resolve destinations keep one level.
   s.texture_mip_ps =
-      CreateHostShader(s.device.get(), RENUT_HOST_SHADER(texture_mip_ps), "texture_mip_ps");
-  StartPipelinePrebuild();
+      CreateHostShader(s.device.get(), RENUT_HOST_SHADER(texture_mip_ps), "texture_mip_ps"); boot_step("texture mip shader");
+  StartPipelinePrebuild(); boot_step("pipeline prebuild started");
 
   s.host_ready = true;
   return true;
