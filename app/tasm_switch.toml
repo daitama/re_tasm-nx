@@ -27,6 +27,9 @@ input_joycon_sideways_stick = true
 # Rumble strength in percent (0 = off, 100 = the strongest the Joy-Cons can do).
 input_rumble_strength = 45
 
+# Extra settings (tests): add them HERE, above [input_p1]. A line below a [table] belongs to that table
+# and is not read as a setting.
+
 # Button mapping for each player: the Switch buttons that press each Xbox button. Empty = default.
 # Buttons: A B X Y L R ZL ZR PLUS MINUS LSTICK RSTICK UP DOWN LEFT RIGHT SL SR NONE. Example: a = "B, ZR"
 
