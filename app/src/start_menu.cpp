@@ -16,6 +16,8 @@
 #include "renut_engine/dlc_install.h"
 #include "renut_engine/gpu/overlay/app_integration.h"
 
+extern "C" const char* RexAppBuildShort(void);  // src/build_stamp.cpp (tasm-nx 2026-12-09)
+
 namespace renut::gpu {
 bool PipelineListLoaded();  // render/pipeline.h (tasm-nx 2026-12-09: loaded on a thread of its own)
 }
@@ -327,6 +329,7 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
     const char* keys = Tr(look, kKeys);
     const float kw = look.text_font->CalcTextSizeA(look.text_size, FLT_MAX, 0.0f, keys).x;
     dl->AddText(look.text_font, look.text_size, {panel_r - kw, h * 0.915f}, Color(look.text_dim), keys);
+    dl->AddText(look.text_font, look.text_size, {edge, h * 0.915f}, Color(look.text_dim), RexAppBuildShort());  // tasm-nx
   }
   ImGui::End();
   ImGui::PopStyleVar(2);

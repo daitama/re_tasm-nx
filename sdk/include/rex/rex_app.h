@@ -143,7 +143,7 @@ class ReXApp : public ui::WindowedApp, public ui::WindowListener, public ui::Win
   virtual std::string_view BuiltInConfig() const { return {}; }
 
   /// sa2-nx: written as the config file (<name>.toml) when there is none, so the player has one to edit. Empty = none.
-  virtual std::string_view DefaultConfigFile() const { return {}; }
+  virtual std::string_view DefaultConfigFile() const { return {}; } virtual std::string_view LogFileName() const { return {}; }  // tasm-nx: logs/<name>_NNN.log (empty: GetName())
 
   /// Called from the ImGui drawer's Initialize() after the SDK defaults have
   /// been applied. `imgui_style` is the live global ImGuiStyle: patch fields,

@@ -200,6 +200,9 @@ endif()
 # renut-ultimate (2026-11-20, port 193): the game's name in the build stamp (src/build_stamp.cpp) and the NRO's title. A
 # port sets its own here.
 set(RENUT_GAME_NAME "The Amazing Spider-Man")
+# tasm-nx (2026-12-09, the user): the port's own name and version (NRO, build stamp, start menu); author DnD.
+set(RENUT_PORT_NAME "tasm-recomp-nx")
+set(RENUT_PORT_VERSION "1.0.0")
 
 # pokersmash-nx (2026-11-25): the number of bulk-copy shards, set here only. tools/localize_native.py reads this line
 # (one app/generated/hot/banjo_hot_bulk_<k>.inc per shard) and each shard k is compiled by src/cpu/banjo_hot_shard_<k>.cpp
@@ -306,7 +309,8 @@ set(RENUT_BUILD_STAMP_DIR "${CMAKE_CURRENT_BINARY_DIR}/build_stamp")
 add_custom_target(renut_build_stamp
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${RENUT_BUILD_STAMP_DIR}"
     COMMAND "${CMAKE_COMMAND}" "-DOUT=${RENUT_BUILD_STAMP_DIR}/build_stamp.h" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}/.."
-            "-DKIND=${RENUT_BUILD_KIND}" "-DNAME=${RENUT_GAME_NAME}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_stamp.cmake"
+            "-DKIND=${RENUT_BUILD_KIND}" "-DNAME=${RENUT_GAME_NAME}"
+            "-DPORT=${RENUT_PORT_NAME}" "-DVERSION=${RENUT_PORT_VERSION}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_stamp.cmake"
     BYPRODUCTS "${RENUT_BUILD_STAMP_DIR}/build_stamp.h"
     VERBATIM)
 add_dependencies(renut renut_build_stamp)
@@ -1153,8 +1157,8 @@ masseffect_io_summary_s = 0
     # index, the DLC read in place and the collection screen's tile fix.
     rexglue_switch_add_nro(renut
         NAME "${RENUT_GAME_NAME}"  # port 193: set once, above
-        AUTHOR "ChanseyIsTheBest"
-        VERSION "1.0.2"
+        AUTHOR "DnD"  # tasm-nx (2026-12-09, the user); Katamari's author and 1.0.2 before
+        VERSION "${RENUT_PORT_VERSION}"
         ${RENUT_ICON_ARG})
 endif()
 

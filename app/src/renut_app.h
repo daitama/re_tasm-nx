@@ -100,6 +100,8 @@ public:
         return {};
 #endif
     }
+    // tasm-nx (2026-12-09, the port tasm-recomp-nx): logs/tasm_NNN.log (renut_NNN.log before).
+    std::string_view LogFileName() const override { return "tasm"; }
     // Without a katamari.toml next to the NRO, the player's default one is written there.
     std::string_view DefaultConfigFile() const override {
 #if defined(KATAMARI_BUILTIN_CONFIG)

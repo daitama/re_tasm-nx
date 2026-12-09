@@ -6,3 +6,8 @@
 extern "C" const char* RexAppBuildStamp(void) {
   return RENUT_BUILD_STAMP;
 }
+
+// tasm-nx (2026-12-09): the port, its version and commit, small on the start menu.
+extern "C" const char* RexAppBuildShort(void) {
+  return RENUT_BUILD_SHORT;
+}
