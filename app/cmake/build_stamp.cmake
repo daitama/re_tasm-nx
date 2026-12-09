@@ -17,11 +17,11 @@ if(NOT _dirty STREQUAL "")
 endif()
 # tasm-nx (2026-12-09): the port's name and version first (PORT, VERSION); RENUT_BUILD_SHORT for the start menu.
 if(PORT)
-    set(_text "#define RENUT_BUILD_STAMP \"${PORT} ${VERSION} (${NAME}) ${KIND} build ${_commit}\"\n"
-              "#define RENUT_BUILD_SHORT \"${PORT} ${VERSION} (${_commit})\"\n")
+    set(_text "#define RENUT_BUILD_STAMP \"${PORT} ${VERSION} (${NAME}) ${KIND} build ${_commit}\"\n")
+    string(APPEND _text "#define RENUT_BUILD_SHORT \"${PORT} ${VERSION} (${_commit})\"\n")
 else()
-    set(_text "#define RENUT_BUILD_STAMP \"${NAME} ${KIND} build ${_commit}\"\n"
-              "#define RENUT_BUILD_SHORT \"${NAME} (${_commit})\"\n")
+    set(_text "#define RENUT_BUILD_STAMP \"${NAME} ${KIND} build ${_commit}\"\n")
+    string(APPEND _text "#define RENUT_BUILD_SHORT \"${NAME} (${_commit})\"\n")
 endif()
 set(_old "")
 if(EXISTS "${OUT}")
