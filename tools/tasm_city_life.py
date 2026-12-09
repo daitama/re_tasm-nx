@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""tasm-nx (2026-12-10, the city's frame rate): fewer people and cars in the city. The call of
-app/src/cpu/tasm_city_life.cpp (which says what and why) in the generated code.
+"""tasm-nx (2026-12-10, the city's frame rate): fewer people and cars in the city, and a shorter detail distance of its
+tiles. The calls of app/src/cpu/tasm_city_life.cpp (which says what and why) in the generated code.
 
   python tools/tasm_city_life.py --gen app/generated --guard | --restore
---guard is one of the last steps of post_codegen.py, --restore one of the first. The call sits on the label's own line,
+--guard is one of the last steps of post_codegen.py, --restore one of the first. Each call sits on an existing line,
 which ends in the mark: no line is added, so the PGO profile (each function keyed by its line) still fits the file."""
 import argparse
 import sys
@@ -11,22 +11,27 @@ import sys
 from tasm_job_queue import edit
 
 MARK = ' // tasm-nx city life\n'
-LABEL = 'loc_823B3474:'
-CALL = ' { extern void TasmCityLifeLimits(uint8_t*, uint32_t); TasmCityLifeLimits(base, r31.u32); }'
+# (function, the existing line the call is put on, the call)
+SPOTS = [
+    ('sub_823B2C78', 'loc_823B3474:',
+     ' { extern void TasmCityLifeLimits(uint8_t*, uint32_t); TasmCityLifeLimits(base, r31.u32); }'),
+    # The city tiles' detail distances (squared), loaded from the tile manager before they are copied to every tile.
+    ('sub_8298F190', '\tcr6.compare<int32_t>(l_r7.s32, 4, xer);',
+     ' { extern void TasmCityDetail(uint8_t*, uint32_t, double*, double*, double*, double*); '
+     'TasmCityDetail(base, l_r3.u32, &l_f9.f64, &l_f13.f64, &l_f12.f64, &l_f11.f64); }'),
+]
 
 
-def strip(t):
-    return t.replace(LABEL + CALL + MARK, LABEL + '\n')
+def strip(t, line, call):
+    return t.replace(line + call + MARK, line + '\n')
 
 
-def put(t):
-    anchor = '\n' + LABEL + '\n'
+def put(t, line, call):
+    anchor = '\n' + line + '\n'
     if t.count(anchor) != 1:
         sys.exit('tasm_city_life: not found once: %r' % anchor)
-    return t.replace(anchor, '\n' + LABEL + CALL + MARK)
+    return t.replace(anchor, '\n' + line + call + MARK)
 
-
-EDITS = {'sub_823B2C78': put}
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
@@ -35,5 +40,8 @@ if __name__ == '__main__':
     mode.add_argument('--guard', action='store_true')
     mode.add_argument('--restore', action='store_true')
     a = ap.parse_args()
-    for name, change in EDITS.items():
-        edit(a.gen, name, (lambda t, c=change: c(strip(t))) if a.guard else strip)
+    for name, line, call in SPOTS:
+        if a.guard:
+            edit(a.gen, name, lambda t, l=line, c=call: put(strip(t, l, c), l, c))
+        else:
+            edit(a.gen, name, lambda t, l=line, c=call: strip(t, l, c))

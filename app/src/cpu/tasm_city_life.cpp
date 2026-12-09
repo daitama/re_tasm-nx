@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 
 #include <rex/cvar.h>
@@ -160,3 +161,31 @@ void TasmCityLifeFrame() {
   }
 }
 }  // namespace renut::frame_stats
+
+// tasm-nx (2026-12-10, the user: draw distance). The city is streamed in tiles; sub_8298F2A0 picks each tile's detail by
+// its squared distance (on the ground plane) from the view: up to the tile's +40 the tile at all, +44 medium, +48 high,
+// +52 one more step. sub_8298F190 copies the four from the tile manager (+404 ... +416; a tile's own +68 replaces the
+// first) to every tile; it is called here between its loads and its copy. tasm_city_detail scales the distances (the
+// squared ones by its square), so far tiles stay in a lower detail. Logged: the game's values (as distances) and how often.
+REXCVAR_DEFINE_INT32(tasm_city_detail, 100, "TASM",
+                     "Test: the city tiles' detail distances, in percent of the game's (100: as on the Xbox 360)")
+    .range(40, 100);
+
+namespace {
+std::atomic<uint32_t> g_detail_calls{0};
+}
+
+extern "C" void TasmCityDetail(uint8_t *, uint32_t manager, double *base_d, double *medium, double *high, double *extra) {
+  const uint32_t n = g_detail_calls.fetch_add(1, std::memory_order_relaxed);
+  const int pct = REXCVAR_GET(tasm_city_detail);
+  if (n < 12 || (n & 1023) == 0)
+    REXLOG_INFO("[tasm] city detail #{} (manager {:08X}): distances {:.0f} / {:.0f} / {:.0f} / {:.0f} (tasm_city_detail {})",
+                n, manager, std::sqrt(std::max(*base_d, 0.0)), std::sqrt(std::max(*medium, 0.0)),
+                std::sqrt(std::max(*high, 0.0)), std::sqrt(std::max(*extra, 0.0)), pct);
+  if (pct >= 100) return;
+  const double s = double(pct) * double(pct) / 10000.0;
+  *base_d *= s;
+  *medium *= s;
+  *high *= s;
+  *extra *= s;
+}
