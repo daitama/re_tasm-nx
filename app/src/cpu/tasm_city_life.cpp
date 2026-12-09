@@ -14,6 +14,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <mutex>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -21,6 +23,11 @@
 REXCVAR_DEFINE_INT32(tasm_city_density, 0, "TASM",
                      "People and cars in the city, in percent of the game's own limits (100: as on the Xbox 360), taken "
                      "when an area of the city is loaded. 0: Auto, lowered (to 50 %) only while frames are slow")
+    .range(0, 100);
+REXCVAR_DEFINE_INT32(tasm_city_detail, 0, "TASM",
+                     "The city's detail distance, in percent of the game's (100: as on the Xbox 360), taken when an area "
+                     "of the city is loaded. 0: Auto, lowered (to 60 %) only while frames are slow and the crowds are "
+                     "already at their lowest")
     .range(0, 100);
 
 namespace {
@@ -94,24 +101,62 @@ extern "C" void TasmCityLifeLimits(uint8_t *base, uint32_t manager) {
 namespace {
 constexpr uint32_t kLimits = 0x82EFC63Cu;
 std::atomic<uint8_t *> g_base{nullptr};
+using Clock = std::chrono::steady_clock;
+struct Frames {  // the game's frame time, smoothed
+  double ema_ms = 33.3;
+  Clock::time_point last{};
+} g_frames;
 struct Auto {
   bool active = false;
   uint32_t wanted[2] = {}, written[2] = {};
   int scale = 100;
-  double ema_ms = 33.3;
-  std::chrono::steady_clock::time_point last{}, step{};
+  Clock::time_point step{};
   uint32_t logged = 0;
 } g_auto;
-}  // namespace
 
-void TasmCityLifeBase(uint8_t *base) { g_base.store(base, std::memory_order_relaxed); }
+// The city tiles' detail distances (see TasmCityDetail below). Auto: the medium, high and extra distances of every tile
+// entry written while the game plays; the base one (whether a tile is there at all) stays the game's.
+struct Detail {
+  std::mutex lock;
+  bool valid = false;                 // the entries are the ones the last area load made
+  uint32_t manager = 0, entries = 0, count = 0;
+  float game[3] = {};                 // the game's squared distances (+44, +48, +52)
+  uint32_t written[3] = {};           // what the entries hold now (as stored, before the byte swap)
+  int scale = 100, applied = 100;
+  Clock::time_point step{};
+  uint32_t logged = 0;
+} g_detail;
+constexpr uint32_t kEntrySize = 56, kEntryFirst = 44;
+constexpr int kDetailLowest = 60;
 
-namespace renut::frame_stats {
-void TasmCityLifeFrame() {
-  uint8_t *const base = g_base.load(std::memory_order_relaxed);
-  if (!base) return;  // no city yet
+uint32_t Bits(float f) {
+  uint32_t u;
+  std::memcpy(&u, &f, 4);
+  return u;
+}
+float Scaled2(float squared, int pct) { return float(double(squared) * pct * pct / 10000.0); }
+
+// Every entry's three distances, when the first entry still holds what was written there last (else the area is gone).
+void WriteDetail(uint8_t *base, Detail &d, int pct) {
+  if (Load(base, d.manager + 424) != d.entries || Load(base, d.manager + 384) != d.count) {
+    d.valid = false;
+    return;
+  }
+  for (uint32_t k = 0; k < 3; ++k)
+    if (Load(base, d.entries + kEntryFirst + 4 * k) != d.written[k]) {
+      d.valid = false;
+      return;
+    }
+  uint32_t v[3];
+  for (uint32_t k = 0; k < 3; ++k) v[k] = Bits(Scaled2(d.game[k], pct));
+  for (uint32_t e = 0; e < d.count; ++e)
+    for (uint32_t k = 0; k < 3; ++k) Store(base, d.entries + e * kEntrySize + kEntryFirst + 4 * k, v[k]);
+  for (uint32_t k = 0; k < 3; ++k) d.written[k] = v[k];
+  d.applied = pct;
+}
+
+void DensityFrame(uint8_t *base, Clock::time_point now, double ema) {
   Auto &a = g_auto;
-  const auto now = std::chrono::steady_clock::now();
   const int pct = REXCVAR_GET(tasm_city_density);
   if (pct != 0) {
     if (a.active) {  // Auto left: the game's own values back
@@ -119,14 +164,8 @@ void TasmCityLifeFrame() {
         if (Load(base, kLimits + 4 * i) == a.written[i]) Store(base, kLimits + 4 * i, a.wanted[i]);
       a.active = false;
     }
-    a.last = {};
     return;
   }
-  if (a.last != std::chrono::steady_clock::time_point{}) {
-    const double ms = std::chrono::duration<double, std::milli>(now - a.last).count();
-    if (ms < 500.0) a.ema_ms += (ms - a.ema_ms) * 0.1;  // a load's pause is not a frame
-  }
-  a.last = now;
   bool changed = false;
   for (int i = 0; i < 2; ++i) {
     const uint32_t v = Load(base, kLimits + 4 * i);
@@ -143,13 +182,13 @@ void TasmCityLifeFrame() {
   if (now - a.step >= std::chrono::milliseconds(500)) {
     a.step = now;
     const int before = a.scale;
-    if (a.ema_ms > 36.0) a.scale = std::max(50, a.scale - 5);
-    else if (a.ema_ms < 34.5) a.scale = std::min(100, a.scale + 5);
+    if (ema > 36.0) a.scale = std::max(50, a.scale - 5);
+    else if (ema < 34.5) a.scale = std::min(100, a.scale + 5);
     if (a.scale != before) {
       changed = true;
       const uint32_t n = a.logged++;
       if (n < 24 || (n & 127) == 0)
-        REXLOG_INFO("[tasm] city life auto: {} % (frames {:.1f} ms; limits {} / {})", a.scale, a.ema_ms, a.wanted[0],
+        REXLOG_INFO("[tasm] city life auto: {} % (frames {:.1f} ms; limits {} / {})", a.scale, ema, a.wanted[0],
                     a.wanted[1]);
     }
   }
@@ -160,30 +199,90 @@ void TasmCityLifeFrame() {
     if (Load(base, kLimits + 4 * i) != v) Store(base, kLimits + 4 * i, v);
   }
 }
+
+// Slower than the crowds (a tile's detail changing means streaming), and only once the crowds are as low as they go
+// (or set by hand): 10 % every 2 s, to 60 %; back up while frames are fast.
+void DetailFrame(uint8_t *base, Clock::time_point now, double ema, int pct);
+}  // namespace
+
+void TasmCityLifeBase(uint8_t *base) { g_base.store(base, std::memory_order_relaxed); }
+
+namespace renut::frame_stats {
+void TasmCityLifeFrame() {
+  uint8_t *const base = g_base.load(std::memory_order_relaxed);
+  if (!base) return;  // no city yet
+  const auto now = Clock::now();
+  Frames &f = g_frames;
+  if (f.last != Clock::time_point{}) {
+    const double ms = std::chrono::duration<double, std::milli>(now - f.last).count();
+    if (ms < 500.0) f.ema_ms += (ms - f.ema_ms) * 0.1;  // a load's pause is not a frame
+  }
+  f.last = now;
+  DensityFrame(base, now, f.ema_ms);
+  DetailFrame(base, now, f.ema_ms, REXCVAR_GET(tasm_city_detail));
+}
 }  // namespace renut::frame_stats
 
-// tasm-nx (2026-12-10, the user: draw distance). The city is streamed in tiles; sub_8298F2A0 picks each tile's detail by
-// its squared distance (on the ground plane) from the view: up to the tile's +40 the tile at all, +44 medium, +48 high,
-// +52 one more step. sub_8298F190 copies the four from the tile manager (+404 ... +416; a tile's own +68 replaces the
-// first) to every tile; it is called here between its loads and its copy. tasm_city_detail scales the distances (the
-// squared ones by its square), so far tiles stay in a lower detail. Logged: the game's values (as distances) and how often.
-REXCVAR_DEFINE_INT32(tasm_city_detail, 100, "TASM",
-                     "Test: the city tiles' detail distances, in percent of the game's (100: as on the Xbox 360)")
-    .range(40, 100);
+// tasm-nx (2026-12-10, the user: draw distance, then "Mungkinkah dibuat menjadi auto?"). The city is streamed in tiles;
+// sub_8298F2A0 picks each tile's detail by its squared distance (on the ground plane) from the view: up to the entry's
+// +40 the tile at all, +44 medium, +48 high, +52 one more step (the entries: 56 bytes, the manager's +424, their number
+// +384). sub_8298F190 copies the four from the tile manager (+404 ... +416; a tile's own +68 replaces the first) to every
+// entry, once per area load (the game's: 600, 200, 100, 400); it calls TasmCityDetail between its loads and its copy.
+// tasm_city_detail (defined at the top) scales the distances (the squared ones by its square) there; 0 (Auto) leaves
+// them and lets TasmCityLifeFrame move the three later ones in the entries.
 
 namespace {
 std::atomic<uint32_t> g_detail_calls{0};
-}
 
-extern "C" void TasmCityDetail(uint8_t *, uint32_t manager, double *base_d, double *medium, double *high, double *extra) {
+void DetailFrame(uint8_t *base, Clock::time_point now, double ema, int pct) {
+  Detail &d = g_detail;
+  std::lock_guard<std::mutex> hold(d.lock);
+  if (!d.valid) return;
+  if (pct != 0) {  // Auto left: the game's distances back (taken again at the next load in any case)
+    if (d.applied != 100) WriteDetail(base, d, 100);
+    d.scale = 100;
+    return;
+  }
+  if (now - d.step < std::chrono::seconds(2)) return;
+  d.step = now;
+  const bool crowds_low = REXCVAR_GET(tasm_city_density) != 0 || (g_auto.active && g_auto.scale <= 50);
+  const int before = d.scale;
+  if (ema > 36.0 && crowds_low) d.scale = std::max(kDetailLowest, d.scale - 10);
+  else if (ema < 34.5) d.scale = std::min(100, d.scale + 10);
+  if (d.scale == d.applied) return;
+  WriteDetail(base, d, d.scale);
+  if (d.scale != before) {
+    const uint32_t n = d.logged++;
+    if (n < 24 || (n & 127) == 0)
+      REXLOG_INFO("[tasm] city detail auto: {} % (frames {:.1f} ms){}", d.scale, ema, d.valid ? "" : "; area gone");
+  }
+}
+}  // namespace
+
+extern "C" void TasmCityDetail(uint8_t *base, uint32_t manager, double *base_d, double *medium, double *high,
+                               double *extra) {
   const uint32_t n = g_detail_calls.fetch_add(1, std::memory_order_relaxed);
   const int pct = REXCVAR_GET(tasm_city_detail);
   if (n < 12 || (n & 1023) == 0)
     REXLOG_INFO("[tasm] city detail #{} (manager {:08X}): distances {:.0f} / {:.0f} / {:.0f} / {:.0f} (tasm_city_detail {})",
                 n, manager, std::sqrt(std::max(*base_d, 0.0)), std::sqrt(std::max(*medium, 0.0)),
                 std::sqrt(std::max(*high, 0.0)), std::sqrt(std::max(*extra, 0.0)), pct);
-  if (pct >= 100) return;
-  const double s = double(pct) * double(pct) / 10000.0;
+  {
+    Detail &d = g_detail;
+    std::lock_guard<std::mutex> hold(d.lock);
+    d.manager = manager;
+    d.entries = Load(base, manager + 424);
+    d.count = Load(base, manager + 384);
+    d.game[0] = float(*medium);
+    d.game[1] = float(*high);
+    d.game[2] = float(*extra);
+    for (int k = 0; k < 3; ++k) d.written[k] = Bits(d.game[k]);  // what the copy is about to write
+    d.applied = 100;
+    d.valid = pct == 0 && d.count != 0 && d.entries >= 0x40000000u;
+    d.step = Clock::now();
+  }
+  if (pct == 0 || pct >= 100) return;  // (a value under 40 is taken as 40)
+  const double s = double(std::max(pct, 40)) * double(std::max(pct, 40)) / 10000.0;
   *base_d *= s;
   *medium *= s;
   *high *= s;

@@ -423,6 +423,10 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   add(T_CITYDENSITY, "tasm_city_density", false,
       {C("100 %", "100", "100"), C("Auto", "0", "0"), C("75 %", "75", "75"), C("50 %", "50", "50")}, 1,
       Tr(H_CITYDENSITY));
+  // tasm-nx (2026-12-10, the user: draw distance, "Mungkinkah dibuat menjadi auto?"): tasm_city_detail, the same file.
+  add(T_CITYDETAIL, "tasm_city_detail", false,
+      {C("100 %", "100", "100"), C("Auto", "0", "0"), C("75 %", "75", "75"), C("50 %", "50", "50")}, 1,
+      Tr(H_CITYDETAIL));
   // tasm-nx (2026-12-08): no MSAA row (the game resolves its G-buffer, and the 4 GB console has no memory for it).
   // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
   // reccomended to be left on").
