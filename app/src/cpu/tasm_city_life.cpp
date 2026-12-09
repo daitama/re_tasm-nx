@@ -9,16 +9,18 @@
 // scaled from there) and the manager's pools are allocated by them. Called there, this scales the three by
 // tasm_city_density before any of that, so the pools, the globals and every later check agree. A limit above 0 stays at
 // least 1 (a mission's own people still have a slot).
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
 
-REXCVAR_DEFINE_INT32(tasm_city_density, 100, "TASM",
-                     "People and cars in the city, in percent of the game's own limits (100: as on the Xbox 360). "
-                     "Taken when an area of the city is loaded")
-    .range(25, 100);
+REXCVAR_DEFINE_INT32(tasm_city_density, 0, "TASM",
+                     "People and cars in the city, in percent of the game's own limits (100: as on the Xbox 360), taken "
+                     "when an area of the city is loaded. 0: Auto, lowered (to 50 %) only while frames are slow")
+    .range(0, 100);
 
 namespace {
 constexpr uint32_t kTotal = 500, kKinds = 504, kPerKind = 1720, kKindCount = 13;
@@ -48,12 +50,18 @@ uint32_t Scaled(uint32_t v, int pct) {
 std::atomic<uint32_t> g_logged{0};
 }  // namespace
 
-void TasmCityLifeLimits(uint8_t *base, uint32_t manager) {
-  const int pct = REXCVAR_GET(tasm_city_density);
+void TasmCityLifeBase(uint8_t *base);
+
+// The generated code's functions are extern "C", and so is its declaration of this one.
+extern "C" void TasmCityLifeLimits(uint8_t *base, uint32_t manager) {
+  TasmCityLifeBase(base);
+  int pct = REXCVAR_GET(tasm_city_density);
+  if (pct == 0) pct = 100;  // Auto: the pools keep the game's sizes (TasmCityLifeFrame moves the limits)
+  pct = std::max(pct, 25);
   const uint32_t total = Load(base, manager + kTotal), kinds = Load(base, manager + kKinds);
   if (pct >= 100) {
     if (g_logged.fetch_add(1, std::memory_order_relaxed) < 8)
-      REXLOG_INFO("[tasm] city life: limits {} / {} (tasm_city_density 100: as the game's)", total, kinds);
+      REXLOG_INFO("[tasm] city life: limits {} / {} (pools as the game's)", total, kinds);
     return;
   }
   uint32_t sum = 0;
@@ -72,3 +80,83 @@ void TasmCityLifeLimits(uint8_t *base, uint32_t manager) {
     REXLOG_INFO("[tasm] city life: limits {} / {} -> {} / {} (tasm_city_density {})", total, kinds, new_total, new_kinds,
                 pct);
 }
+
+// tasm-nx (2026-12-10, the user: "bisakah kamu menerapkan city density dinamis? menurunkan ketika diperlukan saja"):
+// tasm_city_density 0 = Auto. The pools keep the game's sizes (nothing scaled when the manager is made); what moves is
+// the limit the game checks while it plays: the two globals at 0x82EFC63C / 0x82EFC640, which the game itself sets from
+// the manager's +500 / +504 (sub_823BA6A8, sub_823BA728), to 50 / 100 in a mode of its own (sub_823BA700) or scaled
+// (sub_823BA568). sub_823B88D8 compares each kind's live count with them and marks what is over,
+// so a lower limit means no new people or cars and the extra ones go, a few at a time. Called at every game frame (the
+// Swap, renut_engine/perf/frame_stats.cpp): the frame's time, smoothed; every half second the scale steps 5 % down
+// (to 50 %) while frames take over 36 ms, and 5 % up (to 100 %) while they take under 34.5 ms. A value the game writes
+// itself (a mission, its own mode) is taken as the new one to scale, each of the two on its own.
+namespace {
+constexpr uint32_t kLimits = 0x82EFC63Cu;
+std::atomic<uint8_t *> g_base{nullptr};
+struct Auto {
+  bool active = false;
+  uint32_t wanted[2] = {}, written[2] = {};
+  int scale = 100;
+  double ema_ms = 33.3;
+  std::chrono::steady_clock::time_point last{}, step{};
+  uint32_t logged = 0;
+} g_auto;
+}  // namespace
+
+void TasmCityLifeBase(uint8_t *base) { g_base.store(base, std::memory_order_relaxed); }
+
+namespace renut::frame_stats {
+void TasmCityLifeFrame() {
+  uint8_t *const base = g_base.load(std::memory_order_relaxed);
+  if (!base) return;  // no city yet
+  Auto &a = g_auto;
+  const auto now = std::chrono::steady_clock::now();
+  const int pct = REXCVAR_GET(tasm_city_density);
+  if (pct != 0) {
+    if (a.active) {  // Auto left: the game's own values back
+      for (int i = 0; i < 2; ++i)
+        if (Load(base, kLimits + 4 * i) == a.written[i]) Store(base, kLimits + 4 * i, a.wanted[i]);
+      a.active = false;
+    }
+    a.last = {};
+    return;
+  }
+  if (a.last != std::chrono::steady_clock::time_point{}) {
+    const double ms = std::chrono::duration<double, std::milli>(now - a.last).count();
+    if (ms < 500.0) a.ema_ms += (ms - a.ema_ms) * 0.1;  // a load's pause is not a frame
+  }
+  a.last = now;
+  bool changed = false;
+  for (int i = 0; i < 2; ++i) {
+    const uint32_t v = Load(base, kLimits + 4 * i);
+    if (!a.active || v != a.written[i]) {
+      a.wanted[i] = v;
+      changed = true;
+    }
+  }
+  if (!a.active) {
+    a.active = true;
+    a.scale = 100;
+    a.step = now;
+  }
+  if (now - a.step >= std::chrono::milliseconds(500)) {
+    a.step = now;
+    const int before = a.scale;
+    if (a.ema_ms > 36.0) a.scale = std::max(50, a.scale - 5);
+    else if (a.ema_ms < 34.5) a.scale = std::min(100, a.scale + 5);
+    if (a.scale != before) {
+      changed = true;
+      const uint32_t n = a.logged++;
+      if (n < 24 || (n & 127) == 0)
+        REXLOG_INFO("[tasm] city life auto: {} % (frames {:.1f} ms; limits {} / {})", a.scale, a.ema_ms, a.wanted[0],
+                    a.wanted[1]);
+    }
+  }
+  if (!changed) return;
+  for (int i = 0; i < 2; ++i) {
+    const uint32_t v = Scaled(a.wanted[i], a.scale);
+    a.written[i] = v;
+    if (Load(base, kLimits + 4 * i) != v) Store(base, kLimits + 4 * i, v);
+  }
+}
+}  // namespace renut::frame_stats

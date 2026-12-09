@@ -170,7 +170,7 @@ State& S() {
 }  // namespace
 
 void OnGameFrame() {
-  banjo::renut_gpu::StatsGameFrame();
+  banjo::renut_gpu::StatsGameFrame();  { extern void TasmCityLifeFrame(); TasmCityLifeFrame(); }  // tasm-nx: src/cpu/tasm_city_life.cpp (Auto)
   banjo::profiler::FrameBoundaryAtSwap();  // blur-nx (2026-11-18): the profiler's frame marks, for a game without Present
   // culdcept-nx (2026-11-19): banjo_renderdoc_game_s's frame tick. Its only caller was N&B's appMainDraw hook
   // (renut_engine/FPS.cpp, not built since katamari-nx), so the key captured nothing; the Swap is every port's frame.
