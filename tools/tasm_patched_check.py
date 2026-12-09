@@ -14,7 +14,7 @@ ap.add_argument('--gen', required=True)
 a = ap.parse_args()
 with open(os.path.join(ROOT, 'app', 'src', 'cpu', 'tasm_patched.h'), encoding='utf-8') as f:
     named = set(re.findall(r'0x(82[0-9A-F]{6})', f.read()))
-for tool in ('tasm_texture_heap.py', 'tasm_shadows.py'):
+for tool in ('tasm_texture_heap.py', 'tasm_shadows.py', 'tasm_city_life.py'):
     with open(os.path.join(ROOT, 'tools', tool), encoding='utf-8') as f:
         missing = set(re.findall(r"^\s*'sub_(82[0-9A-F]{6})'\s*:", f.read(), re.M)) - named
     if missing:

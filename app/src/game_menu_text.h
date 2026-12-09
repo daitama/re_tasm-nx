@@ -24,6 +24,8 @@ enum MenuText : int {
   T_FPS, T_FARSHADOWS, T_ANISO, T_UPSCALE, T_DEADZONE, T_STARTMENU,
   H_FPS, H_FARSHADOWS, H_ANISO, H_UPSCALE, H_DEADZONE, H_STARTMENU,
   C_ALTERNATE, C_EVERYFRAME, C_BILINEAR, C_BICUBIC,
+  // tasm-nx (2026-12-10)
+  T_CITYDENSITY, H_CITYDENSITY,
   kMenuTextCount
 };
 
@@ -101,6 +103,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Every frame",
         "Bilinear",
         "Bicubic",
+        // tasm-nx (2026-12-10)
+        "City crowds and traffic",
+        "People and cars in the city, against the Xbox 360 (100 %). Lower is faster: the game's main thread is the city's limit. Taken when an area of the city loads.",
     },
     {  // French
         "Paramètres", "Succès", "Commandes J%d",
@@ -166,6 +171,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Chaque image",
         "Bilinéaire",
         "Bicubique",
+        // tasm-nx (2026-12-10)
+        "Foule et circulation",
+        "Piétons et voitures en ville, par rapport à la Xbox 360 (100 %). Plus bas est plus rapide : le fil principal du jeu limite la ville. Appliqué au chargement d'une zone de la ville.",
     },
     {  // German
         "Einstellungen", "Erfolge", "Steuerung S%d",
@@ -232,6 +240,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Jedes Bild",
         "Bilinear",
         "Bikubisch",
+        // tasm-nx (2026-12-10)
+        "Passanten und Verkehr",
+        "Fußgänger und Autos in der Stadt, gemessen an der Xbox 360 (100 %). Weniger ist schneller: der Haupt-Thread des Spiels begrenzt die Stadt. Gilt ab dem Laden eines Stadtgebiets.",
     },
     {  // Italian
         "Impostazioni", "Obiettivi", "Comandi G%d",
@@ -298,6 +309,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Ogni fotogramma",
         "Bilineare",
         "Bicubico",
+        // tasm-nx (2026-12-10)
+        "Folla e traffico",
+        "Pedoni e auto in città, rispetto a Xbox 360 (100 %). Meno è più veloce: il thread principale del gioco limita la città. Applicato al caricamento di una zona della città.",
     },
     {  // Spanish
         "Ajustes", "Logros", "Controles J%d",
@@ -363,6 +377,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Cada fotograma",
         "Bilineal",
         "Bicúbico",
+        // tasm-nx (2026-12-10)
+        "Gente y tráfico",
+        "Peatones y coches en la ciudad, respecto a Xbox 360 (100 %). Menos es más rápido: el hilo principal del juego limita la ciudad. Se aplica al cargar una zona de la ciudad.",
     },
     {  // Polish
         "Ustawienia", "Osiągnięcia", "Sterowanie G%d",
