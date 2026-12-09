@@ -1,7 +1,8 @@
 #pragma once
 #include <rex/cvar.h>
 
-REXCVAR_DECLARE(bool, deadpool_fps_overlay_skip_empty);  // renut_engine/FPS.cpp (deadpool-nx)
+REXCVAR_DECLARE(bool, deadpool_fps_overlay_skip_empty);
+REXCVAR_DECLARE(bool, banjo_show_fps);  // profiler.cpp  // renut_engine/FPS.cpp (deadpool-nx)
 #include <rex/ui/imgui_dialog.h>
 #include <rex/ui/keybinds.h>
 #include "imgui.h"
@@ -58,7 +59,15 @@ public:
     FPSManager* fpsManager = nullptr;
 
     // blur-nx (2026-11-18, #27): only while the counter shows.
-    bool WantsFrame() const override { return fpsManager && fpsManager->showFPS; }
+    // tasm-nx (2026-12-09): the game menu's FPS counter row sets the key while the game runs: a change of the key
+    // turns the counter on or off (F1 still toggles it between changes).
+    bool WantsFrame() const override {
+        if (!fpsManager) return false;
+        const bool key = REXCVAR_GET(banjo_show_fps);
+        if (key != shown_key_) { shown_key_ = key; fpsManager->showFPS = key; }
+        return fpsManager->showFPS;
+    }
+    mutable bool shown_key_ = REXCVAR_GET(banjo_show_fps);
 
     void OnDraw(ImGuiIO& io) override {
 

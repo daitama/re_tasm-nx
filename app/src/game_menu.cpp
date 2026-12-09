@@ -409,16 +409,30 @@ std::vector<Setting> MakeSettings(const std::string& file) {
       5, "The size of the 3D image on the TV while docked dynamic resolution is off. Lower is faster.");
   add(T_DYN_DOCKED, "banjo_renut_dynamic_resolution_docked", false, on_off(), 0,
       TrDD(H_DYN_DOCKED, lines("banjo_renut_dynamic_docked_low"), lines("banjo_renut_dynamic_docked_high")));
+  add(T_SMAA, "banjo_renut_smaa", false, on_off(), 0, Tr(H_SMAA));
+  // tasm-nx (2026-12-09, Settings group 1): keys the port already had, now in the menu.
+  add(T_ANISO, "banjo_renut_anisotropy_cap", true,  // read once (graphics_options.cpp AnisotropyCap)
+      {C(Tr(C_OFF), "1", "1"), C("2x", "2", "2"), C("4x", "4", "4"), C("8x", "8", "8")}, 1, Tr(H_ANISO));
+  add(T_UPSCALE, "banjo_renut_upscale_filter", false, {C(Tr(C_BILINEAR), "0", "0"), C(Tr(C_BICUBIC), "1", "1")}, 0,
+      Tr(H_UPSCALE));
+  add(T_FARSHADOWS, "tasm_shadow_far_alternate", false,
+      {C(Tr(C_ALTERNATE), "true", "true"), C(Tr(C_EVERYFRAME), "false", "false")}, 0, Tr(H_FARSHADOWS));
+  add(T_FPS, "banjo_show_fps", false, on_off(), 1, Tr(H_FPS));  // Fps.h follows the key
+  // tasm-nx (2026-12-08): no MSAA row (the game resolves its G-buffer, and the 4 GB console has no memory for it).
+  // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
+  // reccomended to be left on").
+  add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));
   // tasm-nx (2026-12-08): the strength the player's file has (0: off), in place of input_rumble's on / off.
   add(T_RUMBLE, "input_rumble_strength", false,
       {C(Tr(C_OFF), "0", "0"), C("15 %", "15", "15"), C("30 %", "30", "30"), C("45 %", "45", "45"),
        C("60 %", "60", "60"), C("80 %", "80", "80"), C("100 %", "100", "100")},
       3, Tr(H_RUMBLE));
-  add(T_SMAA, "banjo_renut_smaa", false, on_off(), 0, Tr(H_SMAA));
-  // tasm-nx (2026-12-08): no MSAA row (the game resolves its G-buffer, and the 4 GB console has no memory for it).
-  // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
-  // reccomended to be left on").
-  add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));
+  {
+    std::vector<Choice> zone;  // tasm-nx (2026-12-09): the SDK's extra radial dead zone (0: the game's own only)
+    for (int p = 0; p <= 30; p += 5)
+      zone.push_back(p ? C(std::to_string(p) + " %", std::to_string(p), std::to_string(p)) : C(Tr(C_OFF), "0", "0"));
+    add(T_DEADZONE, "input_stick_deadzone", false, std::move(zone), 0, Tr(H_DEADZONE));
+  }
   add(T_XBOXLAYOUT, "input_xbox_layout", false, on_off(), 0, Tr(H_XBOXLAYOUT));
   add(T_SIDEWAYS, "input_joycon_sideways", false, on_off(), 0, Tr(H_SIDEWAYS));
   add(T_SIDEWAYS_STICK, "input_joycon_sideways_stick", false, on_off(), 0, Tr(H_SIDEWAYS_STICK));
@@ -428,6 +442,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
       {Q("A+B+X+Y+L+R", "A+B+X+Y+L+R"), Q("L+R+(-)", "L+R+MINUS"), Q("L+R+(+)", "L+R+PLUS"),
        Q("ZL+ZR+(-)", "ZL+ZR+MINUS"), Q(Tr(C_STICKS), "LSTICK+RSTICK")},
       0, TrS(H_MENUBUTTONS, file.c_str()));
+  add(T_STARTMENU, "tasm_start_menu", true, on_off(), 0, Tr(H_STARTMENU));  // tasm-nx: from the next start
   // blur-nx (2026-11-18, the user's requests): the menu's colour and font, both at once.
   add(T_MENUCOLOR, "menu_color", false,
       {Q(Tr(C_GREEN), "Green"), Q(Tr(C_YELLOW), "Yellow"), Q(Tr(C_RED), "Red"), Q(Tr(C_BLUE), "Blue"),
@@ -439,6 +454,9 @@ std::vector<Setting> MakeSettings(const std::string& file) {
         x.key == "banjo_renut_dynamic_resolution_handheld" || x.key == "banjo_renut_dynamic_resolution_docked" ||
         x.key == "msaa_level")
       x.apply_on_close = true;
+  // tasm-nx (2026-12-09): no rows for menu_font and menu_background_opacity (the file still sets them): a
+  // shorter list on the handheld screen; the system font and 80 % read best over the game.
+  if ((false)) {
   add(T_MENUFONT, "menu_font", false,
       {Q(Tr(C_SYSTEM), "System"), Q(Tr(C_PIXEL), "Pixel"), Q("Roboto", "Roboto"), Q("Karla", "Karla"),
        Q("Cousine", "Cousine")},
@@ -449,6 +467,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     for (int p = 0; p <= 100; p += 10)
       opacity.push_back(C(std::to_string(p) + " %", std::to_string(p), std::to_string(p)));
     add(T_MENUOPACITY, "menu_background_opacity", false, std::move(opacity), 8, Tr(H_MENUOPACITY));  // 80 %
+  }
   }
   if (g_game_rows)  // banjo-nx (2026-11-19): the game's own rows (game_menu.h)
     g_game_rows(s, g_lang, file);

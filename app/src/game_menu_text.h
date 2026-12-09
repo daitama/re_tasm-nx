@@ -20,6 +20,10 @@ enum MenuText : int {
   A_UNLOCKED_OF, A_UNLOCKED, A_NONE, A_NOT_LOADED,
   // rr6-nx (2026-11-22): each mode's dynamic resolution switch (T_HANDHELD / T_DOCKED are the fixed resolutions now)
   T_DYN_HANDHELD, T_DYN_DOCKED, H_DYN_HANDHELD, H_DYN_DOCKED,
+  // tasm-nx (2026-12-09, Settings group 1); the other seven languages show English
+  T_FPS, T_FARSHADOWS, T_ANISO, T_UPSCALE, T_DEADZONE, T_STARTMENU,
+  H_FPS, H_FARSHADOWS, H_ANISO, H_UPSCALE, H_DEADZONE, H_STARTMENU,
+  C_ALTERNATE, C_EVERYFRAME, C_BILINEAR, C_BICUBIC,
   kMenuTextCount
 };
 
@@ -80,6 +84,23 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "handheld resolution.",
         "On: the 3D image on the TV goes between %d and %d lines, lower while the GPU is busy. Off: the fixed docked "
         "resolution.",
+        // tasm-nx (2026-12-09)
+        "FPS counter",
+        "Far shadows",
+        "Anisotropic filtering",
+        "Upscaling filter",
+        "Stick dead zone",
+        "Start menu",
+        "Frames per second and the CPU and GPU time of a frame, in the top-left corner.",
+        "Every other frame: the sun's two farthest shadow layers are drawn in turns, about 800 draws a frame fewer in the city (faster). Every frame: as on the Xbox 360.",
+        "Sharper textures seen at an angle (roads, walls). Higher costs GPU time: the game reads many textures a pixel.",
+        "How the 3D image is scaled to the screen. Bilinear: the cheapest, a little soft. Bicubic: sharper, costs a little GPU time.",
+        "Movement near the centre of the sticks is ignored. Raise it if Spider-Man moves or the camera turns by itself (drifting sticks).",
+        "The menu before the game, with the game files found. Off: the game starts at once, unless files are missing.",
+        "Every other frame",
+        "Every frame",
+        "Bilinear",
+        "Bicubic",
     },
     {  // French
         "Paramètres", "Succès", "Commandes J%d",
@@ -128,6 +149,23 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Désactivé : la résolution portable fixe.",
         "Activé : l'image 3D sur la TV varie entre %d et %d lignes, plus bas quand le GPU est chargé. Désactivé : la "
         "résolution TV fixe.",
+        // tasm-nx (2026-12-09)
+        "Compteur d'images",
+        "Ombres lointaines",
+        "Filtrage anisotrope",
+        "Filtre de mise à l'échelle",
+        "Zone morte des sticks",
+        "Menu de démarrage",
+        "Images par seconde et temps CPU et GPU d'une image, en haut à gauche.",
+        "Une image sur deux : les deux couches d'ombre du soleil les plus lointaines sont dessinées à tour de rôle, environ 800 dessins de moins par image en ville (plus rapide). Chaque image : comme sur Xbox 360.",
+        "Textures plus nettes vues de biais (routes, murs). Plus haut coûte du temps GPU : le jeu lit beaucoup de textures par pixel.",
+        "Comment l'image 3D est mise à l'échelle de l'écran. Bilinéaire : le moins coûteux, un peu flou. Bicubique : plus net, coûte un peu de temps GPU.",
+        "Les mouvements près du centre des sticks sont ignorés. Augmentez-la si Spider-Man bouge ou si la caméra tourne seule (sticks qui dérivent).",
+        "Le menu avant le jeu, avec les fichiers du jeu trouvés. Désactivé : le jeu démarre aussitôt, sauf s'il manque des fichiers.",
+        "Une image sur deux",
+        "Chaque image",
+        "Bilinéaire",
+        "Bicubique",
     },
     {  // German
         "Einstellungen", "Erfolge", "Steuerung S%d",
@@ -177,6 +215,23 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Aus: die feste Handheld-Auflösung.",
         "An: das 3D-Bild am Fernseher zwischen %d und %d Zeilen, niedriger, solange die GPU ausgelastet ist. Aus: die "
         "feste TV-Auflösung.",
+        // tasm-nx (2026-12-09)
+        "FPS-Anzeige",
+        "Ferne Schatten",
+        "Anisotrope Filterung",
+        "Skalierungsfilter",
+        "Stick-Totzone",
+        "Startmenü",
+        "Bilder pro Sekunde und die CPU- und GPU-Zeit eines Bildes, oben links.",
+        "Jedes zweite Bild: die zwei fernsten Schattenebenen der Sonne werden abwechselnd gezeichnet, in der Stadt etwa 800 Zeichenaufrufe pro Bild weniger (schneller). Jedes Bild: wie auf der Xbox 360.",
+        "Schärfere Texturen im flachen Winkel (Straßen, Wände). Höher kostet GPU-Zeit: das Spiel liest viele Texturen pro Pixel.",
+        "Wie das 3D-Bild auf den Bildschirm skaliert wird. Bilinear: am günstigsten, etwas weich. Bikubisch: schärfer, kostet etwas GPU-Zeit.",
+        "Bewegungen nahe der Stick-Mitte werden ignoriert. Erhöhen, wenn Spider-Man sich bewegt oder die Kamera sich von selbst dreht (driftende Sticks).",
+        "Das Menü vor dem Spiel mit den gefundenen Spieldateien. Aus: das Spiel startet sofort, außer wenn Dateien fehlen.",
+        "Jedes zweite Bild",
+        "Jedes Bild",
+        "Bilinear",
+        "Bikubisch",
     },
     {  // Italian
         "Impostazioni", "Obiettivi", "Comandi G%d",
@@ -226,6 +281,23 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "risoluzione portatile fissa.",
         "Sì: l'immagine 3D sulla TV va da %d a %d linee, più bassa quando la GPU è impegnata. No: la risoluzione TV "
         "fissa.",
+        // tasm-nx (2026-12-09)
+        "Contatore FPS",
+        "Ombre lontane",
+        "Filtro anisotropico",
+        "Filtro di scalatura",
+        "Zona morta levette",
+        "Menu iniziale",
+        "Fotogrammi al secondo e tempo CPU e GPU di un fotogramma, in alto a sinistra.",
+        "A fotogrammi alterni: i due strati d'ombra del sole più lontani sono disegnati a turno, circa 800 disegni in meno per fotogramma in città (più veloce). Ogni fotogramma: come su Xbox 360.",
+        "Texture più nitide viste di sbieco (strade, muri). Più alto costa tempo GPU: il gioco legge molte texture per pixel.",
+        "Come l'immagine 3D viene scalata sullo schermo. Bilineare: il più leggero, un po' morbido. Bicubico: più nitido, costa un po' di tempo GPU.",
+        "I movimenti vicino al centro delle levette sono ignorati. Aumentala se Spider-Man si muove o la telecamera gira da sola (levette con drift).",
+        "Il menu prima del gioco, con i file di gioco trovati. No: il gioco parte subito, a meno che manchino dei file.",
+        "A fotogrammi alterni",
+        "Ogni fotogramma",
+        "Bilineare",
+        "Bicubico",
     },
     {  // Spanish
         "Ajustes", "Logros", "Controles J%d",
@@ -274,6 +346,23 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "resolución portátil fija.",
         "Sí: la imagen 3D en la TV va de %d a %d líneas, más baja mientras la GPU está ocupada. No: la resolución TV "
         "fija.",
+        // tasm-nx (2026-12-09)
+        "Contador de FPS",
+        "Sombras lejanas",
+        "Filtrado anisotrópico",
+        "Filtro de escalado",
+        "Zona muerta del stick",
+        "Menú de inicio",
+        "Fotogramas por segundo y el tiempo de CPU y GPU de un fotograma, arriba a la izquierda.",
+        "En fotogramas alternos: las dos capas de sombra del sol más lejanas se dibujan por turnos, unos 800 dibujos menos por fotograma en la ciudad (más rápido). Cada fotograma: como en Xbox 360.",
+        "Texturas más nítidas vistas en ángulo (calles, paredes). Más alto cuesta tiempo de GPU: el juego lee muchas texturas por píxel.",
+        "Cómo se escala la imagen 3D a la pantalla. Bilineal: el más barato, algo suave. Bicúbico: más nítido, cuesta algo de tiempo de GPU.",
+        "Se ignora el movimiento cerca del centro de los sticks. Súbela si Spider-Man se mueve o la cámara gira sola (sticks con drift).",
+        "El menú antes del juego, con los archivos del juego encontrados. No: el juego empieza enseguida, salvo si faltan archivos.",
+        "En fotogramas alternos",
+        "Cada fotograma",
+        "Bilineal",
+        "Bicúbico",
     },
     {  // Polish
         "Ustawienia", "Osiągnięcia", "Sterowanie G%d",
