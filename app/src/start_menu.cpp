@@ -2,6 +2,7 @@
 #include "start_menu.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cfloat>
 #include <cstdio>
 #include <iterator>
@@ -14,6 +15,10 @@
 
 #include "renut_engine/dlc_install.h"
 #include "renut_engine/gpu/overlay/app_integration.h"
+
+namespace renut::gpu {
+bool PipelineListLoaded();  // render/pipeline.h (tasm-nx 2026-12-09: loaded on a thread of its own)
+}
 
 REXCVAR_DEFINE_BOOL(tasm_start_menu, true, "UI",
                     "The menu before the game: Start, Settings and the game's files found. false: the game starts at once, "
@@ -39,7 +44,7 @@ constexpr KnownDlc kKnownDlc[] = {
 
 enum Text {
   kStart, kSettings, kGameFiles, kDlc, kProgram, kUpdate, kData, kVideo, kCount, kMissing, kOtherProgram, kNotInstalled, kUnplayable,
-  kOtherSize, kHelpMissing, kHelpProgram, kHelpUpdate, kHelpOther, kHelpReady, kKeys, kLoading, kTextCount
+  kOtherSize, kHelpMissing, kHelpProgram, kHelpUpdate, kHelpOther, kHelpReady, kKeys, kLoading, kPreparing, kTextCount
 };
 // The disc's languages, in game_menu_text.h's order. (%d of %d: found, expected.)
 const char* const kText[5][kTextCount] = {
@@ -49,7 +54,7 @@ const char* const kText[5][kTextCount] = {
      "This Default.xex is not the version this port was made for. Use the one from the disc in:",
      "Title update 2 of the game is missing. Copy its file (TU_...) to:",
      "All files are there, but some differ in size. If the game stops, copy them again. The first:",
-     "All game files are there.", "A / B: choose     -: check the files again", "Loading..."},
+     "All game files are there.", "A / B: choose     -: check the files again", "Loading...", "Preparing..."},
     {"Jouer", "Paramètres", "Fichiers du jeu", "DLC (facultatif)", "Programme (Default.xex)", "Mise à jour 2 (Title Update)", "Données du jeu (Data)",
      "Vidéos (Video)", "%d fichiers sur %d", "absent", "version non prise en charge", "non installé", "pas encore jouable",
      "taille différente",
@@ -57,7 +62,7 @@ const char* const kText[5][kTextCount] = {
      "Ce Default.xex n'est pas la version prévue pour ce portage. Utilisez celui du disque dans :",
      "Il manque la mise à jour 2 du jeu (Title Update). Copiez son fichier (TU_...) dans :",
      "Tous les fichiers sont là, mais certains n'ont pas la bonne taille. Si le jeu s'arrête, recopiez-les. Le premier :",
-     "Tous les fichiers du jeu sont là.", "A / B : choisir     - : revérifier les fichiers", "Chargement..."},
+     "Tous les fichiers du jeu sont là.", "A / B : choisir     - : revérifier les fichiers", "Chargement...", "Préparation..."},
     {"Starten", "Einstellungen", "Spieldateien", "DLC (optional)", "Programm (Default.xex)", "Title Update 2", "Spieldaten (Data)",
      "Videos (Video)", "%d von %d Dateien", "fehlt", "nicht unterstützte Version", "nicht installiert", "noch nicht spielbar",
      "andere Größe",
@@ -65,7 +70,7 @@ const char* const kText[5][kTextCount] = {
      "Diese Default.xex ist nicht die Version, für die dieser Port gemacht ist. Nimm die der Disc in:",
      "Title Update 2 des Spiels fehlt. Kopiere seine Datei (TU_...) nach:",
      "Alle Dateien sind da, aber einige haben eine andere Größe. Falls das Spiel anhält, kopiere sie neu. Die erste:",
-     "Alle Spieldateien sind da.", "A / B: wählen     -: Dateien erneut prüfen", "Wird geladen..."},
+     "Alle Spieldateien sind da.", "A / B: wählen     -: Dateien erneut prüfen", "Wird geladen...", "Wird vorbereitet..."},
     {"Avvia", "Impostazioni", "File del gioco", "DLC (facoltativo)", "Programma (Default.xex)", "Aggiornamento 2 (Title Update)", "Dati del gioco (Data)",
      "Video (Video)", "%d file su %d", "mancante", "versione non supportata", "non installato", "non ancora giocabile",
      "dimensione diversa",
@@ -73,7 +78,7 @@ const char* const kText[5][kTextCount] = {
      "Questo Default.xex non è la versione per cui è fatto questo port. Usa quello del disco in:",
      "Manca l'aggiornamento 2 del gioco (Title Update). Copia il suo file (TU_...) in:",
      "Tutti i file ci sono, ma alcuni hanno una dimensione diversa. Se il gioco si ferma, copiali di nuovo. Il primo:",
-     "Tutti i file del gioco ci sono.", "A / B: scegli     -: ricontrolla i file", "Caricamento..."},
+     "Tutti i file del gioco ci sono.", "A / B: scegli     -: ricontrolla i file", "Caricamento...", "Preparazione..."},
     {"Empezar", "Ajustes", "Archivos del juego", "DLC (opcional)", "Programa (Default.xex)", "Actualización 2 (Title Update)", "Datos del juego (Data)",
      "Vídeos (Video)", "%d de %d archivos", "falta", "versión no compatible", "no instalado", "aún no se puede jugar",
      "tamaño distinto",
@@ -81,7 +86,7 @@ const char* const kText[5][kTextCount] = {
      "Este Default.xex no es la versión para la que se hizo este port. Usa el del disco en:",
      "Falta la actualización 2 del juego (Title Update). Copia su archivo (TU_...) a:",
      "Están todos los archivos, pero algunos tienen otro tamaño. Si el juego se detiene, cópialos de nuevo. El primero:",
-     "Están todos los archivos del juego.", "A / B: elegir     -: volver a comprobar", "Cargando..."},
+     "Están todos los archivos del juego.", "A / B: elegir     -: volver a comprobar", "Cargando...", "Preparando..."},
 };
 const char* Tr(const blur::MenuLook& look, Text id) { return kText[look.language < 5 ? look.language : 0][id]; }
 
@@ -120,7 +125,10 @@ StartMenuDialog::StartMenuDialog(rex::ui::ImGuiDrawer* drawer, blur::GameMenuDia
 
 bool StartMenuDialog::Show(std::string game_root, std::function<void()> on_start) {
   root_ = std::move(game_root);
+  const auto t0 = std::chrono::steady_clock::now();
   Check();
+  REXLOG_INFO("start menu: files checked in {:.0f} ms",
+              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
   if (!REXCVAR_GET(tasm_start_menu) && files_.Ready())
     return false;
   on_start_ = std::move(on_start);
@@ -161,7 +169,9 @@ void StartMenuDialog::Check() {
 void StartMenuDialog::Choose(int row) {
   if (row == 1) {
     settings_->Toggle();
-  } else if (files_.Ready()) {
+  } else if (!files_.Ready() || !renut::gpu::PipelineListLoaded()) {
+    REXLOG_INFO("start menu: Start not ready yet ({})", files_.Ready() ? "preparing" : "files missing");
+  } else {  // tasm-nx (2026-12-09): and the renderer's preparation done
     REXLOG_INFO("start menu: start");
     state_ = State::kLoading;
     loading_frames_ = 0;
@@ -234,6 +244,10 @@ void StartMenuDialog::DrawList(const blur::MenuLook& look, float x, float y, flo
 void StartMenuDialog::OnDraw(ImGuiIO& io) {
   if (!WantsFrame())
     return;
+  if (!first_frame_logged_) {  // tasm-nx (2026-12-09): when the menu is on the display
+    first_frame_logged_ = true;
+    REXLOG_INFO("start menu: first frame (the pipeline list {})", renut::gpu::PipelineListLoaded() ? "loaded" : "loading");
+  }
   const blur::MenuLook look = blur::GetMenuLook(io);
   const float w = io.DisplaySize.x, h = io.DisplaySize.y;
   ImDrawList* back = ImGui::GetBackgroundDrawList();
@@ -282,7 +296,9 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
     const float button_h = px * 2.6f;
     float y = h * 0.36f;
     for (int i = 0; i < 2; ++i) {
-      const bool enabled = i == 1 || files_.Ready();
+      // tasm-nx (2026-12-09, the user): the menu shows at once; Start waits for the pipeline list (loaded meanwhile).
+      const bool preparing = i == 0 && files_.Ready() && !renut::gpu::PipelineListLoaded();
+      const bool enabled = i == 1 || (files_.Ready() && !preparing);
       const ImVec2 a(edge, y), b(edge + left, y + button_h);
       ImGui::SetCursorScreenPos(a);
       if (ImGui::InvisibleButton(i == 0 ? "##start" : "##settings", {left, button_h})) {
@@ -294,6 +310,12 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
       dl->AddRect(a, b, Color(on ? (enabled ? look.accent : look.text_dim) : look.accent_dark), 8.0f, 0, on ? 3.0f : 2.0f);
       dl->AddText(font, px, {a.x + px * 1.1f, y + (button_h - px) * 0.5f}, Color(look.text, enabled ? 1.0f : 0.35f),
                   Tr(look, i == 0 ? kStart : kSettings));
+      if (preparing) {
+        const char* wait = Tr(look, kPreparing);
+        const float tw = look.text_font->CalcTextSizeA(look.text_size, FLT_MAX, 0.0f, wait).x;
+        dl->AddText(look.text_font, look.text_size, {b.x - tw - px * 0.8f, y + (button_h - look.text_size) * 0.5f},
+                    Color(look.text_dim), wait);
+      }
       y += button_h + px * 0.7f;
     }
 

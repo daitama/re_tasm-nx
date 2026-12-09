@@ -1058,7 +1058,7 @@ std::vector<std::unique_ptr<Job>> LoadList() {
   std::ifstream in(path, std::ios::binary);
   if (!in)
     return jobs;
-  const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  std::vector<char> bytes; in.seekg(0, std::ios::end); bytes.resize(size_t(std::max<std::streamoff>(0, in.tellg()))); in.seekg(0); in.read(bytes.data(), std::streamsize(bytes.size())); bytes.resize(size_t(in.gcount()));  // tasm-nx (2026-12-09): at once, not a byte at a time
   in.close();
   ListHeader header{};
   if (bytes.size() >= sizeof(header))
@@ -1389,7 +1389,7 @@ std::unordered_set<uint64_t> g_spec_failed;
 // worker has started it, which the caller then builds itself. Render thread.
 plume::RenderPipeline *TakePrebuilt(const PipelineKey &key, uint64_t hash,
                                     std::unique_ptr<plume::RenderPipeline> &out, bool &claimed) {
-  claimed = false;
+  claimed = false; WaitPipelineListLoaded();  // tasm-nx
   std::unique_lock lock(g_prebuild.mutex);
   auto it = g_prebuild.by_hash.find(hash);
   if (it == g_prebuild.by_hash.end())
@@ -1567,7 +1567,7 @@ plume::RenderPipeline *GetPipelineLocked(const PipelineKey &key, const PipelineI
 
 static plume::RenderPipeline *GetPipelineSlow(const PipelineKey &key, const PipelineInputs &inputs, uint8_t &kind,
                                               uint64_t &memo_epoch) {
-  const uint64_t hash = HashKey(key);
+  WaitPipelineListLoaded(); const uint64_t hash = HashKey(key);  // tasm-nx: the game's pipelines after the list (g_list, by_hash)
   auto &bucket = g_pipelines[hash];
   for (auto &cached : bucket) {
     if (KeyEqual(cached.key, key)) {
@@ -1660,13 +1660,13 @@ static plume::RenderPipeline *GetPipelineSlow(const PipelineKey &key, const Pipe
   return result;
 }
 
-void StartPipelinePrebuild() {
-  std::vector<std::unique_ptr<Job>> jobs = LoadList();
+void LoadPipelinePrebuild() {  // tasm-nx (2026-12-09): on a thread of its own now (StartPipelinePrebuild, at the end)
+  const auto t0 = std::chrono::steady_clock::now(); std::vector<std::unique_ptr<Job>> jobs = LoadList(); RGPU_INFO("[startup] pipeline list: {} pipelines read in {:.0f} ms", jobs.size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
   if (jobs.empty())
     return;
-  std::lock_guard lock(g_prebuild.mutex);
-  g_prebuild.jobs = std::move(jobs);
-  for (const auto &job : g_prebuild.jobs) {
+  std::lock_guard lock(g_prebuild.mutex); if (g_prebuild.stop) return;
+  const size_t first = g_prebuild.jobs.size(); for (auto &j : jobs) g_prebuild.jobs.push_back(std::move(j));  // after any made meanwhile
+  for (size_t i = first; i < g_prebuild.jobs.size(); ++i) { const auto &job = g_prebuild.jobs[i];
     g_prebuild.by_hash[job->hash].push_back(job.get());
     QueueOrWait(*job);
   }
@@ -1674,7 +1674,7 @@ void StartPipelinePrebuild() {
 }
 
 void StopPipelinePrebuild() {
-  // The workers finish the pipeline each is building (they use the device).
+  WaitPipelineListLoaded();  // tasm-nx: the list loader first; the workers finish the pipeline each is building (they use the device).
   std::unique_lock lock(g_prebuild.mutex);
   g_prebuild.stop = true;
   g_prebuild.work.notify_all();
@@ -1774,3 +1774,49 @@ PipelineCounts PipelineCountsLocked() {
 uint64_t SsasrRoundUrgentBuilds() { return g_round_urgent_builds.load(std::memory_order_relaxed); }
 
 } // namespace renut::gpu
+
+// tasm-nx (2026-12-09, the user: the start menu at once, Start off until the preparation is done): the pipeline list
+// (renut_pipeline_list, 16 MB in the emulator) was read on the UI thread inside CreateHostDevice, before the start menu
+// could show: 4.2 s in Ryujinx, 20-24 s on the console. Now on a thread of its own; the start menu's Start waits for
+// PipelineListLoaded, and the game's first pipeline (GetPipelineSlow, TakePrebuilt) for WaitPipelineListLoaded.
+REXCVAR_DEFINE_INT32(tasm_test_pipeline_list_delay_ms, 0, "TASM/Renut",
+                     "Test: the pipeline list loads this much later (the start menu's Start waits for it)");
+namespace renut::gpu {
+namespace {
+std::mutex g_list_load_mutex;
+std::condition_variable g_list_load_cv;
+std::atomic<bool> g_list_load_started{false};
+std::atomic<bool> g_list_loaded{false};
+
+void PipelineListLoaderMain() {
+  if (const int32_t ms = REXCVAR_GET(tasm_test_pipeline_list_delay_ms); ms > 0)
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+  LoadPipelinePrebuild();
+  {
+    std::lock_guard lock(g_list_load_mutex);
+    g_list_loaded.store(true, std::memory_order_release);
+  }
+  g_list_load_cv.notify_all();
+}
+}  // namespace
+
+void StartPipelinePrebuild() {
+  if (g_list_load_started.exchange(true))
+    return;
+  banjo::renut_gpu::StartLongLivedThread(PipelineListLoaderMain, 512 * 1024);
+}
+
+bool PipelineListLoaded() {
+  return !g_list_load_started.load(std::memory_order_acquire) || g_list_loaded.load(std::memory_order_acquire);
+}
+
+void WaitPipelineListLoaded() {
+  if (PipelineListLoaded())
+    return;
+  const auto t0 = std::chrono::steady_clock::now();
+  std::unique_lock lock(g_list_load_mutex);
+  g_list_load_cv.wait(lock, [] { return g_list_loaded.load(std::memory_order_acquire); });
+  RGPU_INFO("[startup] waited {:.0f} ms for the pipeline list",
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+}
+}  // namespace renut::gpu

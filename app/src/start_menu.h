@@ -47,6 +47,7 @@ class StartMenuDialog : public rex::ui::ImGuiDialog {
   std::function<void()> on_start_;
   State state_ = State::kHidden;
   int loading_frames_ = 0;
+  bool first_frame_logged_ = false;  // tasm-nx (2026-12-09)
   int row_ = 0;
   GameFiles files_;
   std::vector<Dlc> dlc_;

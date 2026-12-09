@@ -93,7 +93,7 @@ std::unique_ptr<rex::ui::ImmediateDrawer> CreateOverlayDrawer() {
 
 bool StartRenderer(rex::ui::WindowedAppContext &app_context,
                    std::function<rex::ui::ImGuiDrawer *()> imgui_drawer) {
-  if (!Video::CreateHostDevice()) {
+  const auto start_t0 = std::chrono::steady_clock::now(); if (!Video::CreateHostDevice()) {  // tasm-nx (2026-12-09): timed
     RGPU_ERROR("Renderer initialisation failed");
     return false;
   }
@@ -115,7 +115,7 @@ bool StartRenderer(rex::ui::WindowedAppContext &app_context,
     OverlayDrawer::DrawLatestLocked(cmd, framebuffer, width, height);
   });
 
-  g_pump.Start(app_context, std::move(imgui_drawer));
+  g_pump.Start(app_context, std::move(imgui_drawer)); RGPU_INFO("[startup] renderer and UI pump up in {:.0f} ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start_t0).count());
   return true;
 }
 

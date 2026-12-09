@@ -148,7 +148,7 @@ void SyncPipelineListLocked();
 // built once the game has made its shaders (PipelineShaderLoaded), so only
 // what the levels played this session use is built. Start once the draw
 // layout and host shaders exist; Stop at shutdown.
-void StartPipelinePrebuild();
+void StartPipelinePrebuild(); bool PipelineListLoaded(); void WaitPipelineListLoaded();  // tasm-nx: the list loads on a thread
 void StopPipelinePrebuild();
 
 // The game made a shader object of this cache entry (any thread, any time).
