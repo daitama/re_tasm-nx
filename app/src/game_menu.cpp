@@ -430,6 +430,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // tasm-nx (2026-12-10, notes 66): the game's own post effect switches (src/cpu/tasm_gpu_test.cpp), at the next frame.
   add(T_DOF, "tasm_dof", false, on_off(), 0, Tr(H_DOF));
   add(T_MOTIONBLUR, "tasm_motion_blur", false, on_off(), 0, Tr(H_MOTIONBLUR));
+  add(T_SSAO, "tasm_ssao", false, on_off(), 0, Tr(H_SSAO));
   // tasm-nx (2026-12-08): no MSAA row (the game resolves its G-buffer, and the 4 GB console has no memory for it).
   // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
   // reccomended to be left on").

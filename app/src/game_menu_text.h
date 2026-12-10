@@ -25,7 +25,7 @@ enum MenuText : int {
   H_FPS, H_FARSHADOWS, H_ANISO, H_UPSCALE, H_DEADZONE, H_STARTMENU,
   C_ALTERNATE, C_EVERYFRAME, C_BILINEAR, C_BICUBIC,
   // tasm-nx (2026-12-10)
-  T_CITYDENSITY, H_CITYDENSITY, T_CITYDETAIL, H_CITYDETAIL, T_DOF, H_DOF, T_MOTIONBLUR, H_MOTIONBLUR,
+  T_CITYDENSITY, H_CITYDENSITY, T_CITYDETAIL, H_CITYDETAIL, T_DOF, H_DOF, T_MOTIONBLUR, H_MOTIONBLUR, T_SSAO, H_SSAO,
   kMenuTextCount
 };
 
@@ -112,6 +112,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "The blur of what is away from the camera's focus, cutscenes included. Off: sharper backgrounds and less GPU time.",
         "Motion blur",
         "The blur when the camera turns fast. Off: a sharper image in motion and less GPU time.",
+        "Ambient occlusion",
+        "Soft shade in corners and between buildings. Off: a flatter image and less GPU time.",
     },
     {  // French
         "Paramètres", "Succès", "Commandes J%d",
@@ -186,6 +188,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Le flou de ce qui est loin de la mise au point de la caméra, cinématiques comprises. Désactivé : arrière-plans plus nets et moins de temps GPU.",
         "Flou de mouvement",
         "Le flou quand la caméra tourne vite. Désactivé : image plus nette en mouvement et moins de temps GPU.",
+        "Occlusion ambiante",
+        "L'ombre douce dans les coins et entre les bâtiments. Désactivée : image plus plate et moins de temps GPU.",
     },
     {  // German
         "Einstellungen", "Erfolge", "Steuerung S%d",
@@ -261,6 +265,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Die Unschärfe außerhalb des Kamerafokus, auch in Zwischensequenzen. Aus: schärfere Hintergründe und weniger GPU-Zeit.",
         "Bewegungsunschärfe",
         "Die Unschärfe bei schnellen Kameradrehungen. Aus: schärferes Bild in Bewegung und weniger GPU-Zeit.",
+        "Umgebungsverdeckung",
+        "Weiche Schatten in Ecken und zwischen Gebäuden. Aus: flacheres Bild und weniger GPU-Zeit.",
     },
     {  // Italian
         "Impostazioni", "Obiettivi", "Comandi G%d",
@@ -336,6 +342,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "La sfocatura di ciò che è fuori dal fuoco della telecamera, filmati compresi. Disattivata: sfondi più nitidi e meno tempo GPU.",
         "Sfocatura di movimento",
         "La sfocatura quando la telecamera gira velocemente. Disattivata: immagine più nitida in movimento e meno tempo GPU.",
+        "Occlusione ambientale",
+        "L'ombra morbida negli angoli e tra gli edifici. Disattivata: immagine più piatta e meno tempo GPU.",
     },
     {  // Spanish
         "Ajustes", "Logros", "Controles J%d",
@@ -410,6 +418,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "El desenfoque de lo que está fuera del foco de la cámara, cinemáticas incluidas. Desactivada: fondos más nítidos y menos tiempo de GPU.",
         "Desenfoque de movimiento",
         "El desenfoque cuando la cámara gira rápido. Desactivado: imagen más nítida en movimiento y menos tiempo de GPU.",
+        "Oclusión ambiental",
+        "La sombra suave en las esquinas y entre los edificios. Desactivada: imagen más plana y menos tiempo de GPU.",
     },
     {  // Polish
         "Ustawienia", "Osiągnięcia", "Sterowanie G%d",

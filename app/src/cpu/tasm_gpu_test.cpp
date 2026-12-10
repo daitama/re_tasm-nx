@@ -93,14 +93,19 @@ bool TasmSkipPs(uint64_t ps_hash) {
 // renderer reads it through the camera's post block (+392 of the block at the camera +500) when it builds the frame's
 // post effects. The renderer's reads go through TasmPostFxFlags (tools/tasm_city_life.py): the effects turned off here
 // are left out by the game's own renderer, as when a level does not ask for them; the camera's word stays the game's.
+// The frame's copy of the camera's post block (sub_8283C228, its switches at +16) goes through it too: the opaque post
+// effects' SSAO runs only with 0x10000 there (sub_8282DA90), as the game's own off. The Wii U build never draws its SSAO
+// (GRPostEffects::DrawSSAO has no caller there).
 // Bits (from the Wii U build's setters): 0x2 DOF, 0x4 motion blur, 0x2000 camera motion blur, 0x8000 bokeh (the depth
-// of field this game draws), 0x40000 FXAA.
+// of field this game draws), 0x10000 SSAO, 0x40000 FXAA.
 REXCVAR_DEFINE_BOOL(tasm_dof, true, "TASM",
                     "The game's depth of field (the blur of what is far from the camera's focus). Off: sharper "
                     "backgrounds, less GPU time");
 REXCVAR_DEFINE_BOOL(tasm_motion_blur, true, "TASM",
                     "The game's motion blur (the camera's and the objects'). Off: a sharper image when the camera "
                     "turns, less GPU time");
+REXCVAR_DEFINE_BOOL(tasm_ssao, true, "TASM",
+                    "The game's ambient occlusion (soft shade in corners and gaps). Off: a flatter image, less GPU time");
 REXCVAR_DEFINE_BOOL(tasm_game_fxaa, false, "TASM",
                     "The game's own FXAA while the port's SMAA is on (off: SMAA alone; with SMAA off the game's FXAA "
                     "always runs)");
@@ -125,6 +130,7 @@ void TasmGpuFrame() {
   uint32_t off = 0;
   if (!REXCVAR_GET(tasm_dof)) off |= 0x2u | 0x8000u;
   if (!REXCVAR_GET(tasm_motion_blur)) off |= 0x4u | 0x2000u;
+  if (!REXCVAR_GET(tasm_ssao)) off |= 0x10000u;
   if (!REXCVAR_GET(tasm_game_fxaa) && rex::cvar::GetFlagByName("banjo_renut_smaa") == "true") off |= 0x40000u;
   g_postfx_off.store(off, std::memory_order_relaxed);
 }

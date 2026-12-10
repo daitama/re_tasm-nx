@@ -26,6 +26,10 @@ SPOTS = [
      ' { extern uint32_t TasmPostFxFlags(uint32_t); r11.u64 = TasmPostFxFlags(r11.u32); }'),
     ('sub_82843338', '\tr29.u64 = REX_LOAD_D_U32(r25.u32, 392);',
      ' { extern uint32_t TasmPostFxFlags(uint32_t); r29.u64 = TasmPostFxFlags(r29.u32); }'),
+    # The renderer's copy of the camera's post block for the frame (its switches at +16), which the opaque post effects
+    # (sub_8282DA90: SSAO when 0x10000) and the composite read.
+    ('sub_8283C228', '\tctx.r10.u64 = REX_LOAD_D_U32(ctx.r9.u32, 892);',
+     ' { extern uint32_t TasmPostFxFlags(uint32_t); ctx.r10.u64 = TasmPostFxFlags(ctx.r10.u32); }'),
     ('sub_82840B58', '\tctx.r10.u64 = REX_LOAD_D_U32(r11.u32, 892);',
      ' { extern uint32_t TasmPostFxFlags(uint32_t); ctx.r10.u64 = TasmPostFxFlags(ctx.r10.u32); }'),
 ]
