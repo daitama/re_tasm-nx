@@ -575,6 +575,11 @@ extern bool g_pmull_hash;
 uint64_t PmullHash(const void *data, size_t size, uint64_t seed);
 
 // The content hash of guest data: only ever compared with hashes this function made in the same session.
+// tasm-nx (2026-12-10): tasm_skip_ps, a test (src/cpu/tasm_gpu_test.cpp): whether it is set, and whether a pixel shader's
+// draws are left out now.
+bool TasmSkipPsOn();
+bool TasmSkipPs(uint64_t ps_hash);
+
 inline uint64_t ContentHash64(const void *data, size_t size, uint64_t seed = 0) {
   if (g_pmull_hash)
     return PmullHash(data, size, seed);

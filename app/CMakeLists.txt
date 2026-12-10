@@ -267,6 +267,7 @@ set(RENUT_SOURCES
     src/cpu/tasm_texture_heap.cpp
     src/cpu/tasm_shadows.cpp
     src/cpu/tasm_city_life.cpp
+    src/cpu/tasm_gpu_test.cpp
     src/cpu/tasm_cull.cpp
     src/tasm_patch.cpp
     ${BANJO_HOT_SHARD_FILES}  # BANJO_HOT_SHARD_COUNT, above

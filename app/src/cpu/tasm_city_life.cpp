@@ -288,3 +288,5 @@ extern "C" void TasmCityDetail(uint8_t *base, uint32_t manager, double *base_d, 
   *high *= s;
   *extra *= s;
 }
+
+uint32_t TasmCityDetailCalls() { return g_detail_calls.load(std::memory_order_relaxed); }  // for src/cpu/tasm_gpu_test.cpp
