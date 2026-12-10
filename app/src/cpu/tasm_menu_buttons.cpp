@@ -46,6 +46,16 @@ void Store(uint8_t *base, uint32_t at, uint32_t v) {
 
 extern "C" void TasmMenuButtons(uint8_t *base, uint32_t map) {
   static uint32_t logged = 0;
+  // Diagnostics (notes 71): the engine's input API (0x82F22820, the menus call its offset 0 and 4 with (input, 4)).
+  if (logged < 2) {
+    const uint32_t api = Load(base, 0x82F22820u);
+    if (api) {
+      uint32_t w[12];
+      for (int i = 0; i < 12; ++i) w[i] = Load(base, api + 4 * i);
+      REXLOG_INFO("[tasm] input api {:#x}: {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x}", api,
+                  w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]);
+    }
+  }
   const uint32_t select = map + kMenuSelect * kEntry, back = map + kMenuBack * kEntry;
   const uint32_t now_select = Load(base, select + 4), now_back = Load(base, back + 4);
   if (Load(base, select) != 1 || Load(base, back) != 1 ||
