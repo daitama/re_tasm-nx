@@ -25,6 +25,12 @@
 #include "rex/ui/switch_saltynx.h"
 
 REXCVAR_DECLARE(bool, input_xbox_layout);  // defined in switch_input_driver.cpp
+// tasm-nx (2026-12-11, the user: A select, B back): the menus as in Nintendo games while the game's own controls stay
+// by position. Here the port's menus (ImGui accepts with A); the game's menus in app/src/cpu/tasm_menu_buttons.cpp.
+REXCVAR_DEFINE_BOOL(input_nintendo_menus, true, "Input",
+                    "Menus as in Nintendo games: A selects, B goes back (the port's menus at once, the game's at its "
+                    "next start). The game's own controls stay as they are. Off: the bottom button selects, as on the "
+                    "Xbox 360");
 REXCVAR_DEFINE_STRING(input_menu_script, "", "Input",
                       "Test automation for the game menu: seconds:button presses, comma separated (MENU = the six buttons "
                       "that open it, UP, DOWN, LEFT, RIGHT, A, B, PLUS, MINUS, L, R). Needs a connected pad. Empty: none")
@@ -261,7 +267,7 @@ void ReadUiEntry(UiEntry& output, float touch_to_logical_x, float touch_to_logic
   }
 
   output = UiEntry{};
-  output.per_position = REXCVAR_GET(input_xbox_layout);
+  output.per_position = REXCVAR_GET(input_xbox_layout) && !REXCVAR_GET(input_nintendo_menus);
   padUpdate(&gamepad);
   output.connected_gamepad = padIsConnected(&gamepad);
   if (output.connected_gamepad) {

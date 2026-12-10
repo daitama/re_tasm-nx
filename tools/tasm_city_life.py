@@ -23,6 +23,10 @@ SPOTS = [
     ('sub_8298F190', '\tcr6.compare<int32_t>(l_r7.s32, 4, xer);',
      ' { extern void TasmCityDetail(uint8_t*, uint32_t, double*, double*, double*, double*); '
      'TasmCityDetail(base, l_r3.u32, &l_f9.f64, &l_f13.f64, &l_f12.f64, &l_f11.f64); }'),
+    # The control presets (src/cpu/tasm_menu_buttons.cpp): A selects and B goes back in the menus, as the chosen preset
+    # is handed to the input manager (r4: the preset).
+    ('sub_82659948', '\tctx.r4.u64 = ctx.r10.u64 + r11.u64;',
+     ' { extern void TasmMenuButtons(uint8_t*, uint32_t); TasmMenuButtons(base, ctx.r4.u32); }'),
 ]
 
 # The renderer's reads of the camera's post effect switches (src/cpu/tasm_gpu_test.cpp TasmPostFxFlags): every 32-bit

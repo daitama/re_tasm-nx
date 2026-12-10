@@ -447,6 +447,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     add(T_DEADZONE, "input_stick_deadzone", false, std::move(zone), 0, Tr(H_DEADZONE));
   }
   add(T_XBOXLAYOUT, "input_xbox_layout", false, on_off(), 0, Tr(H_XBOXLAYOUT));
+  add(T_NINMENUS, "input_nintendo_menus", false, on_off(), 0, Tr(H_NINMENUS));  // tasm-nx (2026-12-11)
   add(T_SIDEWAYS, "input_joycon_sideways", false, on_off(), 0, Tr(H_SIDEWAYS));
   add(T_SIDEWAYS_STICK, "input_joycon_sideways_stick", false, on_off(), 0, Tr(H_SIDEWAYS_STICK));
   // blur-nx (2026-11-18, the user: "add an option to the config please exposed to the user to change the button config

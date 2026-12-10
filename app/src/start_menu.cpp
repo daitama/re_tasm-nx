@@ -279,7 +279,9 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
     row_ = 1 - row_;
   if (ImGui::IsKeyPressed(ImGuiKey_GamepadBack, false))
     Check();
-  int chosen = Pressed(ImGuiKey_GamepadFaceDown, ImGuiKey_GamepadFaceRight, ImGuiKey_Enter, false) ? row_ : -1;
+  // The accept button as ImGui takes it (A with input_nintendo_menus or the mapping by letter, else the bottom one).
+  const ImGuiKey accept = io.ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceRight : ImGuiKey_GamepadFaceDown;
+  int chosen = Pressed(accept, accept, ImGuiKey_Enter, false) ? row_ : -1;
 
   if (look.font)
     ImGui::PushFont(look.font, px);

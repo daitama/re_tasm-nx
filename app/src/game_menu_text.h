@@ -26,6 +26,8 @@ enum MenuText : int {
   C_ALTERNATE, C_EVERYFRAME, C_BILINEAR, C_BICUBIC,
   // tasm-nx (2026-12-10)
   T_CITYDENSITY, H_CITYDENSITY, T_CITYDETAIL, H_CITYDETAIL, T_DOF, H_DOF, T_MOTIONBLUR, H_MOTIONBLUR, T_SSAO, H_SSAO,
+  // tasm-nx (2026-12-11)
+  T_NINMENUS, H_NINMENUS,
   kMenuTextCount
 };
 
@@ -114,6 +116,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "The blur when the camera turns fast. Off: a sharper image in motion and less GPU time.",
         "Ambient occlusion",
         "Soft shade in corners and between buildings. Off: a flatter image and less GPU time.",
+        "Nintendo menu buttons",
+        "A selects and B goes back in menus and choices; the game's own controls stay as they are. The game's menus take it at the next start.",
     },
     {  // French
         "Paramètres", "Succès", "Commandes J%d",
@@ -190,6 +194,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Le flou quand la caméra tourne vite. Désactivé : image plus nette en mouvement et moins de temps GPU.",
         "Occlusion ambiante",
         "L'ombre douce dans les coins et entre les bâtiments. Désactivée : image plus plate et moins de temps GPU.",
+        "Boutons de menu Nintendo",
+        "A valide et B revient dans les menus et les choix ; les commandes du jeu ne changent pas. Les menus du jeu l'appliquent au prochain démarrage.",
     },
     {  // German
         "Einstellungen", "Erfolge", "Steuerung S%d",
@@ -267,6 +273,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Die Unschärfe bei schnellen Kameradrehungen. Aus: schärferes Bild in Bewegung und weniger GPU-Zeit.",
         "Umgebungsverdeckung",
         "Weiche Schatten in Ecken und zwischen Gebäuden. Aus: flacheres Bild und weniger GPU-Zeit.",
+        "Nintendo-Menütasten",
+        "A wählt aus und B geht zurück in Menüs und Auswahlen; die Spielsteuerung bleibt gleich. Die Spielmenüs übernehmen es beim nächsten Start.",
     },
     {  // Italian
         "Impostazioni", "Obiettivi", "Comandi G%d",
@@ -344,6 +352,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "La sfocatura quando la telecamera gira velocemente. Disattivata: immagine più nitida in movimento e meno tempo GPU.",
         "Occlusione ambientale",
         "L'ombra morbida negli angoli e tra gli edifici. Disattivata: immagine più piatta e meno tempo GPU.",
+        "Tasti menu Nintendo",
+        "A seleziona e B torna indietro nei menu e nelle scelte; i comandi di gioco restano uguali. I menu del gioco lo applicano al prossimo avvio.",
     },
     {  // Spanish
         "Ajustes", "Logros", "Controles J%d",
@@ -420,6 +430,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "El desenfoque cuando la cámara gira rápido. Desactivado: imagen más nítida en movimiento y menos tiempo de GPU.",
         "Oclusión ambiental",
         "La sombra suave en las esquinas y entre los edificios. Desactivada: imagen más plana y menos tiempo de GPU.",
+        "Botones de menú Nintendo",
+        "A selecciona y B vuelve en menús y elecciones; los controles del juego no cambian. Los menús del juego lo aplican en el próximo inicio.",
     },
     {  // Polish
         "Ustawienia", "Osiągnięcia", "Sterowanie G%d",
