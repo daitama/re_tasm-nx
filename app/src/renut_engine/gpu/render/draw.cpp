@@ -12455,7 +12455,7 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   }
   // The declaration as DrawStateLocked finds it: the device's, else the one D3DVertexShader_Bind bound to the shader,
   // else the shader's own fetches', else none; again when the shaders or the device's word changed.
-  const u32 *shader_strides = f.shader_strides;  // null for a device declaration
+  const u32 *shader_strides = f.shader_strides;  // null for a device declaration  if (banjo::renut_gpu::g_tasm_dof_off && device_ps && banjo::renut_gpu::TasmDofShader(device_ps->hash)) [[unlikely]] return FastMiss(kFastDiag);  // tasm-nx: tasm_dof (src/cpu/tasm_gpu_test.cpp)
   bool declaration_from_va = f.declaration_from_va;
   if ((shaders_changed || (fields & kFieldDecl)) && pk) {
     declaration = pk->declaration;  // banjo-nx (2026-10-28, host packets)

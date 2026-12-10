@@ -25,7 +25,7 @@ enum MenuText : int {
   H_FPS, H_FARSHADOWS, H_ANISO, H_UPSCALE, H_DEADZONE, H_STARTMENU,
   C_ALTERNATE, C_EVERYFRAME, C_BILINEAR, C_BICUBIC,
   // tasm-nx (2026-12-10)
-  T_CITYDENSITY, H_CITYDENSITY, T_CITYDETAIL, H_CITYDETAIL,
+  T_CITYDENSITY, H_CITYDENSITY, T_CITYDETAIL, H_CITYDETAIL, T_DOF, H_DOF,
   kMenuTextCount
 };
 
@@ -108,6 +108,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "People and cars in the city, against the Xbox 360 (100 %). Lower is faster: the game's main thread is the city's limit. Taken when an area of the city loads. Auto: lowered only while frames are slow.",
         "City detail distance",
         "How far the city keeps its buildings in full detail, against the Xbox 360 (100 %). Auto lowers it only while frames are slow and the crowds are already at their lowest. Lower is faster; far buildings look coarser. Taken when an area of the city loads.",
+        "Depth of field",
+        "The blur of what is away from the camera's focus, cutscenes included. Off: sharper backgrounds and less GPU time.",
     },
     {  // French
         "Paramètres", "Succès", "Commandes J%d",
@@ -178,6 +180,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Piétons et voitures en ville, par rapport à la Xbox 360 (100 %). Plus bas est plus rapide : le fil principal du jeu limite la ville. Appliqué au chargement d'une zone de la ville. Auto : baissé seulement quand les images sont lentes.",
         "Distance de détail de la ville",
         "Distance à laquelle la ville garde ses bâtiments en pleine qualité, par rapport à la Xbox 360 (100 %). Auto ne la baisse que lorsque les images sont lentes et que la foule est déjà au minimum. Plus bas est plus rapide ; les bâtiments lointains sont plus grossiers. Appliqué au chargement d'une zone de la ville.",
+        "Profondeur de champ",
+        "Le flou de ce qui est loin de la mise au point de la caméra, cinématiques comprises. Désactivé : arrière-plans plus nets et moins de temps GPU.",
     },
     {  // German
         "Einstellungen", "Erfolge", "Steuerung S%d",
@@ -249,6 +253,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Fußgänger und Autos in der Stadt, gemessen an der Xbox 360 (100 %). Weniger ist schneller: der Haupt-Thread des Spiels begrenzt die Stadt. Gilt ab dem Laden eines Stadtgebiets. Auto: nur gesenkt, wenn die Bilder langsam sind.",
         "Detailentfernung der Stadt",
         "Wie weit die Stadt ihre Gebäude in voller Qualität zeigt, gemessen an der Xbox 360 (100 %). Auto senkt sie nur, wenn die Bilder langsam sind und die Passanten schon am wenigsten sind. Weniger ist schneller; ferne Gebäude wirken gröber. Gilt ab dem Laden eines Stadtgebiets.",
+        "Tiefenschärfe",
+        "Die Unschärfe außerhalb des Kamerafokus, auch in Zwischensequenzen. Aus: schärfere Hintergründe und weniger GPU-Zeit.",
     },
     {  // Italian
         "Impostazioni", "Obiettivi", "Comandi G%d",
@@ -320,6 +326,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Pedoni e auto in città, rispetto a Xbox 360 (100 %). Meno è più veloce: il thread principale del gioco limita la città. Applicato al caricamento di una zona della città. Auto: ridotto solo quando i fotogrammi sono lenti.",
         "Distanza dei dettagli della città",
         "Fin dove la città mostra gli edifici a piena qualità, rispetto a Xbox 360 (100 %). Auto la riduce solo quando i fotogrammi sono lenti e la folla è già al minimo. Meno è più veloce; gli edifici lontani appaiono più grezzi. Applicato al caricamento di una zona della città.",
+        "Profondità di campo",
+        "La sfocatura di ciò che è fuori dal fuoco della telecamera, filmati compresi. Disattivata: sfondi più nitidi e meno tempo GPU.",
     },
     {  // Spanish
         "Ajustes", "Logros", "Controles J%d",
@@ -390,6 +398,8 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Peatones y coches en la ciudad, respecto a Xbox 360 (100 %). Menos es más rápido: el hilo principal del juego limita la ciudad. Se aplica al cargar una zona de la ciudad. Auto: se reduce solo cuando los fotogramas van lentos.",
         "Distancia de detalle de la ciudad",
         "Hasta dónde la ciudad muestra los edificios con todo detalle, respecto a Xbox 360 (100 %). Auto la reduce solo cuando los fotogramas van lentos y la gente ya está al mínimo. Menos es más rápido; los edificios lejanos se ven más toscos. Se aplica al cargar una zona de la ciudad.",
+        "Profundidad de campo",
+        "El desenfoque de lo que está fuera del foco de la cámara, cinemáticas incluidas. Desactivada: fondos más nítidos y menos tiempo de GPU.",
     },
     {  // Polish
         "Ustawienia", "Osiągnięcia", "Sterowanie G%d",

@@ -205,10 +205,13 @@ void DensityFrame(uint8_t *base, Clock::time_point now, double ema) {
 void DetailFrame(uint8_t *base, Clock::time_point now, double ema, int pct);
 }  // namespace
 
+void TasmGpuFrame();
+
 void TasmCityLifeBase(uint8_t *base) { g_base.store(base, std::memory_order_relaxed); }
 
 namespace renut::frame_stats {
 void TasmCityLifeFrame() {
+  TasmGpuFrame();  // src/cpu/tasm_gpu_test.cpp
   uint8_t *const base = g_base.load(std::memory_order_relaxed);
   if (!base) return;  // no city yet
   const auto now = Clock::now();

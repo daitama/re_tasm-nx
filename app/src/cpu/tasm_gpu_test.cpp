@@ -24,6 +24,15 @@ REXCVAR_DEFINE_INT32(tasm_skip_ps_period_s, 0, "TASM",
 
 uint32_t TasmCityDetailCalls();
 
+// tasm-nx (2026-12-10, the user: an option to turn the depth of field off; notes 62). The game's bokeh depth of field
+// (its shaders' names in the image: PostFXBokehMask, NearSource, FarSource, MaskExpandVer / Hor, Blur_MaskRed, Blur,
+// BokehBlend) is seven draws at half and quarter size after the scene's opaque lighting, then the blend over the scene
+// (A15D4347, test 15b about 2.4 ms with their resolves). Off: the seven are left out, and the blend when it follows them
+// (the same blend shader draws once in a small target early in the frame, without them, and is kept there).
+REXCVAR_DEFINE_BOOL(tasm_dof, true, "TASM",
+                    "The game's depth of field (the blur away from the camera's focus). Off: sharper backgrounds, less GPU "
+                    "time");
+
 namespace {
 struct Skip {
   std::vector<uint64_t> hashes;
@@ -56,13 +65,45 @@ int64_t NowMs() {
 }
 }  // namespace
 
+namespace {
+constexpr uint64_t kDofChain[] = {0xA9ECAF8BF0840090ull, 0xD994F42D835440CFull, 0x1C149B5AD8B9021Cull, 0xC5637BDF1FA84709ull,
+                                  0xEF7093D365D42C79ull, 0xC92DA48FE61C53E8ull, 0xDF8E07F47FF05097ull};
+constexpr uint64_t kDofBlend = 0xA15D4347218CCF32ull;
+bool g_dof_chain_left = false;  // the render thread's: the chain was left out, its blend is next
+std::atomic<uint32_t> g_dof_logged{0};
+bool InChain(uint64_t h) {
+  for (const uint64_t c : kDofChain)
+    if (c == h) return true;
+  return false;
+}
+// The whole path's answer for one of the depth of field's draws (tasm_dof off).
+bool DofLeaveOut(uint64_t h) {
+  if (InChain(h)) {
+    g_dof_chain_left = true;
+    return true;
+  }
+  if (h == kDofBlend && g_dof_chain_left) {
+    g_dof_chain_left = false;
+    if (g_dof_logged.fetch_add(1, std::memory_order_relaxed) == 0)
+      REXLOG_INFO("[tasm] depth of field left out (tasm_dof off)");
+    return true;
+  }
+  return false;
+}
+}  // namespace
+
 namespace banjo::renut_gpu {
+bool g_tasm_dof_off = false;
+
+bool TasmDofShader(uint64_t ps_hash) { return ps_hash == kDofBlend || InChain(ps_hash); }
+
 bool TasmSkipPsOn() {
   static const bool on = !Config().hashes.empty();
   return on;
 }
 
 bool TasmSkipPs(uint64_t ps_hash) {
+  if (g_tasm_dof_off && TasmDofShader(ps_hash)) return DofLeaveOut(ps_hash);
   const Skip &s = Config();
   if (s.hashes.empty()) return false;
   if (!s.period) {
@@ -87,3 +128,6 @@ bool TasmSkipPs(uint64_t ps_hash) {
   return index > 0 && s.hashes[index - 1] == ps_hash;
 }
 }  // namespace banjo::renut_gpu
+
+// At every game frame (src/cpu/tasm_city_life.cpp's TasmCityLifeFrame): the option as it is now.
+void TasmGpuFrame() { banjo::renut_gpu::g_tasm_dof_off = !REXCVAR_GET(tasm_dof); }

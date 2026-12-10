@@ -579,6 +579,9 @@ uint64_t PmullHash(const void *data, size_t size, uint64_t seed);
 // draws are left out now.
 bool TasmSkipPsOn();
 bool TasmSkipPs(uint64_t ps_hash);
+// tasm_dof off (set at every game frame): the depth of field's draws go the whole path, which leaves them out.
+extern bool g_tasm_dof_off;
+bool TasmDofShader(uint64_t ps_hash);  // one of them (no state)
 
 inline uint64_t ContentHash64(const void *data, size_t size, uint64_t seed = 0) {
   if (g_pmull_hash)
