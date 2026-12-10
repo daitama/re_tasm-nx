@@ -23,10 +23,16 @@ SPOTS = [
     ('sub_8298F190', '\tcr6.compare<int32_t>(l_r7.s32, 4, xer);',
      ' { extern void TasmCityDetail(uint8_t*, uint32_t, double*, double*, double*, double*); '
      'TasmCityDetail(base, l_r3.u32, &l_f9.f64, &l_f13.f64, &l_f12.f64, &l_f11.f64); }'),
-    # The control maps (src/cpu/tasm_menu_buttons.cpp): A selects and B goes back in the menus. sub_8249EC00 (the Wii U's
-    # InputManager::ApplyInputMap) binds a map's 44 entries; r3: the map (a preset, or a player's own copy).
-    ('sub_8249EC00', '\tl_r10.u64 = ((uint32_t)(l_r4.u32 << 2));',
-     ' { extern void TasmMenuButtons(uint8_t*, uint32_t); TasmMenuButtons(base, l_r3.u32); }'),
+    # The menus' buttons (src/cpu/tasm_menu_buttons.cpp): A selects and B goes back. The input API's readers of a logic
+    # input (r3: the input; GetInput, IsInputDown, IsInputUp, the delta), at their first line.
+    ('sub_827AB890', '\tr11.s64 = -2100035584;',
+     ' { extern uint32_t TasmMenuInput(uint32_t); ctx.r3.u64 = TasmMenuInput(ctx.r3.u32); }'),
+    ('sub_827AB8C8', '\tr11.s64 = -2100035584;',
+     ' { extern uint32_t TasmMenuInput(uint32_t); ctx.r3.u64 = TasmMenuInput(ctx.r3.u32); }'),
+    ('sub_827ABCC0', '\tr11.s64 = -2100035584;',
+     ' { extern uint32_t TasmMenuInput(uint32_t); ctx.r3.u64 = TasmMenuInput(ctx.r3.u32); }'),
+    ('sub_827ABD20', '\tr11.s64 = -2100035584;',
+     ' { extern uint32_t TasmMenuInput(uint32_t); ctx.r3.u64 = TasmMenuInput(ctx.r3.u32); }'),
 ]
 
 # The renderer's reads of the camera's post effect switches (src/cpu/tasm_gpu_test.cpp TasmPostFxFlags): every 32-bit
