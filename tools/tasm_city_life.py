@@ -34,13 +34,16 @@ SPOTS = [
 PFX_FUNCS = {'sub_8282E378': 392, 'sub_8282C428': 392, 'sub_82843338': 392, 'sub_82840B58': 892,
              'sub_8283C228': 892}
 PFX_TAIL = ' { extern uint32_t TasmPostFxFlags(uint32_t); %s.u64 = TasmPostFxFlags(%s.u32); }' + MARK.rstrip('\n')
+# In a machine copy (inside its namespace) the call names the global function, declared once above the namespace.
+PFX_HOT_TAIL = ' { %s.u64 = ::TasmPostFxFlags(%s.u32); }' + MARK.rstrip('\n')
+PFX_HOT_DECL = 'extern "C" uint32_t TasmPostFxFlags(uint32_t);' + MARK
 
 
-def pfx(t, off, on):
+def pfx(t, off, on, hot=False):
     rx = re.compile(r'^(\t(\S+)\.u64 = REX_LOAD_D_U32\([^,()]+, %d\);)(.*)$' % off, re.M)
 
     def one(m):
-        tail = PFX_TAIL % (m.group(2), m.group(2))
+        tail = (PFX_HOT_TAIL if hot else PFX_TAIL) % (m.group(2), m.group(2))
         if m.group(3) not in ('', tail):
             sys.exit('tasm_city_life: unexpected text after a load: %r' % m.group(0))
         return m.group(1) + (tail if on else '')
@@ -51,7 +54,7 @@ def pfx_hot(gen, on):
     for path in sorted(glob.glob(os.path.join(gen, 'hot', 'n_*.h'))):
         with open(path, encoding='utf-8', newline='') as f:
             text = f.read()
-        new = text
+        new = text.replace(PFX_HOT_DECL, '')
         for name, off in PFX_FUNCS.items():
             head = re.compile(r'^[^\n;]*\b[fo]_%s\(PPCContext[^\n;]*\{\n' % name, re.M)
             pos = 0
@@ -60,8 +63,11 @@ def pfx_hot(gen, on):
                 if not m:
                     break
                 end = new.index('\n}\n', m.end())
-                new = new[:m.end()] + pfx(new[m.end():end], off, on) + new[end:]
+                new = new[:m.end()] + pfx(new[m.end():end], off, on, True) + new[end:]
                 pos = new.index('\n}\n', m.end()) + 3
+        if '::TasmPostFxFlags(' in new:
+            at = new.index('namespace banjo::hot::')
+            new = new[:at] + PFX_HOT_DECL + new[at:]
         if new != text:
             with open(path, 'w', encoding='utf-8', newline='') as f:
                 f.write(new)
