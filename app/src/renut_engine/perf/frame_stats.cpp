@@ -444,4 +444,13 @@ PacingSnapshot GetPacingSnapshot() {
   return out;
 }
 
+// tasm-nx (2026-12-11, console test 17b): the last game frame's longest render thread and GPU frames, for the city's
+// Auto (src/cpu/tasm_city_life.cpp, called at the top of OnGameFrame, before the two start again).
+void TasmRenderGpuMs(double& render, double& gpu) {
+  State& s = S();
+  std::lock_guard lock(s.mutex);
+  render = s.frame_render;
+  gpu = s.frame_gpu;
+}
+
 }  // namespace renut::frame_stats

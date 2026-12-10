@@ -102,10 +102,15 @@ namespace {
 constexpr uint32_t kLimits = 0x82EFC63Cu;
 std::atomic<uint8_t *> g_base{nullptr};
 using Clock = std::chrono::steady_clock;
-struct Frames {  // the game's frame time, smoothed
-  double ema_ms = 33.3;
+struct Frames {  // the game's frame time, smoothed; the render thread's and the GPU's too
+  double ema_ms = 33.3, render_ms = 0.0, gpu_ms = 0.0;
   Clock::time_point last{};
 } g_frames;
+// 2026-12-11 (console test 17b, notes 69): with the crowds lowered the game thread was no longer the city's limit; the
+// port's render thread was (36 ms a frame, about 8.6 us a draw, over the GPU in 68 % of the heavy windows). Fewer
+// people takes little off it; a shorter detail distance (fewer tiles drawn in detail) does. So while the render thread
+// is the slower of the two and over a frame's time, Auto lowers the detail first and the crowds only after it.
+bool RenderBound() { return g_frames.render_ms > 32.0 && g_frames.render_ms > g_frames.gpu_ms + 1.0; }
 struct Auto {
   bool active = false;
   uint32_t wanted[2] = {}, written[2] = {};
@@ -128,6 +133,8 @@ struct Detail {
 } g_detail;
 constexpr uint32_t kEntrySize = 56, kEntryFirst = 44;
 constexpr int kDetailLowest = 60;
+// The detail Auto's scale, for DensityFrame; 0 while it cannot move (no area, or set by hand).
+std::atomic<int> g_detail_scale{0};
 
 uint32_t Bits(float f) {
   uint32_t u;
@@ -182,14 +189,16 @@ void DensityFrame(uint8_t *base, Clock::time_point now, double ema) {
   if (now - a.step >= std::chrono::milliseconds(500)) {
     a.step = now;
     const int before = a.scale;
-    if (ema > 36.0) a.scale = std::max(50, a.scale - 5);
+    // The render thread the limit: the crowds wait until the detail is as low as it goes (DetailFrame).
+    const bool detail_first = RenderBound() && g_detail_scale.load(std::memory_order_relaxed) > kDetailLowest;
+    if (ema > 36.0 && !detail_first) a.scale = std::max(50, a.scale - 5);
     else if (ema < 34.5) a.scale = std::min(100, a.scale + 5);
     if (a.scale != before) {
       changed = true;
       const uint32_t n = a.logged++;
       if (n < 24 || (n & 127) == 0)
-        REXLOG_INFO("[tasm] city life auto: {} % (frames {:.1f} ms; limits {} / {})", a.scale, ema, a.wanted[0],
-                    a.wanted[1]);
+        REXLOG_INFO("[tasm] city life auto: {} % (frames {:.1f} ms; render thread {:.1f}, GPU {:.1f}; limits {} / {})",
+                    a.scale, ema, g_frames.render_ms, g_frames.gpu_ms, a.wanted[0], a.wanted[1]);
     }
   }
   if (!changed) return;
@@ -201,7 +210,8 @@ void DensityFrame(uint8_t *base, Clock::time_point now, double ema) {
 }
 
 // Slower than the crowds (a tile's detail changing means streaming), and only once the crowds are as low as they go
-// (or set by hand): 10 % every 2 s, to 60 %; back up while frames are fast.
+// (or set by hand), or first while the render thread is the limit (RenderBound): 10 % every 2 s, to 60 %; back up
+// while frames are fast.
 void DetailFrame(uint8_t *base, Clock::time_point now, double ema, int pct);
 }  // namespace
 
@@ -210,6 +220,7 @@ void TasmGpuFrame();
 void TasmCityLifeBase(uint8_t *base) { g_base.store(base, std::memory_order_relaxed); }
 
 namespace renut::frame_stats {
+void TasmRenderGpuMs(double &render, double &gpu);  // renut_engine/perf/frame_stats.cpp
 void TasmCityLifeFrame() {
   TasmGpuFrame();  // src/cpu/tasm_gpu_test.cpp
   uint8_t *const base = g_base.load(std::memory_order_relaxed);
@@ -218,7 +229,13 @@ void TasmCityLifeFrame() {
   Frames &f = g_frames;
   if (f.last != Clock::time_point{}) {
     const double ms = std::chrono::duration<double, std::milli>(now - f.last).count();
-    if (ms < 500.0) f.ema_ms += (ms - f.ema_ms) * 0.1;  // a load's pause is not a frame
+    if (ms < 500.0) {  // a load's pause is not a frame
+      f.ema_ms += (ms - f.ema_ms) * 0.1;
+      double render = 0.0, gpu = 0.0;
+      TasmRenderGpuMs(render, gpu);
+      f.render_ms += (render - f.render_ms) * 0.1;
+      f.gpu_ms += (gpu - f.gpu_ms) * 0.1;
+    }
   }
   f.last = now;
   DensityFrame(base, now, f.ema_ms);
@@ -240,6 +257,7 @@ std::atomic<uint32_t> g_detail_calls{0};
 void DetailFrame(uint8_t *base, Clock::time_point now, double ema, int pct) {
   Detail &d = g_detail;
   std::lock_guard<std::mutex> hold(d.lock);
+  if (!d.valid || pct != 0) g_detail_scale.store(0, std::memory_order_relaxed);
   if (!d.valid) return;
   if (pct != 0) {  // Auto left: the game's distances back (taken again at the next load in any case)
     if (d.applied != 100) WriteDetail(base, d, 100);
@@ -248,16 +266,19 @@ void DetailFrame(uint8_t *base, Clock::time_point now, double ema, int pct) {
   }
   if (now - d.step < std::chrono::seconds(2)) return;
   d.step = now;
-  const bool crowds_low = REXCVAR_GET(tasm_city_density) != 0 || (g_auto.active && g_auto.scale <= 50);
+  const bool crowds_low =
+      REXCVAR_GET(tasm_city_density) != 0 || (g_auto.active && g_auto.scale <= 50) || RenderBound();
   const int before = d.scale;
   if (ema > 36.0 && crowds_low) d.scale = std::max(kDetailLowest, d.scale - 10);
   else if (ema < 34.5) d.scale = std::min(100, d.scale + 10);
+  g_detail_scale.store(d.scale, std::memory_order_relaxed);
   if (d.scale == d.applied) return;
   WriteDetail(base, d, d.scale);
   if (d.scale != before) {
     const uint32_t n = d.logged++;
     if (n < 24 || (n & 127) == 0)
-      REXLOG_INFO("[tasm] city detail auto: {} % (frames {:.1f} ms){}", d.scale, ema, d.valid ? "" : "; area gone");
+      REXLOG_INFO("[tasm] city detail auto: {} % (frames {:.1f} ms; render thread {:.1f}, GPU {:.1f}){}", d.scale, ema,
+                  g_frames.render_ms, g_frames.gpu_ms, d.valid ? "" : "; area gone");
   }
 }
 }  // namespace
