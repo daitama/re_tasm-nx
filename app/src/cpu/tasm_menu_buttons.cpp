@@ -16,6 +16,7 @@
 // (input_xbox_layout; by letter the Switch's A already is the game's A). Inputs 44 and up (the game's controls) are
 // never touched.
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 
@@ -55,4 +56,27 @@ extern "C" uint32_t TasmMenuInput(uint32_t input) {
   const Pair &p = Inputs();
   if (!p.ok) return input;
   return input == p.one ? p.two : input == p.two ? p.one : input;
+}
+
+// The menus' button icons. The prompt texts name a tag (\MENUSELECT\, \MENUBACK\), and a table in the image (75 tags
+// at 0x82C96260, 60 bytes each: the name, 20 wide characters, then the logic input) gives each tag its input.
+// sub_8249E528 (the input manager's tag refresh, a slot of its vtable at 0x820A5AB8) asks for the icon of each tag's
+// input and hands it to the text manager (SetTagValue). TasmMenuInput is also called there, on the input it reads
+// (tools/tasm_city_life.py), so \MENUSELECT\ shows the icon of the button that now selects. TasmMenuTagSeen (at the
+// loop's second half, r31 = the tag's icon text at +44) logs the icons of the menu tags once per refresh.
+extern "C" void TasmMenuTagSeen(uint8_t *base, uint32_t icon) {
+  static const struct { uint32_t entry; const char *name; } kTags[] = {
+      {0x82C96260 + 10 * 60, "MENUSELECT"}, {0x82C96260 + 11 * 60, "MENUBACK"}, {0x82C96260 + 12 * 60, "MENUCANCEL"}};
+  for (const auto &t : kTags) {
+    if (icon != t.entry + 44) continue;
+    std::string s;
+    for (uint32_t i = 0; i < 8; ++i) {
+      const uint16_t c = uint16_t(base[icon + 2 * i] << 8 | base[icon + 2 * i + 1]);
+      if (!c) break;
+      char buf[8];
+      std::snprintf(buf, sizeof(buf), "%s%04X", s.empty() ? "" : " ", c);
+      s += buf;
+    }
+    REXLOG_INFO("[tasm] menu buttons: tag {} shows {}", t.name, s.empty() ? std::string("nothing") : s);
+  }
 }

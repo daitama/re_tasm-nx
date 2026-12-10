@@ -33,6 +33,11 @@ SPOTS = [
      ' { extern uint32_t TasmMenuInput(uint32_t); ctx.r3.u64 = TasmMenuInput(ctx.r3.u32); }'),
     ('sub_827ABD20', '\tr11.s64 = -2100035584;',
      ' { extern uint32_t TasmMenuInput(uint32_t); ctx.r3.u64 = TasmMenuInput(ctx.r3.u32); }'),
+    # Their icons: the input manager's tag refresh reads each prompt tag's input (r5) and asks for its button's icon.
+    ('sub_8249E528', '\tctx.r5.u64 = REX_LOAD_D_U32(r31.u32, -4);',
+     ' { extern uint32_t TasmMenuInput(uint32_t); ctx.r5.u64 = TasmMenuInput(ctx.r5.u32); }'),
+    ('sub_8249E528', 'loc_8249E578:',
+     ' { extern void TasmMenuTagSeen(uint8_t*, uint32_t); TasmMenuTagSeen(base, r31.u32); }'),
 ]
 
 # The renderer's reads of the camera's post effect switches (src/cpu/tasm_gpu_test.cpp TasmPostFxFlags): every 32-bit
