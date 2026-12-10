@@ -41,7 +41,7 @@ void Store(uint8_t *base, uint32_t at, uint32_t v) {
 }
 }  // namespace
 
-void TasmMenuButtons(uint8_t *base, uint32_t preset) {
+extern "C" void TasmMenuButtons(uint8_t *base, uint32_t preset) {
   static uint32_t logged = 0;
   if (preset != kPresets && preset != kPresets + kPresetSize) {
     if (logged++ < 4) REXLOG_WARN("[tasm] menu buttons: preset {:#x} is not one of the two known ones; left", preset);
