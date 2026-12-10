@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""tasm-nx (2026-12-10, the city's frame rate): fewer people and cars in the city, and a shorter detail distance of its
-tiles. The calls of app/src/cpu/tasm_city_life.cpp (which says what and why) in the generated code.
+"""tasm-nx (2026-12-10, the city's frame rate): fewer people and cars in the city, a shorter detail distance of its
+tiles, and the options for the game's post effects. The calls of app/src/cpu/tasm_city_life.cpp and tasm_gpu_test.cpp
+(which say what and why) in the generated code.
 
   python tools/tasm_city_life.py --gen app/generated --guard | --restore
 --guard is one of the last steps of post_codegen.py, --restore one of the first. Each call sits on an existing line,
 which ends in the mark: no line is added, so the PGO profile (each function keyed by its line) still fits the file."""
 import argparse
+import glob
+import os
+import re
 import sys
 
 from tasm_job_queue import edit
@@ -19,20 +23,49 @@ SPOTS = [
     ('sub_8298F190', '\tcr6.compare<int32_t>(l_r7.s32, 4, xer);',
      ' { extern void TasmCityDetail(uint8_t*, uint32_t, double*, double*, double*, double*); '
      'TasmCityDetail(base, l_r3.u32, &l_f9.f64, &l_f13.f64, &l_f12.f64, &l_f11.f64); }'),
-    # The renderer's reads of the camera's post effect switches (src/cpu/tasm_gpu_test.cpp TasmPostFxFlags).
-    ('sub_8282E378', '\tr11.u64 = REX_LOAD_D_U32(ctx.r4.u32, 392);',
-     ' { extern uint32_t TasmPostFxFlags(uint32_t); r11.u64 = TasmPostFxFlags(r11.u32); }'),
-    ('sub_8282C428', '\tr11.u64 = REX_LOAD_D_U32(ctx.r4.u32, 392);',
-     ' { extern uint32_t TasmPostFxFlags(uint32_t); r11.u64 = TasmPostFxFlags(r11.u32); }'),
-    ('sub_82843338', '\tr29.u64 = REX_LOAD_D_U32(r25.u32, 392);',
-     ' { extern uint32_t TasmPostFxFlags(uint32_t); r29.u64 = TasmPostFxFlags(r29.u32); }'),
-    # The renderer's copy of the camera's post block for the frame (its switches at +16), which the opaque post effects
-    # (sub_8282DA90: SSAO when 0x10000) and the composite read.
-    ('sub_8283C228', '\tctx.r10.u64 = REX_LOAD_D_U32(ctx.r9.u32, 892);',
-     ' { extern uint32_t TasmPostFxFlags(uint32_t); ctx.r10.u64 = TasmPostFxFlags(ctx.r10.u32); }'),
-    ('sub_82840B58', '\tctx.r10.u64 = REX_LOAD_D_U32(r11.u32, 892);',
-     ' { extern uint32_t TasmPostFxFlags(uint32_t); ctx.r10.u64 = TasmPostFxFlags(ctx.r10.u32); }'),
 ]
+
+# The renderer's reads of the camera's post effect switches (src/cpu/tasm_gpu_test.cpp TasmPostFxFlags): every 32-bit
+# load of the word in these functions (the camera +892, or +392 of its post block), in the generated function and in
+# its machine copies (app/generated/hot: the f_ and o_ bodies, also where a copy sits inside another function's copy).
+# sub_8283C228 makes the frame's copy of the post block (the switches at +16) that the opaque post effects read
+# (sub_8282DA90: SSAO only with 0x10000). The copies lose the calls when they are made again: tasm_patched.h names
+# these functions, so the next copies leave them out.
+PFX_FUNCS = {'sub_8282E378': 392, 'sub_8282C428': 392, 'sub_82843338': 392, 'sub_82840B58': 892,
+             'sub_8283C228': 892}
+PFX_TAIL = ' { extern uint32_t TasmPostFxFlags(uint32_t); %s.u64 = TasmPostFxFlags(%s.u32); }' + MARK.rstrip('\n')
+
+
+def pfx(t, off, on):
+    rx = re.compile(r'^(\t(\S+)\.u64 = REX_LOAD_D_U32\([^,()]+, %d\);)(.*)$' % off, re.M)
+
+    def one(m):
+        tail = PFX_TAIL % (m.group(2), m.group(2))
+        if m.group(3) not in ('', tail):
+            sys.exit('tasm_city_life: unexpected text after a load: %r' % m.group(0))
+        return m.group(1) + (tail if on else '')
+    return rx.sub(one, t)
+
+
+def pfx_hot(gen, on):
+    for path in sorted(glob.glob(os.path.join(gen, 'hot', 'n_*.h'))):
+        with open(path, encoding='utf-8', newline='') as f:
+            text = f.read()
+        new = text
+        for name, off in PFX_FUNCS.items():
+            head = re.compile(r'^[^\n;]*\b[fo]_%s\(PPCContext[^\n;]*\{\n' % name, re.M)
+            pos = 0
+            while True:
+                m = head.search(new, pos)
+                if not m:
+                    break
+                end = new.index('\n}\n', m.end())
+                new = new[:m.end()] + pfx(new[m.end():end], off, on) + new[end:]
+                pos = new.index('\n}\n', m.end()) + 3
+        if new != text:
+            with open(path, 'w', encoding='utf-8', newline='') as f:
+                f.write(new)
+            print('post effects in %s: %s' % (os.path.basename(path), 'written' if on else 'restored'))
 
 
 def strip(t, line, call):
@@ -58,3 +91,6 @@ if __name__ == '__main__':
             edit(a.gen, name, lambda t, l=line, c=call: put(strip(t, l, c), l, c))
         else:
             edit(a.gen, name, lambda t, l=line, c=call: strip(t, l, c))
+    for name, off in PFX_FUNCS.items():
+        edit(a.gen, name, lambda t, o=off: pfx(t, o, a.guard))
+    pfx_hot(a.gen, a.guard)
