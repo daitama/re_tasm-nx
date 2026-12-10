@@ -19,6 +19,15 @@ SPOTS = [
     ('sub_8298F190', '\tcr6.compare<int32_t>(l_r7.s32, 4, xer);',
      ' { extern void TasmCityDetail(uint8_t*, uint32_t, double*, double*, double*, double*); '
      'TasmCityDetail(base, l_r3.u32, &l_f9.f64, &l_f13.f64, &l_f12.f64, &l_f11.f64); }'),
+    # The renderer's reads of the camera's post effect switches (src/cpu/tasm_gpu_test.cpp TasmPostFxFlags).
+    ('sub_8282E378', '\tr11.u64 = REX_LOAD_D_U32(ctx.r4.u32, 392);',
+     ' { extern uint32_t TasmPostFxFlags(uint32_t); r11.u64 = TasmPostFxFlags(r11.u32); }'),
+    ('sub_8282C428', '\tr11.u64 = REX_LOAD_D_U32(ctx.r4.u32, 392);',
+     ' { extern uint32_t TasmPostFxFlags(uint32_t); r11.u64 = TasmPostFxFlags(r11.u32); }'),
+    ('sub_82843338', '\tr29.u64 = REX_LOAD_D_U32(r25.u32, 392);',
+     ' { extern uint32_t TasmPostFxFlags(uint32_t); r29.u64 = TasmPostFxFlags(r29.u32); }'),
+    ('sub_82840B58', '\tctx.r10.u64 = REX_LOAD_D_U32(r11.u32, 892);',
+     ' { extern uint32_t TasmPostFxFlags(uint32_t); ctx.r10.u64 = TasmPostFxFlags(ctx.r10.u32); }'),
 ]
 
 

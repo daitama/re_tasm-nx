@@ -427,8 +427,9 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   add(T_CITYDETAIL, "tasm_city_detail", false,
       {C("100 %", "100", "100"), C("Auto", "0", "0"), C("75 %", "75", "75"), C("50 %", "50", "50")}, 1,
       Tr(H_CITYDETAIL));
-  // tasm-nx (2026-12-10, notes 62): tasm_dof (src/cpu/tasm_gpu_test.cpp), taken at the next frame.
+  // tasm-nx (2026-12-10, notes 66): the game's own post effect switches (src/cpu/tasm_gpu_test.cpp), at the next frame.
   add(T_DOF, "tasm_dof", false, on_off(), 0, Tr(H_DOF));
+  add(T_MOTIONBLUR, "tasm_motion_blur", false, on_off(), 0, Tr(H_MOTIONBLUR));
   // tasm-nx (2026-12-08): no MSAA row (the game resolves its G-buffer, and the 4 GB console has no memory for it).
   // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
   // reccomended to be left on").
