@@ -17,18 +17,25 @@
 // the input manager copies it: entries 34 and 35 swap their button when the face buttons are by position
 // (input_xbox_layout; by letter the Switch's A already is the game's A) and input_nintendo_menus is on.
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <string>
+#include <vector>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
 
 REXCVAR_DECLARE(bool, input_xbox_layout);     // sdk/src/input/switch/switch_input_driver.cpp
 REXCVAR_DECLARE(bool, input_nintendo_menus);  // sdk/src/ui/window_switch.cpp (the port's own menus there)
+REXCVAR_DEFINE_STRING(tasm_menu_swap_entries, "34,35", "TASM",
+                      "Diagnostics: the control presets' entries (0-43, or 'all') whose two buttons in "
+                      "tasm_menu_swap_buttons are exchanged for input_nintendo_menus; read at each preset load");
+REXCVAR_DEFINE_STRING(tasm_menu_swap_buttons, "1,2", "TASM",
+                      "Diagnostics: the two engine button numbers exchanged in tasm_menu_swap_entries");
 
 namespace {
-constexpr uint32_t kPresets = 0x82CACB88u, kPresetSize = 44 * 112, kEntry = 112;
-constexpr uint32_t kMenuSelect = 34, kMenuBack = 35;  // the presets' entries for ButtonMenuSelect and ButtonMenuBack
-constexpr uint32_t kButtonA = 1, kButtonB = 2;
+constexpr uint32_t kPresets = 0x82CACB88u, kPresetSize = 44 * 112, kEntry = 112, kEntries = 44;
+constexpr uint32_t kBindings[4] = {4, 28 + 4, 56 + 4, 84 + 4};  // each entry's button words (the first and three more)
 
 uint32_t Load(const uint8_t *base, uint32_t at) {
   uint32_t v;
@@ -39,6 +46,24 @@ void Store(uint8_t *base, uint32_t at, uint32_t v) {
   v = __builtin_bswap32(v);
   std::memcpy(base + at, &v, 4);
 }
+std::vector<int> Numbers(const std::string &s) {
+  std::vector<int> out;
+  const char *p = s.c_str();
+  while (*p) {
+    char *end;
+    const long v = std::strtol(p, &end, 10);
+    if (end == p) {
+      ++p;
+      continue;
+    }
+    out.push_back(int(v));
+    p = end;
+  }
+  return out;
+}
+// The presets as the disc has them, taken the first time each is seen (the writes below are undone from these).
+uint32_t g_game[2][kEntries][4];
+bool g_taken[2] = {};
 }  // namespace
 
 extern "C" void TasmMenuButtons(uint8_t *base, uint32_t preset) {
@@ -47,22 +72,41 @@ extern "C" void TasmMenuButtons(uint8_t *base, uint32_t preset) {
     if (logged++ < 4) REXLOG_WARN("[tasm] menu buttons: preset {:#x} is not one of the two known ones; left", preset);
     return;
   }
-  const uint32_t select = preset + kMenuSelect * kEntry + 4, back = preset + kMenuBack * kEntry + 4;
-  const uint32_t now_select = Load(base, select), now_back = Load(base, back);
-  if (Load(base, select - 4) != 1 || Load(base, back - 4) != 1 ||
-      !((now_select == kButtonA && now_back == kButtonB) || (now_select == kButtonB && now_back == kButtonA))) {
-    if (logged++ < 4)
-      REXLOG_WARN("[tasm] menu buttons: preset {:#x} holds {} / {} for select / back, not A and B; left", preset,
-                  now_select, now_back);
-    return;
+  const int which = int((preset - kPresets) / kPresetSize);
+  if (!g_taken[which]) {
+    for (uint32_t e = 0; e < kEntries; ++e)
+      for (int b = 0; b < 4; ++b) g_game[which][e][b] = Load(base, preset + e * kEntry + kBindings[b]);
+    g_taken[which] = true;
   }
   const bool nintendo = REXCVAR_GET(input_nintendo_menus) && REXCVAR_GET(input_xbox_layout);
-  const uint32_t want = nintendo ? kButtonB : kButtonA;  // the game's B is the Switch's A, by position
-  if (now_select != want) {
-    Store(base, select, want);
-    Store(base, back, want == kButtonA ? kButtonB : kButtonA);
+  const std::string list = REXCVAR_GET(tasm_menu_swap_entries);
+  std::vector<int> entries;
+  if (list == "all") {
+    for (uint32_t e = 0; e < kEntries; ++e) entries.push_back(int(e));
+  } else {
+    entries = Numbers(list);
+  }
+  const std::vector<int> pair = Numbers(REXCVAR_GET(tasm_menu_swap_buttons));
+  const uint32_t one = pair.size() == 2 ? uint32_t(pair[0]) : 1u, two = pair.size() == 2 ? uint32_t(pair[1]) : 2u;
+  bool swap[kEntries] = {};
+  if (nintendo)
+    for (int e : entries)
+      if (e >= 0 && e < int(kEntries)) swap[e] = true;
+  int changed = 0;
+  for (uint32_t e = 0; e < kEntries; ++e) {
+    for (int b = 0; b < 4; ++b) {
+      const uint32_t game = g_game[which][e][b];
+      uint32_t want = game;
+      // A binding of the pad (device 1) only: an empty one is all zeros.
+      if (Load(base, preset + e * kEntry + kBindings[b] - 4) != 1) continue;
+      if (swap[e] && game == one) want = two;
+      else if (swap[e] && game == two) want = one;
+      const uint32_t at = preset + e * kEntry + kBindings[b];
+      if (Load(base, at) != want) Store(base, at, want);
+      changed += want != game;
+    }
   }
   if (logged++ < 8)
-    REXLOG_INFO("[tasm] menu buttons: preset {} takes {} (select on the game's {})", (preset - kPresets) / kPresetSize,
-                nintendo ? "A select, B back (Nintendo)" : "the game's own", want == kButtonB ? "B" : "A");
+    REXLOG_INFO("[tasm] menu buttons: preset {} takes {} (entries '{}', buttons {} <-> {}: {} bindings changed)", which,
+                nintendo ? "A select, B back (Nintendo)" : "the game's own", list, one, two, changed);
 }
