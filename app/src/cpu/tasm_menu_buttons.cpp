@@ -28,14 +28,16 @@
 
 REXCVAR_DECLARE(bool, input_xbox_layout);     // sdk/src/input/switch/switch_input_driver.cpp
 REXCVAR_DECLARE(bool, input_nintendo_menus);  // sdk/src/ui/window_switch.cpp (the port's own menus there)
-REXCVAR_DEFINE_STRING(tasm_menu_swap_inputs, "16:17,17:16,18:16", "TASM",
+REXCVAR_DEFINE_STRING(tasm_menu_swap_inputs, "16:18,17:16,18:16", "TASM",
                       "Diagnostics: the menu inputs (below 44) read in place of others for the Nintendo menu buttons, "
                       "as input:read_instead");
 
 namespace {
 // Each menu input (below 44) and the input read in its place. Select (16) is on the Xbox A, back (17) and cancel (18,
-// the yes/no and choice windows) on the Xbox B: by position the Switch's A is the Xbox B, so select reads 17's button
-// and back and cancel read 16's.
+// the yes/no and choice windows) on the Xbox B: by position the Switch's A is the Xbox B, so select reads the Xbox B's
+// input and back and cancel read 16's. Select reads 18, not 17: the menus' context (4) sets both 17 and 18 with the
+// Xbox B, the apartment's (2) only 18 (17 stays 0 there; tasm_menu_input_log shows it), so 17 left the apartment's
+// objects (wardrobe, door, missions) with no button that selects.
 struct Map {
   uint8_t to[44];
   bool any = false;
