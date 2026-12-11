@@ -138,8 +138,12 @@ static void CaptureDrawIndexBuffer(u32 device, DrawCall &call) {
 
 // void D3DDevice_DrawVertices(D3DDevice*, D3DPRIMITIVETYPE, UINT StartVertex,
 //                             UINT VertexCount) [0x821FB880]
+// tasm-nx (2026-12-11): a character's draw in one of the sun's far shadow cascades is left out (src/cpu/tasm_shadows.cpp).
+extern "C" bool TasmShadowFarSkip(uint32_t device_at, uint32_t count);
 void D3DDevice_DrawVertices_hook(u32 device, u32 primitive, u32 start_vertex, u32 vertex_count) {
   if (!Active())
+    return;
+  if (TasmShadowFarSkip(device, vertex_count)) [[unlikely]]  // tasm-nx (2026-12-11): src/cpu/tasm_shadows.cpp
     return;
   DrawCall call;
   call.primitive = primitive;
@@ -156,6 +160,8 @@ void D3DDevice_DrawVertices_hook(u32 device, u32 primitive, u32 start_vertex, u3
 void D3DDevice_DrawIndexedVertices_hook(u32 device, u32 primitive, u32 base_vertex,
                                         u32 start_index, u32 index_count) {
   if (!Active())
+    return;
+  if (TasmShadowFarSkip(device, index_count)) [[unlikely]]  // tasm-nx (2026-12-11): src/cpu/tasm_shadows.cpp
     return;
   DrawCall call;
   call.primitive = primitive;

@@ -12,10 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
-#include <mutex>
-#include <string>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -32,20 +29,18 @@ REXCVAR_DEFINE_INT32(tasm_shadow_far_interval, 4, "TASM",
                      "With tasm_shadow_far_alternate: each of the sun's two far shadow cascades is drawn once every this "
                      "many frames (2: every other frame, as before; 4: about 400 draws a frame less again in the city)")
     .range(2, 8);
-// And their small casters (tasm_cull.cpp asks TasmShadowFarSmall): a box whose largest half size is under this many
-// metres is left out of a far cascade (60 m and further from the camera). 0: every caster drawn.
-REXCVAR_DEFINE_BOOL(tasm_shadow_far_diag, false, "TASM",
-                    "Diagnostic: the box tests' planes by their distance from the far cascades' views, every 20 s");
-REXCVAR_DEFINE_DOUBLE(tasm_shadow_far_small_m, 1.0, "TASM",
-                      "Objects smaller than this (largest half size, metres) cast no shadow in the sun's two far "
-                      "cascades: people, signs, small props further than some 60 m. 0: all of them");
+// tasm-nx (2026-12-11, option 2 again): the characters' draws (a vertex declaration with blend weights or indices:
+// people, villains, animals) left out of the two far cascades, on the submitter thread between the cascade's begin and
+// end (TasmShadowBegin / TasmShadowEnd), at the D3D draw hooks (renut_engine/gpu/d3d/hooks/draw.cpp): the renderer
+// never sees them, as if the game had not drawn them. Buildings and cars keep their shadows.
+REXCVAR_DEFINE_BOOL(tasm_shadow_far_skip_characters, true, "TASM",
+                    "People and other skinned meshes cast no shadow in the sun's two far cascades (60 m and further)");
 
 namespace {
 constexpr uint32_t kShadow = 640, kShadowSize = 296;
 constexpr uint32_t kKept = kShadow + 5;  // a byte of padding after the quarter's number: 1 = this view is not drawn now
 constexpr uint32_t kMainShadows = 644;   // the camera view's block; the cascades' matrices (transposed) at +112
 constexpr uint32_t kDevice = 0x82DCEC20u;
-constexpr uint32_t kFarPlanesBefore = 668;  // a cascade's culling planes, before its view
 constexpr int kAbTarget = 256;
 
 // As the generated code's REX_RAW_ADDR.
@@ -87,10 +82,6 @@ uint64_t g_setups = 0;
 uint32_t g_frames = 0;
 std::atomic<uint32_t> g_kept{0}, g_drawn{0}, g_moved{0};
 bool g_open_kept = false;  // the submitter's: the cascade it is in is a kept one
-// The far cascades' views being culled this frame (0: none), for TasmShadowFarSmall on the job threads.
-std::atomic<uint32_t> g_far_view[2] = {0, 0};
-std::atomic<uint32_t> g_small_left{0}, g_far_tests{0};
-float g_small_m = -1.0f;
 
 // The sphere of the part of the view the cascade covers, then and now: a camera cut or a fast turn draws it again.
 bool SamePlace(const uint8_t *then, const uint8_t *now) {
@@ -106,48 +97,13 @@ bool SamePlace(const uint8_t *then, const uint8_t *now) {
          dot > 0.9999f && std::memcmp(then + 280, now + 280, 16) == 0;
 }
 
-// tasm_shadow_far_diag: the planes' distances from the far views (the 16 most met), and the tests in all.
-std::mutex g_diag_lock;
-struct Delta { int64_t delta; uint32_t count; };
-Delta g_deltas[16];
-uint32_t g_diag_calls = 0, g_diag_no_view = 0;
-void DiagNote(uint32_t planes) {
-  const uint32_t v0 = g_far_view[0].load(std::memory_order_relaxed), v1 = g_far_view[1].load(std::memory_order_relaxed);
-  std::lock_guard<std::mutex> hold(g_diag_lock);
-  ++g_diag_calls;
-  if (!v0 && !v1) {
-    ++g_diag_no_view;
-    return;
-  }
-  int64_t best = INT64_MAX;
-  for (uint32_t v : {v0, v1})
-    if (v && std::llabs(int64_t(planes) - int64_t(v)) < std::llabs(best))
-      best = int64_t(planes) - int64_t(v);
-  if (std::llabs(best) > (1 << 24))
-    best = best > 0 ? (1 << 24) : -(1 << 24);
-  Delta *low = &g_deltas[0];
-  for (Delta &d : g_deltas) {
-    if (d.count && d.delta == best) {
-      ++d.count;
-      return;
-    }
-    if (d.count < low->count)
-      low = &d;
-  }
-  *low = {best, 1};
-}
-void DiagReport() {
-  std::lock_guard<std::mutex> hold(g_diag_lock);
-  std::string s;
-  for (Delta &d : g_deltas)
-    if (d.count)
-      s += fmt::format(" {:+}x{}", d.delta, d.count);
-  REXLOG_INFO("[tasm] far shadow planes diag: {} box tests, {} with no far view; nearest planes - view:{}", g_diag_calls,
-              g_diag_no_view, s);
-  g_diag_calls = g_diag_no_view = 0;
-  for (Delta &d : g_deltas)
-    d = {};
-}
+// The submitter's: inside a far cascade being drawn now. And what went through the draw hooks there.
+thread_local bool t_far_open = false;
+std::atomic<uint32_t> g_far_quarters{0};
+std::atomic<uint32_t> g_far_draws{0}, g_far_skinned{0}, g_far_left{0}, g_far_small{0};
+uint8_t *g_base = nullptr;  // the guest memory's (TasmShadowSetup's), set before any cascade can open
+uint32_t g_last_decl = 0;
+bool g_last_skinned = false;
 
 void Report() {
   static auto next = std::chrono::steady_clock::now() + std::chrono::seconds(20);
@@ -156,11 +112,9 @@ void Report() {
     return;
   next = now + std::chrono::seconds(20);
   REXLOG_INFO("[tasm] far sun shadows, last 20 s: {} drawn, {} kept a frame, {} drawn early (camera moved); "
-              "culling tests in them {}, small casters left out {}",
-              g_drawn.exchange(0), g_kept.exchange(0), g_moved.exchange(0), g_far_tests.exchange(0),
-              g_small_left.exchange(0));
-  if (REXCVAR_GET(tasm_shadow_far_diag))
-    DiagReport();
+              "draws in them {}, skinned {} ({} left out), others of at most 300 indices {}",
+              g_drawn.exchange(0), g_kept.exchange(0), g_moved.exchange(0), g_far_draws.exchange(0),
+              g_far_skinned.exchange(0), g_far_left.exchange(0), g_far_small.exchange(0));
 }
 }  // namespace
 
@@ -170,16 +124,14 @@ extern "C" void TasmShadowSetup(uint8_t *base, uint32_t light, uint32_t params) 
   const uint32_t count = Word(l + 4);
   if (count > 4)
     return;
+  g_base = base;
   const uint32_t camera = Word(At(base, params));
   const bool on = REXCVAR_GET(tasm_shadow_far_alternate) && count == 4 && l[48] != 0 &&
                   banjo::renut_gpu::g_ab_off.load(std::memory_order_relaxed) != kAbTarget;
   static const uint32_t interval = uint32_t(REXCVAR_GET(tasm_shadow_far_interval));
   const bool sun = count == 4 && l[48] != 0;
-  if (sun) {
+  if (sun)
     ++g_frames;
-    g_far_view[0].store(0, std::memory_order_relaxed);
-    g_far_view[1].store(0, std::memory_order_relaxed);
-  }
   for (uint32_t i = 0; i < count; ++i) {
     const uint32_t view_at = Word(l + 8 + i * 4);
     if (!view_at)
@@ -230,7 +182,7 @@ extern "C" void TasmShadowSetup(uint8_t *base, uint32_t light, uint32_t params) 
     if (i >= 2) {
       g_drawn.fetch_add(1, std::memory_order_relaxed);
       if (sun)
-        g_far_view[i - 2].store(view_at, std::memory_order_relaxed);
+        g_far_quarters.fetch_or(1u << q, std::memory_order_relaxed);
     }
   }
   Report();
@@ -263,6 +215,8 @@ extern "C" bool TasmShadowBegin(uint8_t *base, uint32_t node) {
   const uint8_t *view = At(base, Word(At(base, node + 12)));
   const uint8_t *block = view + kShadow;
   g_open_kept = Word(block) == 0 && view[kKept] == 1;
+  t_far_open = !g_open_kept && Word(block) == 0 && block[4] < 4 &&
+               (g_far_quarters.load(std::memory_order_relaxed) >> block[4] & 1);
   if (!g_open_kept)
     return false;
   const float x = Float(block + 280), y = Float(block + 284), w = Float(block + 288), h = Float(block + 292);
@@ -281,31 +235,43 @@ extern "C" bool TasmShadowBegin(uint8_t *base, uint32_t node) {
 }
 
 // And at its end (sub_828102B0): true when there is nothing to copy to the atlas.
-extern "C" bool TasmShadowEnd() { return g_open_kept; }
+extern "C" bool TasmShadowEnd() {
+  t_far_open = false;
+  return g_open_kept;
+}
 
-// tasm_cull.cpp's box test (sub_82924E50) on a job thread: true when the planes are a far cascade's being culled now
-// (inside its view, below the shadow block) and the box (centre, half size) is a small caster, which is then left out.
-bool TasmShadowFarSmall(const uint8_t *box, uint32_t planes) {
-  if (g_small_m < 0.0f)
-    g_small_m = float(REXCVAR_GET(tasm_shadow_far_small_m));
-  static const bool diag = REXCVAR_GET(tasm_shadow_far_diag);
-  if (diag)
-    DiagNote(planes);
-  if (g_small_m <= 0.0f || !REXCVAR_GET(tasm_shadow_far_alternate))
+// The D3D draw hooks (renut_engine/gpu/d3d/hooks/draw.cpp), on the thread that draws: true leaves the draw out.
+extern "C" bool TasmShadowFarSkip(uint32_t device_at, uint32_t count) {
+  if (!t_far_open) [[likely]]
     return false;
-  for (int i = 0; i < 2; ++i) {
-    const uint32_t view = g_far_view[i].load(std::memory_order_relaxed);
-    // The cascade's culling planes are 668 bytes before its view (tasm_shadow_far_diag, Ryujinx 2026-12-11: as many tests
-    // there as at each near cascade's planes, nothing inside the view).
-    if (!view || planes != view - kFarPlanesBefore)
-      continue;
-    g_far_tests.fetch_add(1, std::memory_order_relaxed);
-    const float big = std::fmax(std::fmax(Float(box + 12), Float(box + 16)), Float(box + 20));
-    if (big < g_small_m) {
-      g_small_left.fetch_add(1, std::memory_order_relaxed);
-      return true;
+  uint8_t *const base = g_base;
+  g_far_draws.fetch_add(1, std::memory_order_relaxed);
+  // The declaration (device +12240): its elements' number at +24, the elements (12 bytes; usage at +9) from +52.
+  const uint32_t decl = Word(At(base, device_at + 12240));
+  if (decl != g_last_decl) {
+    g_last_decl = decl;
+    g_last_skinned = false;
+    if (decl) {
+      const uint8_t *d = At(base, decl);
+      const uint32_t n = Word(d + 24);
+      for (uint32_t i = 0; i < n && i < 32; ++i) {
+        const uint8_t usage = d[52 + i * 12 + 9];
+        if (usage == 1 || usage == 2) {  // D3DDECLUSAGE_BLENDWEIGHT, _BLENDINDICES
+          g_last_skinned = true;
+          break;
+        }
+      }
     }
+  }
+  if (!g_last_skinned) {
+    if (count <= 300)
+      g_far_small.fetch_add(1, std::memory_order_relaxed);
     return false;
   }
-  return false;
+  g_far_skinned.fetch_add(1, std::memory_order_relaxed);
+  static const bool skip = REXCVAR_GET(tasm_shadow_far_skip_characters);
+  if (!skip || !REXCVAR_GET(tasm_shadow_far_alternate))
+    return false;
+  g_far_left.fetch_add(1, std::memory_order_relaxed);
+  return true;
 }
