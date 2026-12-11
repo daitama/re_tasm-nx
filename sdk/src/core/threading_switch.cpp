@@ -98,7 +98,9 @@ REXCVAR_DEFINE_STRING(switch_thread_priorities, "", "Threading",
 REXCVAR_DEFINE_STRING(switch_thread_cores, "", "Threading",
                       "Host core masks for named threads, set when a thread takes its name: a comma-separated list of "
                       "NAME_PREFIX=MASK (bits 0-3 = cores 0-3, within the process's cores; the lowest core preferred). "
-                      "Example: \"JQ Worker 3=0xC\". Empty: no change")
+                      "Example: \"JQ Worker 3=0xC\". tasm-nx: 0x10 added to a mask that names the system core keeps "
+                      "it in the mask without making it the thread's preferred core (the thread may move there when it is free). "
+                      "Empty: no change")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // blur-nx (2026-11-13, #60 of Blur's docs/cpu-near-exact-50-1113.md; timing only): see RexSwitchApplyNamedPriority.
 REXCVAR_DEFINE_STRING(switch_yield_backoff_exempt, "", "Threading",
@@ -884,7 +886,7 @@ void ParseNamed(const std::string& spec, long lo, long hi, std::vector<NamedValu
 void ParseNamedTables() {
   // An application's priorities (its NPDM: 0x1C-0x3B for the usual one); the audio threads sit at 0x2A-0x2D.
   ParseNamed(REXCVAR_GET(switch_thread_priorities), 0x1C, 0x3B, g_named_priority);
-  ParseNamed(REXCVAR_GET(switch_thread_cores), 0x1, 0xF, g_named_cores);
+  ParseNamed(REXCVAR_GET(switch_thread_cores), 0x1, 0x1F, g_named_cores);  // tasm-nx (2026-12-11): 0x10, see below
   // blur-nx (2026-11-13, #60): "PREFIX,PREFIX" (blanks around each trimmed).
   const std::string exempt = REXCVAR_GET(switch_yield_backoff_exempt);
   size_t at = 0;
@@ -956,14 +958,21 @@ int RexSwitchApplyNamedPriority(unsigned handle, const char* name) {
   if (g_named_priority.empty() && g_named_cores.empty()) return -1;
   int result = -1;  // (the exemption above needs no table of these)
   if (const NamedValue* c = FindNamed(g_named_cores, name)) {
-    const u32 mask = u32(c->value) & RexSwitchProcessCoreMask();
+    const u32 mask = u32(c->value) & 0xFu & RexSwitchProcessCoreMask();
+    // tasm-nx (2026-12-11, the user: "thread game boleh memakai core 3"): 0x10 = keep the system core in the mask, the
+    // thread's ideal core unchanged (svcSetThreadCoreMask's -3): it stays where it was placed and Horizon may move it to
+    // the system core while that one is free (in the city it is ~45 % idle: Wwise and the command stage).
+    const bool prefer_low = (u32(c->value) & 0x10u) != 0;
     // tasm-nx (2026-12-07): a mask that names the system core keeps it (the wrap takes it out of a mask of several) and
     // prefers it, as the game's other threads fill cores 0-2; without one, a mask of every core is no placement at all.
     const int sys = RexSwitchSystemCore();
     const bool with_sys = sys >= 0 && (mask & (1u << sys)) != 0;
     const bool whole = !with_sys && mask == RexSwitchProcessCoreMask();
     if (mask != 0 && !whole &&
-        R_SUCCEEDED(with_sys ? __real_svcSetThreadCoreMask(handle, sys, mask)
+        R_SUCCEEDED(with_sys ? __real_svcSetThreadCoreMask(
+                                   handle,
+                                   prefer_low ? -3 : sys,  // -3: the thread's ideal core unchanged
+                                   mask)
                              : svcSetThreadCoreMask(handle, __builtin_ctz(mask), mask)))
       g_named_applied.fetch_add(1, std::memory_order_relaxed);
   }
