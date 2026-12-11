@@ -33,7 +33,10 @@ REXCVAR_DEFINE_INT32(tasm_shadow_far_interval, 4, "TASM",
 // people, villains, animals) left out of the two far cascades, on the submitter thread between the cascade's begin and
 // end (TasmShadowBegin / TasmShadowEnd), at the D3D draw hooks (renut_engine/gpu/d3d/hooks/draw.cpp): the renderer
 // never sees them, as if the game had not drawn them. Buildings and cars keep their shadows.
-REXCVAR_DEFINE_BOOL(tasm_shadow_far_skip_characters, true, "TASM",
+// Off by default: Ryujinx 2026-12-11 (shadT0 / shadT100), leaving out the far cascades' draws of at most 100 indices took
+// ~300 draws a frame away but made the render thread slower (63 -> 78 ms a frame): a draw left out costs the next one
+// more than it saves. The two switches stay for measuring.
+REXCVAR_DEFINE_BOOL(tasm_shadow_far_skip_characters, false, "TASM",
                     "People and other skinned meshes cast no shadow in the sun's two far cascades (60 m and further)");
 REXCVAR_DEFINE_INT32(tasm_shadow_far_skip_indices, 0, "TASM",
                      "Draws of at most this many indices (or vertices) cast no shadow in the sun's two far cascades: "
