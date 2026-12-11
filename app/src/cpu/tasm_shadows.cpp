@@ -12,7 +12,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <string>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -31,6 +34,8 @@ REXCVAR_DEFINE_INT32(tasm_shadow_far_interval, 4, "TASM",
     .range(2, 8);
 // And their small casters (tasm_cull.cpp asks TasmShadowFarSmall): a box whose largest half size is under this many
 // metres is left out of a far cascade (60 m and further from the camera). 0: every caster drawn.
+REXCVAR_DEFINE_BOOL(tasm_shadow_far_diag, false, "TASM",
+                    "Diagnostic: the box tests' planes by their distance from the far cascades' views, every 20 s");
 REXCVAR_DEFINE_DOUBLE(tasm_shadow_far_small_m, 1.0, "TASM",
                       "Objects smaller than this (largest half size, metres) cast no shadow in the sun's two far "
                       "cascades: people, signs, small props further than some 60 m. 0: all of them");
@@ -101,6 +106,49 @@ bool SamePlace(const uint8_t *then, const uint8_t *now) {
          dot > 0.9999f && std::memcmp(then + 280, now + 280, 16) == 0;
 }
 
+// tasm_shadow_far_diag: the planes' distances from the far views (the 16 most met), and the tests in all.
+std::mutex g_diag_lock;
+struct Delta { int64_t delta; uint32_t count; };
+Delta g_deltas[16];
+uint32_t g_diag_calls = 0, g_diag_no_view = 0;
+void DiagNote(uint32_t planes) {
+  const uint32_t v0 = g_far_view[0].load(std::memory_order_relaxed), v1 = g_far_view[1].load(std::memory_order_relaxed);
+  std::lock_guard<std::mutex> hold(g_diag_lock);
+  ++g_diag_calls;
+  if (!v0 && !v1) {
+    ++g_diag_no_view;
+    return;
+  }
+  int64_t best = INT64_MAX;
+  for (uint32_t v : {v0, v1})
+    if (v && std::llabs(int64_t(planes) - int64_t(v)) < std::llabs(best))
+      best = int64_t(planes) - int64_t(v);
+  if (std::llabs(best) > (1 << 24))
+    best = best > 0 ? (1 << 24) : -(1 << 24);
+  Delta *low = &g_deltas[0];
+  for (Delta &d : g_deltas) {
+    if (d.count && d.delta == best) {
+      ++d.count;
+      return;
+    }
+    if (d.count < low->count)
+      low = &d;
+  }
+  *low = {best, 1};
+}
+void DiagReport() {
+  std::lock_guard<std::mutex> hold(g_diag_lock);
+  std::string s;
+  for (Delta &d : g_deltas)
+    if (d.count)
+      s += fmt::format(" {:+}x{}", d.delta, d.count);
+  REXLOG_INFO("[tasm] far shadow planes diag: {} box tests, {} with no far view; nearest planes - view:{}", g_diag_calls,
+              g_diag_no_view, s);
+  g_diag_calls = g_diag_no_view = 0;
+  for (Delta &d : g_deltas)
+    d = {};
+}
+
 void Report() {
   static auto next = std::chrono::steady_clock::now() + std::chrono::seconds(20);
   const auto now = std::chrono::steady_clock::now();
@@ -111,6 +159,8 @@ void Report() {
               "culling tests in them {}, small casters left out {} (planes at view+{})",
               g_drawn.exchange(0), g_kept.exchange(0), g_moved.exchange(0), g_far_tests.exchange(0),
               g_small_left.exchange(0), g_plane_offset_seen.load(std::memory_order_relaxed));
+  if (REXCVAR_GET(tasm_shadow_far_diag))
+    DiagReport();
 }
 }  // namespace
 
@@ -238,6 +288,9 @@ extern "C" bool TasmShadowEnd() { return g_open_kept; }
 bool TasmShadowFarSmall(const uint8_t *box, uint32_t planes) {
   if (g_small_m < 0.0f)
     g_small_m = float(REXCVAR_GET(tasm_shadow_far_small_m));
+  static const bool diag = REXCVAR_GET(tasm_shadow_far_diag);
+  if (diag)
+    DiagNote(planes);
   if (g_small_m <= 0.0f || !REXCVAR_GET(tasm_shadow_far_alternate))
     return false;
   for (int i = 0; i < 2; ++i) {
