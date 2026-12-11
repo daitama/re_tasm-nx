@@ -18,7 +18,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 #include <string>
+#include <unordered_set>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -70,6 +72,23 @@ const Map &Inputs() {
 extern "C" uint32_t TasmMenuInput(uint32_t input) {
   if (input >= 44 || !REXCVAR_GET(input_nintendo_menus) || !REXCVAR_GET(input_xbox_layout)) return input;
   return Inputs().to[input];
+}
+
+REXCVAR_DEFINE_BOOL(tasm_menu_input_log, false, "TASM",
+                    "Diagnostics: log each reader, caller and menu input (below 44) the first time it is read");
+
+// The input API's readers of a logic input (tools/tasm_city_life.py): which says the reader (0 GetInput, 1 IsInputDown,
+// 2 IsInputUp, 3 the delta, 4 pressed this frame, 5 the change since the last frame), lr its caller.
+extern "C" uint32_t TasmMenuInputAt(uint32_t input, uint32_t which, uint32_t lr) {
+  if (input < 44 && REXCVAR_GET(tasm_menu_input_log)) {
+    static std::mutex lock;
+    static std::unordered_set<uint64_t> seen;
+    const uint64_t key = uint64_t(lr) << 16 | which << 8 | input;
+    std::lock_guard<std::mutex> hold(lock);
+    if (seen.size() < 400 && seen.insert(key).second)
+      REXLOG_INFO("[tasm] menu input read: input {} by reader {} from {:08X}", input, which, lr);
+  }
+  return TasmMenuInput(input);
 }
 
 // The menus' button icons. The prompt texts name a tag (\MENUSELECT\, \MENUBACK\), and a table in the image (75 tags
