@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <unordered_set>
@@ -75,18 +76,42 @@ extern "C" uint32_t TasmMenuInput(uint32_t input) {
 }
 
 REXCVAR_DEFINE_BOOL(tasm_menu_input_log, false, "TASM",
-                    "Diagnostics: log each reader, caller and menu input (below 44) the first time it is read");
+                    "Diagnostics: log each reader and menu input (below 44) the first time it is read, and the menu inputs' state");
 
 // The input API's readers of a logic input (tools/tasm_city_life.py): which says the reader (0 GetInput, 1 IsInputDown,
-// 2 IsInputUp, 3 the delta, 4 pressed this frame, 5 the change since the last frame), lr its caller.
-extern "C" uint32_t TasmMenuInputAt(uint32_t input, uint32_t which, uint32_t lr) {
+// 2 IsInputUp, 3 the delta, 4 pressed this frame, 5 the change since the last frame).
+namespace {
+uint32_t LoadBE32(const uint8_t *p) { return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3]; }
+// Diagnostics: the input manager (0x82D46790: +52 the current values, floats by input; +92 the active contexts) as the
+// readers see it: the contexts and the values of the menu inputs 16, 17 and 18, logged when they change.
+void LogMenuState(const uint8_t *base) {
+  constexpr uint32_t kManager = 0x82D46790;
+  const uint32_t mask = LoadBE32(base + kManager + 92), values = LoadBE32(base + kManager + 52);
+  if (!values) return;
+  uint32_t v[3];
+  for (int i = 0; i < 3; ++i) v[i] = LoadBE32(base + values + 4 * (16 + i));
+  static std::mutex lock;
+  static uint32_t last[4] = {~0u, ~0u, ~0u, ~0u};
+  static int count = 0;
+  std::lock_guard<std::mutex> hold(lock);
+  if (count >= 300 || (mask == last[0] && v[0] == last[1] && v[1] == last[2] && v[2] == last[3])) return;
+  last[0] = mask, last[1] = v[0], last[2] = v[1], last[3] = v[2];
+  ++count;
+  auto f = [](uint32_t bits) { float x; std::memcpy(&x, &bits, 4); return x; };
+  REXLOG_INFO("[tasm] menu input state: contexts {:08X}, input 16 = {:.2f}, 17 = {:.2f}, 18 = {:.2f}", mask, f(v[0]),
+              f(v[1]), f(v[2]));
+}
+}  // namespace
+
+extern "C" uint32_t TasmMenuInputAt(uint32_t input, uint32_t which, uint8_t *base) {
+  if (REXCVAR_GET(tasm_menu_input_log)) LogMenuState(base);
   if (input < 44 && REXCVAR_GET(tasm_menu_input_log)) {
     static std::mutex lock;
     static std::unordered_set<uint64_t> seen;
-    const uint64_t key = uint64_t(lr) << 16 | which << 8 | input;
+    const uint64_t key = which << 8 | input;
     std::lock_guard<std::mutex> hold(lock);
     if (seen.size() < 400 && seen.insert(key).second)
-      REXLOG_INFO("[tasm] menu input read: input {} by reader {} from {:08X}", input, which, lr);
+      REXLOG_INFO("[tasm] menu input read: input {} by reader {}", input, which);
   }
   return TasmMenuInput(input);
 }

@@ -26,19 +26,19 @@ SPOTS = [
     # The menus' buttons (src/cpu/tasm_menu_buttons.cpp): A selects and B goes back. The input API's readers of a logic
     # input (r3: the input; GetInput, IsInputDown, IsInputUp, the delta), at their first line.
     ('sub_827AB890', '\tr11.s64 = -2100035584;',
-     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint32_t); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 0, uint32_t(ctx.lr)); }'),
+     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint8_t*); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 0, base); }'),
     ('sub_827AB8C8', '\tr11.s64 = -2100035584;',
-     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint32_t); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 1, uint32_t(ctx.lr)); }'),
+     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint8_t*); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 1, base); }'),
     ('sub_827ABCC0', '\tr11.s64 = -2100035584;',
-     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint32_t); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 2, uint32_t(ctx.lr)); }'),
+     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint8_t*); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 2, base); }'),
     ('sub_827ABD20', '\tr11.s64 = -2100035584;',
-     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint32_t); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 3, uint32_t(ctx.lr)); }'),
+     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint8_t*); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 3, base); }'),
     # Two more readers of a logic input in the same table (slots 128 and 144): pressed this frame (the current value
     # set, the last frame's not) and the change since the last frame. The apartment's choices read these.
     ('sub_827AB928', '\tr11.s64 = -2100035584;',
-     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint32_t); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 4, uint32_t(ctx.lr)); }'),
+     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint8_t*); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 4, base); }'),
     ('sub_827AB988', '\tr11.s64 = -2100035584;',
-     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint32_t); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 5, uint32_t(ctx.lr)); }'),
+     ' { extern uint32_t TasmMenuInputAt(uint32_t, uint32_t, uint8_t*); ctx.r3.u64 = TasmMenuInputAt(ctx.r3.u32, 5, base); }'),
     # Their icons: the input manager's tag refresh reads each prompt tag's input (r5) and asks for its button's icon.
     ('sub_8249E528', '\tctx.r5.u64 = REX_LOAD_D_U32(r31.u32, -4);',
      ' { extern uint32_t TasmMenuInput(uint32_t); ctx.r5.u64 = TasmMenuInput(ctx.r5.u32); }'),
