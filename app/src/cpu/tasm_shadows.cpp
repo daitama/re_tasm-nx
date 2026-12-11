@@ -45,6 +45,7 @@ constexpr uint32_t kShadow = 640, kShadowSize = 296;
 constexpr uint32_t kKept = kShadow + 5;  // a byte of padding after the quarter's number: 1 = this view is not drawn now
 constexpr uint32_t kMainShadows = 644;   // the camera view's block; the cascades' matrices (transposed) at +112
 constexpr uint32_t kDevice = 0x82DCEC20u;
+constexpr uint32_t kFarPlanesBefore = 668;  // a cascade's culling planes, before its view
 constexpr int kAbTarget = 256;
 
 // As the generated code's REX_RAW_ADDR.
@@ -90,7 +91,6 @@ bool g_open_kept = false;  // the submitter's: the cascade it is in is a kept on
 std::atomic<uint32_t> g_far_view[2] = {0, 0};
 std::atomic<uint32_t> g_small_left{0}, g_far_tests{0};
 float g_small_m = -1.0f;
-std::atomic<int32_t> g_plane_offset_seen{-1};
 
 // The sphere of the part of the view the cascade covers, then and now: a camera cut or a fast turn draws it again.
 bool SamePlace(const uint8_t *then, const uint8_t *now) {
@@ -156,9 +156,9 @@ void Report() {
     return;
   next = now + std::chrono::seconds(20);
   REXLOG_INFO("[tasm] far sun shadows, last 20 s: {} drawn, {} kept a frame, {} drawn early (camera moved); "
-              "culling tests in them {}, small casters left out {} (planes at view+{})",
+              "culling tests in them {}, small casters left out {}",
               g_drawn.exchange(0), g_kept.exchange(0), g_moved.exchange(0), g_far_tests.exchange(0),
-              g_small_left.exchange(0), g_plane_offset_seen.load(std::memory_order_relaxed));
+              g_small_left.exchange(0));
   if (REXCVAR_GET(tasm_shadow_far_diag))
     DiagReport();
 }
@@ -295,10 +295,10 @@ bool TasmShadowFarSmall(const uint8_t *box, uint32_t planes) {
     return false;
   for (int i = 0; i < 2; ++i) {
     const uint32_t view = g_far_view[i].load(std::memory_order_relaxed);
-    if (!view || planes < view || planes >= view + kShadow)
+    // The cascade's culling planes are 668 bytes before its view (tasm_shadow_far_diag, Ryujinx 2026-12-11: as many tests
+    // there as at each near cascade's planes, nothing inside the view).
+    if (!view || planes != view - kFarPlanesBefore)
       continue;
-    if (g_plane_offset_seen.load(std::memory_order_relaxed) < 0)
-      g_plane_offset_seen.store(int32_t(planes - view), std::memory_order_relaxed);
     g_far_tests.fetch_add(1, std::memory_order_relaxed);
     const float big = std::fmax(std::fmax(Float(box + 12), Float(box + 16)), Float(box + 20));
     if (big < g_small_m) {
