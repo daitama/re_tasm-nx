@@ -12,7 +12,7 @@
 // A first try swapped the presets' entries 34 and 35 and changed nothing in the menus (they are not bound there).
 //
 // TasmMenuInput is called at the first line of those four (tools/tasm_city_life.py) and hands back the input to read:
-// the two of tasm_menu_swap_inputs exchanged while input_nintendo_menus is on and the face buttons are by position
+// the input that tasm_menu_swap_inputs names in its place while input_nintendo_menus is on and the face buttons are by position
 // (input_xbox_layout; by letter the Switch's A already is the game's A). Inputs 44 and up (the game's controls) are
 // never touched.
 #include <cstdint>
@@ -25,37 +25,51 @@
 
 REXCVAR_DECLARE(bool, input_xbox_layout);     // sdk/src/input/switch/switch_input_driver.cpp
 REXCVAR_DECLARE(bool, input_nintendo_menus);  // sdk/src/ui/window_switch.cpp (the port's own menus there)
-REXCVAR_DEFINE_STRING(tasm_menu_swap_inputs, "16,17", "TASM",
-                      "Diagnostics: the two menu inputs (below 44) exchanged for the Nintendo menu buttons");
+REXCVAR_DEFINE_STRING(tasm_menu_swap_inputs, "16:17,17:16,18:16", "TASM",
+                      "Diagnostics: the menu inputs (below 44) read in place of others for the Nintendo menu buttons, "
+                      "as input:read_instead");
 
 namespace {
-struct Pair {
-  uint32_t one = 16, two = 17;
-  bool ok = false;
+// Each menu input (below 44) and the input read in its place. Select (16) is on the Xbox A, back (17) and cancel (18,
+// the yes/no and choice windows) on the Xbox B: by position the Switch's A is the Xbox B, so select reads 17's button
+// and back and cancel read 16's.
+struct Map {
+  uint8_t to[44];
+  bool any = false;
 };
 // Read once, at the first menu input: a diagnostic setting, from the toml only.
-const Pair &Inputs() {
-  static const Pair pair = [] {
-    Pair p;
+const Map &Inputs() {
+  static const Map map = [] {
+    Map m;
+    for (uint32_t i = 0; i < 44; ++i) m.to[i] = uint8_t(i);
     const std::string s = REXCVAR_GET(tasm_menu_swap_inputs);
-    char *end = nullptr;
-    const unsigned long x = std::strtoul(s.c_str(), &end, 10);
-    const unsigned long y = (end && *end == ',') ? std::strtoul(end + 1, nullptr, 10) : 1000;
-    p.ok = x < 44 && y < 44 && x != y;
-    if (p.ok) p.one = uint32_t(x), p.two = uint32_t(y);
-    REXLOG_INFO("[tasm] menu buttons: inputs {} and {} {}", p.one, p.two,
-                p.ok ? "exchanged while the Nintendo menu buttons are on" : "(setting not usable, nothing exchanged)");
-    return p;
+    const char *c = s.c_str();
+    std::string done;
+    while (*c) {
+      char *end = nullptr;
+      const unsigned long x = std::strtoul(c, &end, 10);
+      if (end == c || *end != ':') break;
+      const char *v = end + 1;
+      const unsigned long y = std::strtoul(v, &end, 10);
+      if (end == v) break;
+      if (x < 44 && y < 44 && x != y) {
+        m.to[x] = uint8_t(y), m.any = true;
+        done += (done.empty() ? "" : ", ") + std::to_string(x) + " reads " + std::to_string(y);
+      }
+      c = end;
+      while (*c == ',' || *c == ' ') ++c;
+    }
+    REXLOG_INFO("[tasm] menu buttons: {} while the Nintendo menu buttons are on",
+                m.any ? done : std::string("setting not usable, nothing changed"));
+    return m;
   }();
-  return pair;
+  return map;
 }
 }  // namespace
 
 extern "C" uint32_t TasmMenuInput(uint32_t input) {
   if (input >= 44 || !REXCVAR_GET(input_nintendo_menus) || !REXCVAR_GET(input_xbox_layout)) return input;
-  const Pair &p = Inputs();
-  if (!p.ok) return input;
-  return input == p.one ? p.two : input == p.two ? p.one : input;
+  return Inputs().to[input];
 }
 
 // The menus' button icons. The prompt texts name a tag (\MENUSELECT\, \MENUBACK\), and a table in the image (75 tags
@@ -65,18 +79,35 @@ extern "C" uint32_t TasmMenuInput(uint32_t input) {
 // (tools/tasm_city_life.py), so \MENUSELECT\ shows the icon of the button that now selects. TasmMenuTagSeen (at the
 // loop's second half, r31 = the tag's icon text at +44) logs the icons of the menu tags once per refresh.
 extern "C" void TasmMenuTagSeen(uint8_t *base, uint32_t icon) {
-  static const struct { uint32_t entry; const char *name; } kTags[] = {
-      {0x82C96260 + 10 * 60, "MENUSELECT"}, {0x82C96260 + 11 * 60, "MENUBACK"}, {0x82C96260 + 12 * 60, "MENUCANCEL"}};
-  for (const auto &t : kTags) {
-    if (icon != t.entry + 44) continue;
-    std::string s;
-    for (uint32_t i = 0; i < 8; ++i) {
-      const uint16_t c = uint16_t(base[icon + 2 * i] << 8 | base[icon + 2 * i + 1]);
-      if (!c) break;
-      char buf[8];
-      std::snprintf(buf, sizeof(buf), "%s%04X", s.empty() ? "" : " ", c);
-      s += buf;
-    }
-    REXLOG_INFO("[tasm] menu buttons: tag {} shows {}", t.name, s.empty() ? std::string("nothing") : s);
+  constexpr uint32_t kTable = 0x82C96260, kTags = 75, kSize = 60;
+  if (icon < kTable + 44 || icon >= kTable + kTags * kSize || (icon - kTable - 44) % kSize) return;
+  const uint32_t entry = icon - 44, index = (entry - kTable) / kSize;
+  const uint32_t input = uint32_t(base[entry + 40]) << 24 | uint32_t(base[entry + 41]) << 16 |
+                         uint32_t(base[entry + 42]) << 8 | base[entry + 43];
+  // The three menu tags at every refresh, the other tags of the menu inputs (below 44) at the first.
+  static bool first_done = false;
+  const bool menu = index >= 10 && index <= 12;
+  if (!menu && (first_done || input >= 44)) {
+    if (index == kTags - 1) first_done = true;
+    return;
   }
+  auto text = [&](uint32_t at, uint32_t chars) {
+    std::string s;
+    for (uint32_t i = 0; i < chars; ++i) {
+      const uint16_t c = uint16_t(base[at + 2 * i] << 8 | base[at + 2 * i + 1]);
+      if (!c) break;
+      s += c < 128 ? char(c) : '?';
+    }
+    return s;
+  };
+  std::string glyphs;
+  for (uint32_t i = 0; i < 8; ++i) {
+    const uint16_t c = uint16_t(base[icon + 2 * i] << 8 | base[icon + 2 * i + 1]);
+    if (!c) break;
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "%s%04X", glyphs.empty() ? "" : " ", c);
+    glyphs += buf;
+  }
+  REXLOG_INFO("[tasm] menu buttons: tag {} (input {}) shows {}", text(entry, 20), input,
+              glyphs.empty() ? std::string("nothing") : glyphs);
 }
