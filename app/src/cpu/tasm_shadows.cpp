@@ -25,9 +25,9 @@ REXCVAR_DEFINE_BOOL(tasm_shadow_far_alternate, true, "TASM",
 // tasm-nx (2026-12-11, the user: "Oke mulai opsi 1-3"): each far cascade drawn once every this many frames instead of
 // every other one (the two in different frames), kept with its matrix in between; still drawn early when its cover
 // moves (SamePlace). 2: as before.
-REXCVAR_DEFINE_INT32(tasm_shadow_far_interval, 4, "TASM",
+REXCVAR_DEFINE_INT32(tasm_shadow_far_interval, 6, "TASM",
                      "With tasm_shadow_far_alternate: each of the sun's two far shadow cascades is drawn once every this "
-                     "many frames (2: every other frame, as before; 4: about 400 draws a frame less again in the city)")
+                     "many frames (2: every other frame, as before; 4: about 400 draws a frame less again in the city; 6, the default since console test 19 found 4 faster: some 140 less again)")
     .range(2, 8);
 // tasm-nx (2026-12-11, option 2 again): the characters' draws (a vertex declaration with blend weights or indices:
 // people, villains, animals) left out of the two far cascades, on the submitter thread between the cascade's begin and

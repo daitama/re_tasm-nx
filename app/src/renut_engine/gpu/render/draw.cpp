@@ -2598,6 +2598,14 @@ void DropSmallerDepth(const GuestDevice &device, Targets &t, uint64_t vs_hash, u
       if (d->handed)
         DepthHandOverBeforeBindLocked(d, nullptr, 0);  // banjo-nx (2026-10-19, banjo_deko3d_depth_handover)
       if (HostSurface *ui = UiDepthAfterCompositeLocked(d)) {
+        {  // tasm-nx (2026-12-11): which draws after the composite need the UI depth pass (each shader pair once)
+          static std::unordered_set<uint64_t> seen;
+          static std::mutex seen_lock;
+          std::lock_guard<std::mutex> hold(seen_lock);
+          if (seen.size() < 64 && seen.insert(vs_hash * 31 + ps_hash).second)
+            RGPU_INFO("[tasm] UI depth pass for a draw after the composite: VS {:016X} PS {:016X}, RB_DEPTHCONTROL {:08X}",
+                      vs_hash, ps_hash, dc);
+        }
         t.depth = ui;
         g_bound.framebuffer = nullptr;
         g_bound.pipeline = nullptr;
