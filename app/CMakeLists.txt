@@ -1150,6 +1150,11 @@ masseffect_io_summary_s = 0
     # tasm-nx (2026-11-30): TASM's own icon once made (the Wii U dump, low priority); Katamari's cover art is not used, so
     # until then the NRO has the default icon. The KATAMARI_* names (option, macros, header) are the base's, kept.
     set(RENUT_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/icon/tasm_icon.jpg")
+    # tasm-nx (2026-12-11, the publish clean-up): tasm_icon.jpg is the developer's own cover art (ignored by git, never
+    # shared); without it the NRO takes the project's own plain icon, so a public build from a fresh clone has that.
+    if(NOT EXISTS "${RENUT_ICON}")
+        set(RENUT_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/icon/tasm_public_icon.jpg")
+    endif()
     set(RENUT_ICON_ARG)
     if(EXISTS "${RENUT_ICON}")
         set(RENUT_ICON_ARG ICON "${RENUT_ICON}")

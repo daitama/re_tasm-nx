@@ -1,13 +1,15 @@
 # Third-party notices
 
 This port is built on the work of other projects. Their licenses apply to their code and to the parts of this repository
-derived from it. New code written for this port is copyright (c) 2026 ChanseyIsTheBest and is under the license of the
-folder it is in (see below).
+derived from it. Code written for the ports below is copyright (c) 2026 its authors (ChanseyIsTheBest's ports: copyright
+(c) 2026 ChanseyIsTheBest); code written for this port, tasm-nx (The Amazing Spider-Man), is copyright (c) 2026 DnD. All of
+it is under the license of the folder it is in (see below).
 
 ## Projects this port is derived from
 
 | Project | Used for | License |
 |---|---|---|
+| [katamari-nx](https://github.com/ChanseyIsTheBest/katamari-nx) by ChanseyIsTheBest, as the renut_nx_ultimate_base tree | The tree this port started from: Beautiful Katamari's port with the universal fixes of the other ports; this port replaced its game layer | GPL-3.0 |
 | [renut-nx](https://github.com/ChanseyIsTheBest/renut-nx) (banjo-nx: Banjo-Kazooie: Nuts & Bolts) by ChanseyIsTheBest | The tree this port started from: the SDK fork, the app, the tools, the renderer's adaptation, plume's deko3d back end, the shader passes | GPL-3.0 |
 | [sa2-nx](https://github.com/ChanseyIsTheBest/sa2-nx), [futari-nx](https://github.com/ChanseyIsTheBest/futari-nx), Peggle 2's and Sonic & All-Stars Racing Transformed's ports by ChanseyIsTheBest | CPU rounds, built-in settings, release shader files, fixes | GPL-3.0 |
 | [masseffect-nx](https://github.com/nebadasSwifty/masseffect-nx) by NebadasSwifty | The structure of `app/`, `app/src/me` | GPL-3.0 |
@@ -73,15 +75,8 @@ Catch2 (BSL-1.0).
 Everything needed to rebuild and relink the NRO with a modified version of either library is in this repository and in
 [docs/building.md](docs/building.md).
 
-## The installer page
-
-The installer page is its own repository, [katamari-nx-installer](https://github.com/ChanseyIsTheBest/katamari-nx-installer).
-Its WebAssembly shader translator is built from `app/thirdparty/reblue-XenosRecomp` and `tools/renut_hlsl_frontend.cpp` of
-this repository (with [Emscripten](https://emscripten.org): MIT and the University of Illinois/NCSA license); its other
-components are listed in its `NOTICES.md`.
-
 ## Trademarks
 
-Beautiful Katamari is a trademark of Bandai Namco Entertainment; the icon (`tools/switch/icon/katamari_icon.jpg`,
-`app/icon/app.ico`) is its cover artwork, © Bandai Namco. Nintendo Switch is a trademark of Nintendo. Xbox 360 is a
-trademark of Microsoft. This project is not affiliated with or endorsed by any of them.
+The Amazing Spider-Man is a trademark of Marvel; the game is published by Activision. Nintendo Switch is a trademark of
+Nintendo. Xbox 360 is a trademark of Microsoft. This project is not affiliated with or endorsed by any of them. The icons
+in `app/icon/app.ico` and `tools/switch/icon/tasm_public_icon.jpg` are this project's own (plain text, no game artwork).
