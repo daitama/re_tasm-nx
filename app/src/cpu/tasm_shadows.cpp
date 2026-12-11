@@ -35,6 +35,10 @@ REXCVAR_DEFINE_INT32(tasm_shadow_far_interval, 4, "TASM",
 // never sees them, as if the game had not drawn them. Buildings and cars keep their shadows.
 REXCVAR_DEFINE_BOOL(tasm_shadow_far_skip_characters, true, "TASM",
                     "People and other skinned meshes cast no shadow in the sun's two far cascades (60 m and further)");
+REXCVAR_DEFINE_INT32(tasm_shadow_far_skip_indices, 0, "TASM",
+                     "Draws of at most this many indices (or vertices) cast no shadow in the sun's two far cascades: "
+                     "small props further than some 60 m. 0: all drawn")
+    .range(0, 100000);
 
 namespace {
 constexpr uint32_t kShadow = 640, kShadowSize = 296;
@@ -101,6 +105,7 @@ bool SamePlace(const uint8_t *then, const uint8_t *now) {
 thread_local bool t_far_open = false;
 std::atomic<uint32_t> g_far_quarters{0};
 std::atomic<uint32_t> g_far_draws{0}, g_far_skinned{0}, g_far_left{0}, g_far_small{0};
+std::atomic<uint32_t> g_far_bucket[6] = {};  // the others by indices: <= 36, 100, 300, 1000, 3000, more
 uint8_t *g_base = nullptr;  // the guest memory's (TasmShadowSetup's), set before any cascade can open
 uint32_t g_last_decl = 0;
 bool g_last_skinned = false;
@@ -112,9 +117,12 @@ void Report() {
     return;
   next = now + std::chrono::seconds(20);
   REXLOG_INFO("[tasm] far sun shadows, last 20 s: {} drawn, {} kept a frame, {} drawn early (camera moved); "
-              "draws in them {}, skinned {} ({} left out), others of at most 300 indices {}",
+              "draws in them {}, skinned {}, left out {} (small {}); the others by indices <=36 {}, <=100 {}, <=300 {}, "
+              "<=1000 {}, <=3000 {}, more {}",
               g_drawn.exchange(0), g_kept.exchange(0), g_moved.exchange(0), g_far_draws.exchange(0),
-              g_far_skinned.exchange(0), g_far_left.exchange(0), g_far_small.exchange(0));
+              g_far_skinned.exchange(0), g_far_left.exchange(0), g_far_small.exchange(0), g_far_bucket[0].exchange(0),
+              g_far_bucket[1].exchange(0), g_far_bucket[2].exchange(0), g_far_bucket[3].exchange(0),
+              g_far_bucket[4].exchange(0), g_far_bucket[5].exchange(0));
 }
 }  // namespace
 
@@ -263,14 +271,21 @@ extern "C" bool TasmShadowFarSkip(uint32_t device_at, uint32_t count) {
       }
     }
   }
-  if (!g_last_skinned) {
-    if (count <= 300)
-      g_far_small.fetch_add(1, std::memory_order_relaxed);
+  if (!REXCVAR_GET(tasm_shadow_far_alternate))
     return false;
+  if (!g_last_skinned) {
+    g_far_bucket[count <= 36 ? 0 : count <= 100 ? 1 : count <= 300 ? 2 : count <= 1000 ? 3 : count <= 3000 ? 4 : 5]
+        .fetch_add(1, std::memory_order_relaxed);
+    static const uint32_t small = uint32_t(REXCVAR_GET(tasm_shadow_far_skip_indices));
+    if (count > small)
+      return false;
+    g_far_small.fetch_add(1, std::memory_order_relaxed);
+    g_far_left.fetch_add(1, std::memory_order_relaxed);
+    return true;
   }
   g_far_skinned.fetch_add(1, std::memory_order_relaxed);
   static const bool skip = REXCVAR_GET(tasm_shadow_far_skip_characters);
-  if (!skip || !REXCVAR_GET(tasm_shadow_far_alternate))
+  if (!skip)
     return false;
   g_far_left.fetch_add(1, std::memory_order_relaxed);
   return true;
