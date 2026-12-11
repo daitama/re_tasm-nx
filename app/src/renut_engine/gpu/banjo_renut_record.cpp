@@ -29,6 +29,11 @@
 #include "renut_engine/gpu/backend/render_thread.h"
 #include "renut_engine/gpu/banjo_renut_tuning.h"
 
+// tasm-nx (2026-12-11): see g_worker_polling.
+REXCVAR_DEFINE_BOOL(tasm_stage_wake_on_wait, true, "TASM",
+                    "deko3d command stage: a render thread that waits for it (a drain, a staged call) wakes it from its "
+                    "poll at once (one system call a wait); false: the stage finds the work at its next poll, as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_renut_record_worker, true, "Banjo/Enhancements",
                     "Renut's renderer (package 28b): its command recording split across two threads, as banjo-nx's "
                     "renderer's deferred recording: the render thread records into a proxy (each plume call copied "
@@ -170,6 +175,20 @@ int g_done_waiters = 0;
 std::deque<Chunk *> g_queue;
 std::vector<Chunk *> g_free;
 bool g_worker_waiting = false;
+// tasm-nx (2026-12-11, render-thread round): the stage between its polls (poll_us) waits on g_work with a timeout, not a
+// sleep, and says so here: a render thread about to wait for it (a drain at a kick, a staged call) wakes it at once
+// instead of waiting out the rest of the poll (console test 19: 0.55 ms a drain, about one a frame in the city).
+bool g_worker_polling = false;
+std::atomic<uint64_t> g_drain_wakes{0};
+// Called with g_mutex held by a thread about to wait for the stage.
+inline void WakePollingStageLocked() {
+  static const bool on = REXCVAR_GET(tasm_stage_wake_on_wait);
+  if (on && g_worker_polling) {
+    g_worker_polling = false;
+    g_work.notify_one();
+    g_drain_wakes.fetch_add(1, std::memory_order_relaxed);
+  }
+}
 bool g_stop = false;
 bool g_started = false;
 bool g_exited = false;  // the worker returned (after a stop with everything played)
@@ -244,6 +263,13 @@ void Worker() {
         // banjo-nx (2026-11-21, batch 2): the stage looks for work every poll_us instead of being woken (A/B 186's off
         // half, and the record worker on Vulkan: woken).
         if (g_deko3d_stage && poll_us > 0 && g_ab_off.load(std::memory_order_relaxed) != 186) {
+          static const bool wake_on_wait = REXCVAR_GET(tasm_stage_wake_on_wait);
+          if (wake_on_wait) {  // tasm-nx (2026-12-11): see g_worker_polling
+            g_worker_polling = true;
+            g_work.wait_for(lock, std::chrono::microseconds(poll_us));
+            g_worker_polling = false;
+            continue;
+          }
           lock.unlock();
           std::this_thread::sleep_for(std::chrono::microseconds(poll_us));
           lock.lock();
@@ -748,6 +774,7 @@ public:
     {
       std::unique_lock lock(g_mutex);
       if (g_played != g_published) {
+        WakePollingStageLocked();  // tasm-nx (2026-12-11)
         ::renut::gpu::render_thread::WaitScope wait;
         ++g_done_waiters;
         g_done.wait(lock, [] { return g_played == g_published; });
@@ -1214,6 +1241,8 @@ void WaitStageCall(uint64_t serial) {
   const auto t0 = std::chrono::steady_clock::now();
   {
     std::unique_lock lock(g_mutex);
+    if (g_calls_done.load(std::memory_order_acquire) < serial)
+      WakePollingStageLocked();  // tasm-nx (2026-12-11)
     ::renut::gpu::render_thread::WaitScope wait;
     ++g_done_waiters;
     g_done.wait(lock, [serial] { return g_calls_done.load(std::memory_order_acquire) >= serial; });
@@ -1310,11 +1339,13 @@ void Report(int seconds) {
   const uint64_t retired_skips = 0;
 #endif
   REXLOG_INFO("[renut] record worker (banjo_renut_record_worker{}): {} lists through it, {} direct; {} commands in {} "
-              "chunks ({} wakes); worker playing {:.1f} ms; the render thread waited {:.1f} ms in {} drains; image "
+              "chunks ({} wakes); worker playing {:.1f} ms; the render thread waited {:.1f} ms in {} drains ({} woke the "
+              "stage from its poll); image "
               "tables' updates {} in the stream, {} direct, {} off the render thread with a stage list open; drains "
               "before an object went {} ({} retired objects went without one); shared copies checked {}, differ {}",
               g_deko3d_stage ? ", banjo_deko3d_command_stage" : "", lists, direct, commands, chunks, wakes,
               double(busy_us) / 1000.0, double(wait_us) / 1000.0, drains,
+              g_drain_wakes.exchange(0, std::memory_order_relaxed),
               g_image_tracks.exchange(0, std::memory_order_relaxed),
               g_image_tracks_direct.exchange(0, std::memory_order_relaxed),
               g_image_tracks_other_thread.exchange(0, std::memory_order_relaxed), destroy_drains, retired_skips,
