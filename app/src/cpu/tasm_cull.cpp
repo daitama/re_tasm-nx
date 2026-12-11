@@ -251,7 +251,13 @@ extern "C" bool TasmCull82A20E50(PPCContext &ctx, uint8_t *base, uint32_t a, uin
 extern "C" bool TasmCull82A229A8(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
   TASM_CULL(82A229A8, SphereIn(base, a, b, c), 0, 0)
 }
+bool TasmShadowFarSmall(const uint8_t *box, uint32_t planes);  // tasm_shadows.cpp (2026-12-11)
 extern "C" bool TasmCull82924E50(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
+  // A small caster in one of the sun's far shadow cascades: outside, before the planes (not in the check's comparison).
+  if (b && !t_checking && TasmShadowFarSmall(At(base, a), c)) {
+    r3 = 1;
+    return true;
+  }
   TASM_CULL(82924E50, BoxOut(base, a, b, c), 0, 0)
 }
 // The mask out is written only when no occluder has the box whole, as the game does.

@@ -26,9 +26,14 @@ REXCVAR_DEFINE_INT32(tasm_city_density, 0, "TASM",
     .range(0, 100);
 REXCVAR_DEFINE_INT32(tasm_city_detail, 0, "TASM",
                      "The city's detail distance, in percent of the game's (100: as on the Xbox 360), taken when an area "
-                     "of the city is loaded. 0: Auto, lowered (to 60 %) only while frames are slow and the crowds are "
-                     "already at their lowest")
+                     "of the city is loaded. 0: Auto, lowered (to tasm_city_detail_auto_lowest) only while frames are "
+                     "slow and the crowds are already at their lowest, or first while the render thread is the limit")
     .range(0, 100);
+// tasm-nx (2026-12-11, the user: "Oke mulai opsi 1-3"): how far the detail Auto may go (was 60; 50 was looked at in
+// Ryujinx, cityd50: middle-distance buildings coarser, 16.2 -> 18.5 fps).
+REXCVAR_DEFINE_INT32(tasm_city_detail_auto_lowest, 50, "TASM",
+                     "The lowest detail distance the Auto city detail goes to while frames are slow, in percent")
+    .range(30, 100);
 
 namespace {
 constexpr uint32_t kTotal = 500, kKinds = 504, kPerKind = 1720, kKindCount = 13;
@@ -132,7 +137,7 @@ struct Detail {
   uint32_t logged = 0;
 } g_detail;
 constexpr uint32_t kEntrySize = 56, kEntryFirst = 44;
-constexpr int kDetailLowest = 60;
+int DetailLowest() { return REXCVAR_GET(tasm_city_detail_auto_lowest); }
 // The detail Auto's scale, for DensityFrame; 0 while it cannot move (no area, or set by hand).
 std::atomic<int> g_detail_scale{0};
 
@@ -190,7 +195,7 @@ void DensityFrame(uint8_t *base, Clock::time_point now, double ema) {
     a.step = now;
     const int before = a.scale;
     // The render thread the limit: the crowds wait until the detail is as low as it goes (DetailFrame).
-    const bool detail_first = RenderBound() && g_detail_scale.load(std::memory_order_relaxed) > kDetailLowest;
+    const bool detail_first = RenderBound() && g_detail_scale.load(std::memory_order_relaxed) > DetailLowest();
     if (ema > 36.0 && !detail_first) a.scale = std::max(50, a.scale - 5);
     else if (ema < 34.5) a.scale = std::min(100, a.scale + 5);
     if (a.scale != before) {
@@ -210,7 +215,7 @@ void DensityFrame(uint8_t *base, Clock::time_point now, double ema) {
 }
 
 // Slower than the crowds (a tile's detail changing means streaming), and only once the crowds are as low as they go
-// (or set by hand), or first while the render thread is the limit (RenderBound): 10 % every 2 s, to 60 %; back up
+// (or set by hand), or first while the render thread is the limit (RenderBound): 10 % every 2 s, to tasm_city_detail_auto_lowest (50 %); back up
 // while frames are fast.
 void DetailFrame(uint8_t *base, Clock::time_point now, double ema, int pct);
 }  // namespace
@@ -269,7 +274,7 @@ void DetailFrame(uint8_t *base, Clock::time_point now, double ema, int pct) {
   const bool crowds_low =
       REXCVAR_GET(tasm_city_density) != 0 || (g_auto.active && g_auto.scale <= 50) || RenderBound();
   const int before = d.scale;
-  if (ema > 36.0 && crowds_low) d.scale = std::max(kDetailLowest, d.scale - 10);
+  if (ema > 36.0 && crowds_low) d.scale = std::max(DetailLowest(), d.scale - 10);
   else if (ema < 34.5) d.scale = std::min(100, d.scale + 10);
   g_detail_scale.store(d.scale, std::memory_order_relaxed);
   if (d.scale == d.applied) return;
