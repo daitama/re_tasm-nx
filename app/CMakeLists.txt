@@ -268,6 +268,7 @@ set(RENUT_SOURCES
     src/cpu/tasm_shadows.cpp
     src/cpu/tasm_city_life.cpp
     src/cpu/tasm_gpu_test.cpp
+    src/cpu/tasm_light.cpp
     src/cpu/tasm_menu_buttons.cpp
     src/cpu/tasm_cull.cpp
     src/tasm_patch.cpp

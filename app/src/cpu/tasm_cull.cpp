@@ -251,8 +251,8 @@ extern "C" bool TasmCull82A20E50(PPCContext &ctx, uint8_t *base, uint32_t a, uin
 extern "C" bool TasmCull82A229A8(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
   TASM_CULL(82A229A8, SphereIn(base, a, b, c), 0, 0)
 }
-extern "C" bool TasmCull82924E50(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
-  TASM_CULL(82924E50, BoxOut(base, a, b, c), 0, 0)
+extern int g_tasm_small; bool TasmSmallBox(uint8_t *base, uint32_t box_at, uint32_t planes_at);  /* tasm_light.cpp */ extern "C" bool TasmCull82924E50(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {
+  TASM_CULL(82924E50, BoxOut(base, a, b, c) || (g_tasm_small && TasmSmallBox(base, a, c)), 0, 0)
 }
 // The mask out is written only when no occluder has the box whole, as the game does.
 extern "C" bool TasmCull82985FE0(PPCContext &ctx, uint8_t *base, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t &r3) {

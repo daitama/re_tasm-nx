@@ -126,8 +126,8 @@ extern "C" uint32_t TasmPostFxFlags(uint32_t flags) {
 }
 
 // At every game frame (src/cpu/tasm_city_life.cpp's TasmCityLifeFrame): the options as they are now.
-void TasmGpuFrame() {
-  uint32_t off = 0;
+uint32_t TasmLightFrame(); /* tasm_light.cpp */ void TasmGpuFrame() {
+  uint32_t off = TasmLightFrame();
   if (!REXCVAR_GET(tasm_dof)) off |= 0x2u | 0x8000u;
   if (!REXCVAR_GET(tasm_motion_blur)) off |= 0x4u | 0x2000u;
   if (!REXCVAR_GET(tasm_ssao)) off |= 0x10000u;

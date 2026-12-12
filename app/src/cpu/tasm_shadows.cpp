@@ -28,7 +28,7 @@ REXCVAR_DEFINE_BOOL(tasm_shadow_far_alternate, true, "TASM",
 REXCVAR_DEFINE_INT32(tasm_shadow_far_interval, 6, "TASM",
                      "With tasm_shadow_far_alternate: each of the sun's two far shadow cascades is drawn once every this "
                      "many frames (2: every other frame, as before; 4: about 400 draws a frame less again in the city; 6, the default since console test 19 found 4 faster: some 140 less again)")
-    .range(2, 8);
+    .range(2, 120);
 // tasm-nx (2026-12-11, option 2 again): the characters' draws (a vertex declaration with blend weights or indices:
 // people, villains, animals) left out of the two far cascades, on the submitter thread between the cascade's begin and
 // end (TasmShadowBegin / TasmShadowEnd), at the D3D draw hooks (renut_engine/gpu/d3d/hooks/draw.cpp): the renderer
@@ -91,7 +91,7 @@ std::atomic<uint32_t> g_kept{0}, g_drawn{0}, g_moved{0};
 bool g_open_kept = false;  // the submitter's: the cascade it is in is a kept one
 
 // The sphere of the part of the view the cascade covers, then and now: a camera cut or a fast turn draws it again.
-bool SamePlace(const uint8_t *then, const uint8_t *now) {
+bool SamePlace(const uint8_t *then, const uint8_t *now, float keep) {
   const float radius = Float(then + 20);
   float d2 = 0;
   for (int i = 0; i < 3; ++i) {
@@ -100,7 +100,7 @@ bool SamePlace(const uint8_t *then, const uint8_t *now) {
   }
   const float dot = Float(then + 152) * Float(now + 152) + Float(then + 156) * Float(now + 156) +
                     Float(then + 160) * Float(now + 160);
-  return radius > 0 && d2 < radius * radius * (0.2f * 0.2f) && std::fabs(Float(now + 20) - radius) < radius * 0.02f &&
+  return radius > 0 && d2 < radius * radius * (keep * keep) && std::fabs(Float(now + 20) - radius) < radius * 0.02f &&
          dot > 0.9999f && std::memcmp(then + 280, now + 280, 16) == 0;
 }
 
@@ -130,7 +130,7 @@ void Report() {
 }  // namespace
 
 // The end of sub_8291ED28: the light's views are set up, nothing of them is drawn yet.
-extern "C" void TasmShadowSetup(uint8_t *base, uint32_t light, uint32_t params) {
+uint32_t TasmShadowMid(); float TasmShadowKeep(); /* tasm_light.cpp */ extern "C" void TasmShadowSetup(uint8_t *base, uint32_t light, uint32_t params) {
   const uint8_t *l = At(base, light);
   const uint32_t count = Word(l + 4);
   if (count > 4)
@@ -140,7 +140,7 @@ extern "C" void TasmShadowSetup(uint8_t *base, uint32_t light, uint32_t params) 
   const bool on = REXCVAR_GET(tasm_shadow_far_alternate) && count == 4 && l[48] != 0 &&
                   banjo::renut_gpu::g_ab_off.load(std::memory_order_relaxed) != kAbTarget;
   static const uint32_t interval = uint32_t(REXCVAR_GET(tasm_shadow_far_interval));
-  const bool sun = count == 4 && l[48] != 0;
+  const bool sun = count == 4 && l[48] != 0; const uint32_t mid = TasmShadowMid(); const float keep = TasmShadowKeep();
   if (sun)
     ++g_frames;
   for (uint32_t i = 0; i < count; ++i) {
@@ -153,13 +153,13 @@ extern "C" void TasmShadowSetup(uint8_t *base, uint32_t light, uint32_t params) 
     if (q >= 4)
       continue;
     uint8_t *block = view + kShadow;
-    Quarter &quarter = g_quarters[q];
+    Quarter &quarter = g_quarters[q]; const uint32_t every = i == 1 ? mid : interval;
     // Cascade 2 is drawn at frame 0 of every 'interval', cascade 3 halfway; at most interval - 1 kept in a row.
     const bool same = quarter.setup && quarter.drawn == quarter.setup && quarter.light == light &&
-                      quarter.camera == camera && quarter.cascade == i && quarter.kept + 1 < interval;
-    const bool turn = (g_frames + (i == 3 ? interval / 2 : 0)) % interval == 0;
-    if (on && i >= 2 && same && !turn) {
-      if (SamePlace(quarter.block, block)) {
+                      quarter.camera == camera && quarter.cascade == i && quarter.kept + 1 < every;
+    const bool turn = (g_frames + (i == 3 ? interval / 2 : 0)) % every == 0;
+    if (on && i >= (mid > 1 ? 1u : 2u) && same && !turn) {
+      if (SamePlace(quarter.block, block, keep)) {
         std::memcpy(block, quarter.block, kShadowSize);
         // Camera to shadow: this frame's camera to world, then the world to shadow the quarter was drawn with.
         const uint8_t *to_world = At(base, params + 8);

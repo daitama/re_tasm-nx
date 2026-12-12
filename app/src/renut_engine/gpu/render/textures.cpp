@@ -33,7 +33,7 @@
 #include "renut_engine/gpu/render/graphics_options.h"
 #include "renut_engine/gpu/backend/video.h"
 
-namespace renut::gpu {
+namespace renut::gpu { float TasmLodBiasRead();  // src/cpu/tasm_light.cpp
 
 // sasrt-nx (2026-11-21, sasrt_resolve_remake_carry; port 257): render/draw.cpp, a resolve destination's content drawn
 // into the texture made again for it.
@@ -3209,7 +3209,7 @@ uint32_t SamplerSlotUncached(const TextureFetch &fetch, RenderScale lod_scale) {
   desc.minLOD = float(fetch.MinMipLevel());
   desc.maxLOD = fetch.MipFilter() == TextureFilter::BaseMap ? float(fetch.MinMipLevel())
                                                             : float(fetch.MaxMipLevel());
-  desc.mipLODBias = float(fetch.LodBias()) / 32.0f;  // MipMapLodBias stores bias * 32
+  desc.mipLODBias = float(fetch.LodBias()) / 32.0f + TasmLodBiasRead();  // MipMapLodBias stores bias * 32
   // A resolve destination with host levels (HostTexture::extra_levels) has
   // the guest's one level: a filtered fetch reaches the host level whose
   // texel is the guest's, blending between them; a point fetch stays at the

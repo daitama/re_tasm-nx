@@ -33,7 +33,7 @@ REXCVAR_DEFINE_INT32(tasm_city_detail, 0, "TASM",
 // Ryujinx, cityd50: middle-distance buildings coarser, 16.2 -> 18.5 fps).
 REXCVAR_DEFINE_INT32(tasm_city_detail_auto_lowest, 50, "TASM",
                      "The lowest detail distance the Auto city detail goes to while frames are slow, in percent")
-    .range(30, 100);
+    .range(10, 100);
 
 namespace {
 constexpr uint32_t kTotal = 500, kKinds = 504, kPerKind = 1720, kKindCount = 13;
@@ -288,7 +288,7 @@ void DetailFrame(uint8_t *base, Clock::time_point now, double ema, int pct) {
 }
 }  // namespace
 
-extern "C" void TasmCityDetail(uint8_t *base, uint32_t manager, double *base_d, double *medium, double *high,
+extern "C" double TasmCityDistance(double s); extern "C" void TasmCityDetail(uint8_t *base, uint32_t manager, double *base_d, double *medium, double *high,
                                double *extra) {
   const uint32_t n = g_detail_calls.fetch_add(1, std::memory_order_relaxed);
   const int pct = REXCVAR_GET(tasm_city_detail);
@@ -310,9 +310,9 @@ extern "C" void TasmCityDetail(uint8_t *base, uint32_t manager, double *base_d, 
     d.valid = pct == 0 && d.count != 0 && d.entries >= 0x40000000u;
     d.step = Clock::now();
   }
-  if (pct == 0 || pct >= 100) return;  // (a value under 40 is taken as 40)
-  const double s = double(std::max(pct, 40)) * double(std::max(pct, 40)) / 10000.0;
-  *base_d *= s;
+  if (pct == 0 || pct >= 100) { *base_d *= TasmCityDistance(1.0); return; }  // tasm_light.cpp
+  const double s = double(std::max(pct, 10)) * double(std::max(pct, 10)) / 10000.0;
+  *base_d *= TasmCityDistance(s);
   *medium *= s;
   *high *= s;
   *extra *= s;
