@@ -38,14 +38,14 @@ STEPS = {
         **shadows(120, 30, 60), **effects(()), 'tasm_post_fx_off': ALL_FX, 'tasm_texture_lod_bias': 1.5,
         'banjo_renut_smaa': 'false', 'banjo_renut_anisotropy_cap': 1, **fixed(360), **CORE3}),
     2: ('ringan, resolusi 360-720', {
-        'tasm_cull_small': 30, 'tasm_city_distance': 40, 'tasm_city_detail': 20, 'tasm_city_density': 25,
+        'tasm_city_distance': 40, 'tasm_city_detail': 20, 'tasm_city_density': 25,
         **shadows(120, 8, 60), **effects(()), 'tasm_post_fx_off': ALL_FX, 'tasm_texture_lod_bias': 1.0,
         'banjo_renut_smaa': 'false', 'banjo_renut_anisotropy_cap': 1, **low(360), **CORE3}),
     3: ('sedang, resolusi 432-720', {
-        'tasm_cull_small': 30, 'tasm_city_detail': 40, 'tasm_city_density': 50, **shadows(60, 4, 40), **effects(()),
+        'tasm_city_detail': 40, 'tasm_city_density': 50, **shadows(60, 4, 40), **effects(()),
         'tasm_texture_lod_bias': 0.5, 'banjo_renut_smaa': 'false', **low(432), **CORE3}),
     4: ('mendekati normal, resolusi 486-720', {
-        'tasm_cull_small': 15, 'tasm_city_detail': 0, 'tasm_city_detail_auto_lowest': 30, 'tasm_city_density': 0,
+        'tasm_city_detail': 0, 'tasm_city_detail_auto_lowest': 30, 'tasm_city_density': 0,
         **shadows(20, 2, 30), **effects(('dof', 'motion_blur')), **low(486), **CORE3}),
     5: ('setelan sekarang ditambah core 3 dan resolusi 486-720', {**low(486), **CORE3}),
     6: ('setelan sekarang (pembanding)', {}),

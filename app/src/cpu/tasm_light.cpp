@@ -14,7 +14,8 @@
 REXCVAR_DEFINE_INT32(tasm_cull_small, 0, "TASM",
                      "NOT exact: what is smaller on the screen than this is not drawn: its radius in thousandths of its "
                      "distance (at 540 lines 3 is about 2 pixels of radius, 10 about 6, 30 about 18). Less work for the game's "
-                     "threads, the render thread and the GPU. 0: all drawn")
+                     "threads, the render thread and the GPU. Buildings are made of small panels: far walls go too, their ledges "
+                     "stay in the sky (notes 80). 0: all drawn")
     .range(0, 200);
 REXCVAR_DEFINE_INT32(tasm_city_distance, 0, "TASM",
                      "NOT exact: how far the city is drawn at all, in percent of the game's 600 m, taken when an area is "
