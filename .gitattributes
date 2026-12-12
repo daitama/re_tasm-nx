@@ -1,0 +1,2 @@
+# PGO profiles are binary: no line-ending conversion
+*.gcda binary

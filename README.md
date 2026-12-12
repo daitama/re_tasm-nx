@@ -77,6 +77,20 @@ is in this repository (`app/generated`, `app/assets`, `out/` and `app/out/` are 
    passes (`tools/post_codegen.py`) and the shader translation.
 3. `tools\build_switch.bat`: the NRO, in `app/out/switch/`.
 
+For the optimised build (LTO and the PGO profile in `pgo-inplace/`, about an hour), use a build folder of its own:
+
+```bat
+set BUILD_DIR=%CD%\app\out\switch-pgo-use
+set CMAKE_EXTRA=-DBANJO_PGO=use -DBANJO_SWITCH_LTO=ON
+set IN_PLACE=ON
+set GUARD_FORMS=OFF
+tools\build_switch.bat
+```
+
+The profile holds execution counts only, no game code. It fits the code generated from the disc's program with title
+update 2; a function that differs is compiled without it. A few SDK files have no counts in this repository, because GCC
+ties theirs to the folder they were built in.
+
 [docs/building.md](docs/building.md) describes the shared base in detail (it was written for the base's first game, so
 its file names are that game's).
 

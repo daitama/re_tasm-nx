@@ -74,7 +74,9 @@ title.keys
 # Microsoft DXC release binaries (renderbag/dxc-bin 12395e3), fetched locally, not committed
 app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/bin/
 app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/lib/
-/pgo-inplace/
+# tasm-nx (2026-12-12): the in-place PGO profile is committed (counts only), except the files whose name holds an absolute
+# source path (GCC's "#D_#folder#..."): they only match a build in that same folder.
+pgo-inplace/*#?_#*
 
 # tasm-nx (2026-12-08): the NRO icon, from the user's cover art (../icons/icon.png, 256x256 baseline JPEG): not committed.
 tools/switch/icon/tasm_icon.jpg
