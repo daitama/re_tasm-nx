@@ -15,10 +15,12 @@ struct FileGroup {
 
 struct GameFiles {
   FileGroup program, update, data, video;  // Default.xex; Default.xexp (title update 2); Data; Video (with its folders)
+  // tasm-nx (2026-12-12): the public NRO has no game shader; deko3d_glsl.bin beside it, made from the player's files.
+  bool shaders_needed = false, shaders = true;
   // Every file is there, and the program and its update are the ones this port was made from.
   bool Ready() const {
     return program.Complete() && program.other_size == 0 && update.Complete() && update.other_size == 0 && data.Complete() &&
-           video.Complete();
+           video.Complete() && shaders;
   }
 };
 

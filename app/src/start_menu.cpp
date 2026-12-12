@@ -15,6 +15,10 @@
 
 #include "renut_engine/dlc_install.h"
 #include "renut_engine/gpu/overlay/app_integration.h"
+#if defined(__SWITCH__)
+#include "renut_engine/gpu/banjo_renut_deko3d.h"
+#include "renut_engine/gpu/banjo_renut_tuning.h"
+#endif
 
 extern "C" const char* RexAppBuildShort(void);  // src/build_stamp.cpp (tasm-nx 2026-12-09)
 
@@ -46,7 +50,7 @@ constexpr KnownDlc kKnownDlc[] = {
 
 enum Text {
   kStart, kSettings, kGameFiles, kDlc, kProgram, kUpdate, kData, kVideo, kCount, kMissing, kOtherProgram, kNotInstalled, kUnplayable,
-  kOtherSize, kHelpMissing, kHelpProgram, kHelpUpdate, kHelpOther, kHelpReady, kKeys, kLoading, kPreparing, kTextCount
+  kOtherSize, kHelpMissing, kHelpProgram, kHelpUpdate, kHelpOther, kHelpReady, kKeys, kLoading, kPreparing, kShaders, kHelpShaders, kTextCount
 };
 // The disc's languages, in game_menu_text.h's order. (%d of %d: found, expected.)
 const char* const kText[5][kTextCount] = {
@@ -56,7 +60,9 @@ const char* const kText[5][kTextCount] = {
      "This Default.xex is not the version this port was made for. Use the one from the disc in:",
      "Title update 2 of the game is missing. Copy its file (TU_...) to:",
      "All files are there, but some differ in size. If the game stops, copy them again. The first:",
-     "All game files are there.", "A / B: choose     -: check the files again", "Loading...", "Preparing..."},
+     "All game files are there.", "A / B: choose     -: check the files again", "Loading...", "Preparing...",
+     "Shaders (deko3d_glsl.bin)",
+     "The shader file is missing. Make deko3d_glsl.bin from your own game on a PC, copy it next to the NRO and start again:"},
     {"Jouer", "Paramètres", "Fichiers du jeu", "DLC (facultatif)", "Programme (Default.xex)", "Mise à jour 2 (Title Update)", "Données du jeu (Data)",
      "Vidéos (Video)", "%d fichiers sur %d", "absent", "version non prise en charge", "non installé", "pas encore jouable",
      "taille différente",
@@ -64,7 +70,9 @@ const char* const kText[5][kTextCount] = {
      "Ce Default.xex n'est pas la version prévue pour ce portage. Utilisez celui du disque dans :",
      "Il manque la mise à jour 2 du jeu (Title Update). Copiez son fichier (TU_...) dans :",
      "Tous les fichiers sont là, mais certains n'ont pas la bonne taille. Si le jeu s'arrête, recopiez-les. Le premier :",
-     "Tous les fichiers du jeu sont là.", "A / B : choisir     - : revérifier les fichiers", "Chargement...", "Préparation..."},
+     "Tous les fichiers du jeu sont là.", "A / B : choisir     - : revérifier les fichiers", "Chargement...", "Préparation...",
+     "Shaders (deko3d_glsl.bin)",
+     "Il manque le fichier des shaders. Créez deko3d_glsl.bin depuis votre jeu sur un PC, copiez-le à côté du NRO et relancez :"},
     {"Starten", "Einstellungen", "Spieldateien", "DLC (optional)", "Programm (Default.xex)", "Title Update 2", "Spieldaten (Data)",
      "Videos (Video)", "%d von %d Dateien", "fehlt", "nicht unterstützte Version", "nicht installiert", "noch nicht spielbar",
      "andere Größe",
@@ -72,7 +80,9 @@ const char* const kText[5][kTextCount] = {
      "Diese Default.xex ist nicht die Version, für die dieser Port gemacht ist. Nimm die der Disc in:",
      "Title Update 2 des Spiels fehlt. Kopiere seine Datei (TU_...) nach:",
      "Alle Dateien sind da, aber einige haben eine andere Größe. Falls das Spiel anhält, kopiere sie neu. Die erste:",
-     "Alle Spieldateien sind da.", "A / B: wählen     -: Dateien erneut prüfen", "Wird geladen...", "Wird vorbereitet..."},
+     "Alle Spieldateien sind da.", "A / B: wählen     -: Dateien erneut prüfen", "Wird geladen...", "Wird vorbereitet...",
+     "Shader (deko3d_glsl.bin)",
+     "Die Shader-Datei fehlt. Erstelle deko3d_glsl.bin am PC aus deinem Spiel, kopiere sie neben die NRO und starte neu:"},
     {"Avvia", "Impostazioni", "File del gioco", "DLC (facoltativo)", "Programma (Default.xex)", "Aggiornamento 2 (Title Update)", "Dati del gioco (Data)",
      "Video (Video)", "%d file su %d", "mancante", "versione non supportata", "non installato", "non ancora giocabile",
      "dimensione diversa",
@@ -80,7 +90,9 @@ const char* const kText[5][kTextCount] = {
      "Questo Default.xex non è la versione per cui è fatto questo port. Usa quello del disco in:",
      "Manca l'aggiornamento 2 del gioco (Title Update). Copia il suo file (TU_...) in:",
      "Tutti i file ci sono, ma alcuni hanno una dimensione diversa. Se il gioco si ferma, copiali di nuovo. Il primo:",
-     "Tutti i file del gioco ci sono.", "A / B: scegli     -: ricontrolla i file", "Caricamento...", "Preparazione..."},
+     "Tutti i file del gioco ci sono.", "A / B: scegli     -: ricontrolla i file", "Caricamento...", "Preparazione...",
+     "Shader (deko3d_glsl.bin)",
+     "Manca il file degli shader. Crea deko3d_glsl.bin dal tuo gioco su un PC, copialo accanto al file NRO e riavvia:"},
     {"Empezar", "Ajustes", "Archivos del juego", "DLC (opcional)", "Programa (Default.xex)", "Actualización 2 (Title Update)", "Datos del juego (Data)",
      "Vídeos (Video)", "%d de %d archivos", "falta", "versión no compatible", "no instalado", "aún no se puede jugar",
      "tamaño distinto",
@@ -88,8 +100,18 @@ const char* const kText[5][kTextCount] = {
      "Este Default.xex no es la versión para la que se hizo este port. Usa el del disco en:",
      "Falta la actualización 2 del juego (Title Update). Copia su archivo (TU_...) a:",
      "Están todos los archivos, pero algunos tienen otro tamaño. Si el juego se detiene, cópialos de nuevo. El primero:",
-     "Están todos los archivos del juego.", "A / B: elegir     -: volver a comprobar", "Cargando...", "Preparando..."},
+     "Están todos los archivos del juego.", "A / B: elegir     -: volver a comprobar", "Cargando...", "Preparando...",
+     "Shaders (deko3d_glsl.bin)",
+     "Falta el archivo de shaders. Crea deko3d_glsl.bin con tu juego en un PC, cópialo junto al NRO y vuelve a empezar:"},
 };
+std::string ShaderFile() {
+#if defined(__SWITCH__)
+  return rex::path_to_utf8(banjo::renut_gpu::NextToExecutable("deko3d_glsl.bin"));
+#else
+  return "deko3d_glsl.bin";
+#endif
+}
+
 const char* Tr(const blur::MenuLook& look, Text id) { return kText[look.language < 5 ? look.language : 0][id]; }
 
 constexpr ImVec4 kBad(0.96f, 0.33f, 0.30f, 1.0f);
@@ -149,6 +171,11 @@ void StartMenuDialog::Check() {
   if ((!files_.update.Complete() || files_.update.other_size) && files_.program.Complete() &&
       renut::dlc::InstallTitleUpdate(kTitleId, kUpdateFile, kUpdateSize, rex::to_path(root_) / kUpdateFile))
     files_ = CheckGameFiles(root_);
+#if defined(__SWITCH__)
+  // tasm-nx (2026-12-12): the package is opened once a run, so a file copied meanwhile counts at the next start.
+  files_.shaders_needed = !banjo::renut_gpu::deko3d::PackageBuiltIn();
+  files_.shaders = banjo::renut_gpu::deko3d::PackageAvailable();
+#endif
   const auto found = renut::dlc::ListPackages(kTitleId);
   dlc_.clear();
   for (const KnownDlc& k : kKnownDlc) {
@@ -164,6 +191,8 @@ void StartMenuDialog::Check() {
   log("title update", files_.update);
   log("data", files_.data);
   log("video", files_.video);
+  if (files_.shaders_needed)
+    REXLOG_INFO("start menu: shaders (deko3d_glsl.bin): {}", files_.shaders ? "found" : "missing");
   for (const Dlc& d : dlc_)
     REXLOG_INFO("start menu: DLC {}: {}", d.name, !d.found ? "not installed" : d.other_size ? "another size" : "found");
 }
@@ -215,6 +244,8 @@ void StartMenuDialog::DrawList(const blur::MenuLook& look, float x, float y, flo
   };
   group(kData, files_.data);
   group(kVideo, files_.video);
+  if (files_.shaders_needed)
+    item(files_.shaders ? Mark::kOk : Mark::kBad, Tr(look, kShaders), files_.shaders ? "" : Tr(look, kMissing));
   y += px * 0.5f;
   heading(Tr(look, kDlc));
   for (const Dlc& d : dlc_) {
@@ -231,8 +262,11 @@ void StartMenuDialog::DrawList(const blur::MenuLook& look, float x, float y, flo
   const FileGroup& other = files_.data.other_size ? files_.data : files_.video;
   const bool program = files_.program.Complete() && files_.program.other_size;
   const bool update = files_.program.Complete() && files_.data.Complete() && files_.video.Complete() && !program && !ready;
-  const Text id = program ? kHelpProgram : update ? kHelpUpdate : !ready ? kHelpMissing : other.other_size ? kHelpOther : kHelpReady;
+  const bool shaders = files_.program.Complete() && files_.data.Complete() && files_.video.Complete() && !program &&
+                       files_.update.Complete() && !files_.update.other_size && !files_.shaders;
+  const Text id = shaders ? kHelpShaders : program ? kHelpProgram : update ? kHelpUpdate : !ready ? kHelpMissing : other.other_size ? kHelpOther : kHelpReady;
   const std::string first = id == kHelpOther    ? other.first_other
+                            : id == kHelpShaders ? ShaderFile()
                             : id == kHelpUpdate ? rex::path_to_utf8(renut::dlc::Folder())
                                                 : root_;
   std::string help = Tr(look, id);

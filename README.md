@@ -96,7 +96,7 @@ its file names are that game's).
 
 A build for others must not contain anything from the game beyond the translated program: leave out
 `out/tasm_patch.bin` (button pictures and texts `tools/tasm_patch.py` takes from a Wii U copy, for your own use) and any
-cover art in `tools/switch/icon/tasm_icon.jpg`. Without them the NRO uses the Xbox button pictures and this project's
+cover art in `tools/switch/icon/tasm_icon.jpg`. Without them the NRO uses Kenney's Nintendo button pictures and this project's
 plain icon.
 
 ## Credits

@@ -271,6 +271,7 @@ set(RENUT_SOURCES
     src/cpu/tasm_menu_buttons.cpp
     src/cpu/tasm_cull.cpp
     src/tasm_patch.cpp
+    src/tasm_prompts.cpp
     ${BANJO_HOT_SHARD_FILES}  # BANJO_HOT_SHARD_COUNT, above
     src/profiler/banjo_pc_profiler.cpp
     # PNG captures of the presented game image (nfsmw_captura_cada_s), from nfsmw-nx: for testing.
@@ -328,13 +329,22 @@ rexglue_setup_target(renut GPU_PLUGINS xenos)
 # tasm-nx (2026-12-08): tools/tasm_patch.py's button icons and texts, when they were made (from the user's own copies of
 # the game; git-ignored, not to be shared). Without the file the NRO shows the disc's own.
 set(TASM_PATCH_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../out/tasm_patch.bin" CACHE FILEPATH "tools/tasm_patch.py's result")
+# tasm-nx (2026-12-12): the NRO for others (tools/build_switch_release.bat): never the patch above nor the developer's
+# cover art, also when both files are there.
+option(TASM_PUBLIC "Switch: the NRO to share: no tasm_patch.bin, the project's own icon" OFF)
 get_filename_component(_tasm_patch "${TASM_PATCH_FILE}" ABSOLUTE)
 if(REXGLUE_PLATFORM_SWITCH)
     set_source_files_properties(src/tasm_patch.cpp PROPERTIES COMPILE_OPTIONS "-fno-lto")
-    if(EXISTS "${_tasm_patch}")
+    if(EXISTS "${_tasm_patch}" AND NOT TASM_PUBLIC)
         message(STATUS "tasm-nx: the button icons and texts of ${_tasm_patch} go into the NRO (not to be shared)")
         set_source_files_properties(src/tasm_patch.cpp PROPERTIES OBJECT_DEPENDS "${_tasm_patch}"
                                     COMPILE_DEFINITIONS "TASM_PATCH_FILE=\"${_tasm_patch}\"")
+        set_source_files_properties(src/tasm_prompts.cpp PROPERTIES COMPILE_DEFINITIONS "TASM_PATCH_FILE=1")
+    else()
+        # tasm-nx (2026-12-12): Kenney's glyphs and this project's texts (tools/tasm_prompts.py), to be shared.
+        set(_tasm_prompts "${CMAKE_CURRENT_SOURCE_DIR}/src/tasm_prompts.bin")
+        set_source_files_properties(src/tasm_prompts.cpp PROPERTIES COMPILE_OPTIONS "-fno-lto" OBJECT_DEPENDS "${_tasm_prompts}"
+                                    COMPILE_DEFINITIONS "TASM_PROMPTS_FILE=\"${_tasm_prompts}\"")
     endif()
 endif()
 
@@ -1152,7 +1162,7 @@ masseffect_io_summary_s = 0
     set(RENUT_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/icon/tasm_icon.jpg")
     # tasm-nx (2026-12-11, the publish clean-up): tasm_icon.jpg is the developer's own cover art (ignored by git, never
     # shared); without it the NRO takes the project's own plain icon, so a public build from a fresh clone has that.
-    if(NOT EXISTS "${RENUT_ICON}")
+    if(TASM_PUBLIC OR NOT EXISTS "${RENUT_ICON}")
         set(RENUT_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/icon/tasm_public_icon.jpg")
     endif()
     set(RENUT_ICON_ARG)

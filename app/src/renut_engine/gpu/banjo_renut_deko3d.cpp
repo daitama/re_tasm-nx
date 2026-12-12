@@ -582,6 +582,7 @@ void LoadCache() {
 }  // namespace
 
 bool PackageAvailable() { return OpenInstalled().ok || Open().ok; }
+bool PackageBuiltIn() { return &g_deko3dGlslPackageSize != nullptr && g_deko3dGlslPackageSize >= sizeof(PackageHeader); }
 
 bool InstalledShaderTable(std::vector<ShaderCacheEntry> &entries, std::vector<ShaderVertexInput> &inputs,
                           std::vector<ShaderLiteral> &literals) {

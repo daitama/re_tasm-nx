@@ -22,6 +22,8 @@ namespace banjo::renut_gpu::deko3d {
 // Whether there are game shaders: the installer's package next to the NRO (deko3d_glsl.bin, made from the player's
 // files by banjo-nx-installer) or the NRO's own (Switch builds made with one).
 bool PackageAvailable();
+// tasm-nx (2026-12-12): whether this NRO carries them itself (false: BANJO_RENUT_RELEASE_SHADERS, the public NRO).
+bool PackageBuiltIn();
 
 // banjo-nx (2026-10-22): the shader table (shader_cache.h) of the shaders in the installer's package, offsets into
 // inputs and literals; false without one. Renut's FindShaderEntry merges it with the NRO's own table.

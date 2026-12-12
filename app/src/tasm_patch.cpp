@@ -109,9 +109,4 @@ std::unique_ptr<rex::filesystem::FileHandle> Overlay(std::unique_ptr<rex::filesy
 bool TasmPatchPresent() { return true; }
 void TasmPatchInstall() { rex::filesystem::SetOpenOverlay(&Overlay); }
 
-#else
-
-bool TasmPatchPresent() { return false; }
-void TasmPatchInstall() {}
-
-#endif
+#endif  // else tasm_prompts.cpp
