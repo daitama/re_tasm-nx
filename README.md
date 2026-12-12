@@ -11,7 +11,7 @@
 
 The game's Xbox 360 program is translated ahead of time into native ARM64 code for the Switch (a ReXGlue static
 recompilation). Graphics go through reNut's Direct3D-level renderer on deko3d, and audio, input, saves and the rest run on
-the SDK's Switch layer. The release NRO contains the translated program and the port's code. It contains no textures,
+the SDK's Switch layer. The release NRO contains the translated program and shaders and the port's code, but no textures,
 models, sounds, videos or text from the game; those are read from your own files at run time.
 
 Status (handheld, retail Switch at stock clocks):
@@ -58,6 +58,9 @@ it three, the NRO writes `atmosphere/contents/<forwarder id>/exefs/main.npdm` on
 - `sdmc:/switch/tasm-nx/tasm.toml` holds the same options and the button mapping per player. It is written at the first
   start; delete it to get the defaults back. Extra lines go above the first `[table]`.
 - Saves are kept on the SD card next to the NRO.
+- **The first visit to each area can stutter**, and some things may appear a moment late: the console compiles the shaders
+  it meets for the first time and keeps them in `deko3d_shaders.bin` and `pipeline_list.bin` next to the NRO. Keep both
+  files when you update the NRO. Without them nothing breaks, they are only made again.
 
 ## Known issues
 
@@ -94,7 +97,7 @@ ties theirs to the folder they were built in.
 [docs/building.md](docs/building.md) describes the shared base in detail (it was written for the base's first game, so
 its file names are that game's).
 
-A build for others must not contain anything from the game beyond the translated program: leave out
+A build for others must not contain anything from the game beyond the translated program and shaders: leave out
 `out/tasm_patch.bin` (button pictures and texts `tools/tasm_patch.py` takes from a Wii U copy, for your own use) and any
 cover art in `tools/switch/icon/tasm_icon.jpg`. Without them the NRO uses Kenney's Nintendo button pictures and this project's
 plain icon.
