@@ -33,7 +33,7 @@ REXCVAR_DEFINE_INT32(tasm_city_detail, 0, "TASM",
 // Ryujinx, cityd50: middle-distance buildings coarser, 16.2 -> 18.5 fps).
 REXCVAR_DEFINE_INT32(tasm_city_detail_auto_lowest, 50, "TASM",
                      "The lowest detail distance the Auto city detail goes to while frames are slow, in percent")
-    .range(10, 100);
+    .range(10, 100); REXCVAR_DEFINE_INT32(tasm_city_detail_auto_highest, 100, "TASM", "The highest detail distance the Auto city detail goes back up to, in percent (notes 82)").range(10, 100);
 
 namespace {
 constexpr uint32_t kTotal = 500, kKinds = 504, kPerKind = 1720, kKindCount = 13;
@@ -137,7 +137,7 @@ struct Detail {
   uint32_t logged = 0;
 } g_detail;
 constexpr uint32_t kEntrySize = 56, kEntryFirst = 44;
-int DetailLowest() { return REXCVAR_GET(tasm_city_detail_auto_lowest); }
+int DetailLowest() { return REXCVAR_GET(tasm_city_detail_auto_lowest); } int DetailHighest() { return std::max(DetailLowest(), int(REXCVAR_GET(tasm_city_detail_auto_highest))); }
 // The detail Auto's scale, for DensityFrame; 0 while it cannot move (no area, or set by hand).
 std::atomic<int> g_detail_scale{0};
 
@@ -273,9 +273,9 @@ void DetailFrame(uint8_t *base, Clock::time_point now, double ema, int pct) {
   d.step = now;
   const bool crowds_low =
       REXCVAR_GET(tasm_city_density) != 0 || (g_auto.active && g_auto.scale <= 50) || RenderBound();
-  const int before = d.scale;
+  const int before = d.scale = std::min(d.scale, DetailHighest());
   if (ema > 36.0 && crowds_low) d.scale = std::max(DetailLowest(), d.scale - 10);
-  else if (ema < 34.5) d.scale = std::min(100, d.scale + 10);
+  else if (ema < 34.5) d.scale = std::min(DetailHighest(), d.scale + 10);
   g_detail_scale.store(d.scale, std::memory_order_relaxed);
   if (d.scale == d.applied) return;
   WriteDetail(base, d, d.scale);
