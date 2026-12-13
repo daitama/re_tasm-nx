@@ -124,9 +124,9 @@ target_refreshRate = -1
 # the frame. 540 at the lowest (the picture), docked the same range: its display height is 720.
 banjo_renut_dynamic_resolution_handheld = true
 banjo_renut_dynamic_resolution_docked = true
-banjo_renut_dynamic_handheld_low = 540
+banjo_renut_dynamic_handheld_low = 432  # 2026-12-13, console tests 20-21 (notes 81): variant B
 banjo_renut_dynamic_handheld_high = 720
-banjo_renut_dynamic_docked_low = 540
+banjo_renut_dynamic_docked_low = 432
 banjo_renut_dynamic_docked_high = 720
 banjo_renut_dynamic_steps = 4
 banjo_renut_dynamic_gpu_ms = 28.0
@@ -152,7 +152,7 @@ banjo_system_core_xma = false
 banjo_system_core_mixer_priority = 45
 # tasm-nx (2026-12-07): Wwise's event thread took 38-45 % of a core in the city with cores 0-2 at 295 of 300 %
 # (Switch_Test7). With a four-core forwarder it may run on the system core too, and prefers it; with three, no change.
-switch_thread_cores = "AK::EventManage=0xF"
+switch_thread_cores = "AK::EventManage=0xF,@82C0A770=0x1F,@82B13548=0x1F,XMA Decoder=0x1F"  # + core 3 for the job threads (notes 79-81)
 # tasm-nx (2026-12-11, render-thread round): the command stage on core 3 gets its work in hand-overs of this many
 # commands; at a kick the render thread waits for the last part (console test 19, city: ~200 ms in 10 s, 0.55 ms a
 # drain, about one a frame; the stage plays ~0.4 us a command). Half the default halves that tail; a hand-over is a lock,
@@ -160,7 +160,7 @@ switch_thread_cores = "AK::EventManage=0xF"
 banjo_deko3d_command_stage_batch = 512
 # tasm-nx (2026-12-09, test 13): the game's main thread sets the frame in the busy city (75-88 % of a core); one step above
 # the job threads, so none of them takes its core for a 10 ms slice.
-switch_thread_priorities = "Main XThread=0x3A"
+switch_thread_priorities = "Main XThread=0x3A,AK::EventManage=0x39"
 banjo_renut_host_packets = false
 banjo_renut_literals_resident = true
 banjo_renut_replay_lookahead = false
@@ -175,3 +175,14 @@ renut_ambient_occlusion = "Half"
 # woken every 16 draws (a kernel call each, about a quarter of the sending thread in Ryujinx). 96 draws a wake; a frame's
 # end, a resolve and the 2 ms timer still wake it at once.
 banjo_renut_wake_batch = 96
+
+# tasm-nx (2026-12-13, the user picked variant B of console test 21, notes 81): the city at fixed detail 40 % and density
+# 50 %, depth of field, motion blur and SSAO off, SMAA on, far shadows every 4 frames. Median 27.7 fps in the busy city
+# (handheld, no overclock) against 27.2 with the old defaults; all still in the port's menu.
+tasm_city_detail = 40
+tasm_city_density = 50
+tasm_dof = false
+tasm_motion_blur = false
+tasm_ssao = false
+banjo_renut_smaa = true
+tasm_shadow_far_interval = 4
