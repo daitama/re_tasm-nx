@@ -582,6 +582,9 @@ class PosixFileHandle : public FileHandle {
 static OpenOverlay g_open_overlay = nullptr;  // rex/file_overlay.h
 
 void SetOpenOverlay(OpenOverlay overlay) { g_open_overlay = overlay; }
+std::unique_ptr<FileHandle> ApplyOpenOverlay(std::unique_ptr<FileHandle> file) {
+  return g_open_overlay ? g_open_overlay(std::move(file)) : std::move(file);
+}
 
 std::unique_ptr<FileHandle> FileHandle::OpenExisting(const std::filesystem::path& path,
                                                      uint32_t desired_access,

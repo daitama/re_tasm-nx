@@ -11,6 +11,7 @@
 
 #include <rex/chrono/clock.h>
 #include <rex/cvar.h>
+#include <rex/filesystem/devices/disc_image_device.h>
 #include <rex/filesystem/devices/host_path_device.h>
 #include <rex/filesystem/devices/null_device.h>
 #include <rex/filesystem/vfs.h>
@@ -324,21 +325,36 @@ bool Runtime::SetupVfs() {
 
   // Mount game_data_root as \Device\Harddisk0\Partition1
   auto mount_path = "\\Device\\Harddisk0\\Partition1";
-  auto device = std::make_unique<rex::filesystem::HostPathDevice>(
-      mount_path, abs_game_root, !REXCVAR_GET(allow_game_relative_writes));
-  if (!device->Initialize()) {
-    REXSYS_ERROR("Runtime::SetupVfs: Failed to initialize host path device");
-    return false;
-  }
-  if (!file_system_->RegisterDevice(std::move(device))) {
-    REXSYS_ERROR("Runtime::SetupVfs: Failed to register host path device");
-    return false;
+  std::error_code image_ec;
+  if (std::filesystem::is_regular_file(abs_game_root, image_ec)) {
+    // tasm-nx (2026-12-14, docs/tasm-notes.md 86): a disc image (.iso, or the first of its parts), read in place.
+    auto device = std::make_unique<rex::filesystem::DiscImageDevice>(mount_path, abs_game_root);
+    if (!device->Initialize()) {
+      REXSYS_ERROR("Runtime::SetupVfs: Failed to open the disc image {}", abs_game_root.string());
+      return false;
+    }
+    REXSYS_INFO("  Disc image {}: {} files", abs_game_root.filename().string(), device->file_count());
+    if (!file_system_->RegisterDevice(std::move(device))) {
+      REXSYS_ERROR("Runtime::SetupVfs: Failed to register the disc image device");
+      return false;
+    }
+  } else {
+    auto device = std::make_unique<rex::filesystem::HostPathDevice>(
+        mount_path, abs_game_root, !REXCVAR_GET(allow_game_relative_writes));
+    if (!device->Initialize()) {
+      REXSYS_ERROR("Runtime::SetupVfs: Failed to initialize host path device");
+      return false;
+    }
+    if (!file_system_->RegisterDevice(std::move(device))) {
+      REXSYS_ERROR("Runtime::SetupVfs: Failed to register host path device");
+      return false;
+    }
+#if defined(__SWITCH__)
+    // Port 203: the game's own files keep a descriptor per read-only handle (filesystem_shared_handles).
+    rex::filesystem::SetReadOnlyGameRoot(abs_game_root);
+#endif
   }
   REXSYS_DEBUG("  Mounted {} at {}", abs_game_root.string(), mount_path);
-#if defined(__SWITCH__)
-  // Port 203: the game's own files keep a descriptor per read-only handle (filesystem_shared_handles).
-  rex::filesystem::SetReadOnlyGameRoot(abs_game_root);
-#endif
 
   // Register symbolic links for game: and D:
   file_system_->RegisterSymbolicLink("game:", mount_path);

@@ -9,6 +9,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "tasm_builtin_update.h"
+#include "tasm_disc_image.h"
 #include "tasm_file_list.h"
 
 #if defined(__SWITCH__)
@@ -63,20 +65,47 @@ Listing List(const std::string& folder) {
 
 }  // namespace
 
+std::string GamePath(const std::string& root) {
+  if (root.empty() || List(root).count(Lower(kTasmDiscFiles[0].name)))
+    return root;
+  const std::string image = FindDiscImage(root);
+  return image.empty() ? root : image;
+}
+
 GameFiles CheckGameFiles(const std::string& root) {
   GameFiles out;
+  // tasm-nx (2026-12-14): a disc image instead of the extracted files (notes 86): its own file table.
+  DiscImageListing disc;
+  const std::string path = GamePath(root);
+  if (path != root) {
+    out.image = path;
+    disc = ListDiscImage(path);
+    out.image_other = !disc.opened || disc.cut_short || disc.title_id != kDiscTitleId || disc.media_id != kDiscMediaId;
+  }
   Listing listing;
   const char* listed = nullptr;
   for (const TasmDiscFile& f : kTasmDiscFiles) {
     if (!listed || std::strcmp(listed, f.folder) != 0) {  // the table is sorted by folder
       listed = f.folder;
-      listing = root.empty() ? Listing() : List(*f.folder ? root + "/" + f.folder : root);
+      if (!out.image.empty()) {
+        listing.clear();
+        const std::string prefix = *f.folder ? Lower(f.folder) + "/" : std::string();
+        for (const auto& [name, size] : disc.files)
+          if (name.compare(0, prefix.size(), prefix) == 0 && name.find('/', prefix.size()) == std::string::npos)
+            listing[name.substr(prefix.size())] = size;
+      } else {
+        listing = root.empty() ? Listing() : List(*f.folder ? root + "/" + f.folder : root);
+      }
     }
     if (!*f.folder && out.update.expected == 0) {
       out.update.expected = 1;
       const auto u = listing.find(Lower(kUpdateFile));
       out.update.found = u != listing.end() && u->second != 0;
       out.update.other_size = out.update.found && u->second != kUpdateSize;
+      // tasm-nx (2026-12-14): the NRO carries the update; the player's own file, when there, is used first.
+      out.update.builtin = !out.update.found && tasm::BuiltInUpdate();
+      if (out.update.builtin)
+        out.update.found = 1;
     }
     FileGroup& g = !*f.folder ? out.program : std::strncmp(f.folder, "Data", 4) == 0 ? out.data : out.video;
     const std::string name = *f.folder ? std::string(f.folder) + "/" + f.name : std::string(f.name);

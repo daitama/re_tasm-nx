@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <span>
 
 #include <rex/filesystem.h>
@@ -15,6 +17,9 @@ bool On();
 
 // An id for the file at a host path; 0 when the cache is off.
 uint32_t IdOf(const std::filesystem::path& host_path);
+// tasm-nx (2026-12-14): the same for a file that is not a host file (one inside a disc image): the read-ahead opens it
+// with `open` instead of by its path.
+uint32_t IdOf(const std::filesystem::path& path, std::function<std::unique_ptr<FileHandle>()> open);
 
 // Serves a read of at most 64 KB whole from the cache, bringing its blocks from the SD with `file` when they are not
 // there. False: nothing was answered (too large, past the end of the file, an error): the caller reads as it would

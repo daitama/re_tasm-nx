@@ -29,6 +29,10 @@ class XThread;
 
 namespace rex::system {
 
+// tasm-nx (2026-12-14, docs/tasm-notes.md 85): a title update's patch built into the program, applied to the main
+// module when no .xexp is found next to it or in update: (the source digest in the patch still has to match).
+void SetBuiltInXexPatch(const void* data, size_t size);
+
 class UserModule : public XModule {
  public:
   UserModule(KernelState* kernel_state);

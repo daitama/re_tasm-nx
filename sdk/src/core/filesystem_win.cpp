@@ -18,6 +18,7 @@
 
 #include "platform_win.h"
 
+#include <rex/file_overlay.h>
 #include <rex/filesystem.h>
 #include <rex/logging.h>
 #include <rex/string.h>
@@ -266,6 +267,9 @@ std::vector<FileInfo> ListFiles(const std::filesystem::path& path) {
 
   return result;
 }
+
+// tasm-nx (2026-12-14): no open overlay on Windows (rex/file_overlay.h).
+std::unique_ptr<FileHandle> ApplyOpenOverlay(std::unique_ptr<FileHandle> file) { return file; }
 
 }  // namespace filesystem
 }  // namespace rex

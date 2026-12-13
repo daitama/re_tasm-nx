@@ -294,7 +294,9 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
     return false;
   }
   std::error_code ec;
-  if (!std::filesystem::is_directory(sanitized_paths.game_data_root, ec)) {
+  // tasm-nx (2026-12-14): or a disc image (Runtime::SetupVfs mounts it).
+  if (!std::filesystem::is_directory(sanitized_paths.game_data_root, ec) &&
+      !std::filesystem::is_regular_file(sanitized_paths.game_data_root, ec)) {
     auto msg = fmt::format("--game_data_root does not exist: {}", sanitized_paths.game_data_root.string());
     REXLOG_ERROR("{}", msg);
     rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);
@@ -371,7 +373,9 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
     std::string host_tail{tail};
     std::replace(host_tail.begin(), host_tail.end(), '\\', '/');
     auto xex_host = paths.game_data_root / host_tail;
-    if (!std::filesystem::is_regular_file(xex_host)) {
+    std::error_code image_ec;
+    const bool image = std::filesystem::is_regular_file(paths.game_data_root, image_ec);  // tasm-nx: a disc image
+    if (!image && !std::filesystem::is_regular_file(xex_host)) {
       auto msg = fmt::format("Entrypoint XEX not found: {}", xex_host.string());
       REXLOG_ERROR("{}", msg);
       rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);

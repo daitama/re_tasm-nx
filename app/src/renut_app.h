@@ -1,6 +1,8 @@
 #pragma once
 #include "profiler/banjo_pc_profiler.h"
 #include "tasm_patch.h"  // tasm-nx
+#include "tasm_builtin_update.h"  // tasm-nx (2026-12-14)
+#include "tasm_files.h"
 #include "banjo_pgo.h"
 #include <rex/filesystem.h>
 #include <rex/platform.h>
@@ -338,7 +340,8 @@ public:
             std::error_code ec;
             const auto extracted = folder / "game_root";
             if (!folder.empty() && std::filesystem::is_directory(extracted, ec)) {
-                paths.game_data_root = extracted;
+                // tasm-nx (2026-12-14, notes 86): or the disc image in it, when its files are not there.
+                paths.game_data_root = rex::to_path(tasm::GamePath(extracted.string()));
             }
         }
         renut::dlc::SetUserDataRoot(paths.user_data_root);  // the folder the DLC installer checks for installed ones
@@ -376,15 +379,24 @@ public:
         std::function<void(rex::PathConfig)> resume) override
     {
         StartRenutRenderer();
+        tasm::RegisterBuiltInUpdate();  // tasm-nx (2026-12-14): title update 2 inside the NRO, before the game loads
         // tasm-nx (2026-12-08): the start menu. The game folder is game_root next to the NRO even when it is not there yet
         // (OnConfigurePaths takes it only when it is): the files may be copied while the menu is up.
         if (start_menu_) {
             rex::PathConfig paths = defaults;
             if (paths.game_data_root.empty())
                 paths.game_data_root = rex::filesystem::GetExecutableFolder() / "game_root";
+            std::error_code image_ec;
+            if (std::filesystem::is_regular_file(paths.game_data_root, image_ec))  // the disc image: its folder
+                paths.game_data_root = paths.game_data_root.parent_path();
             if (start_menu_->Show(paths.game_data_root.string(), [this, paths, resume] {
                     // Not within the ImGui frame that chose it.
-                    app_context().CallInUIThreadDeferred([paths, resume] { resume(paths); });
+                    app_context().CallInUIThreadDeferred([paths, resume] {
+                        // tasm-nx (2026-12-14, notes 86): the disc image in game_root when its files are not there.
+                        rex::PathConfig chosen = paths;
+                        chosen.game_data_root = rex::to_path(tasm::GamePath(paths.game_data_root.string()));
+                        resume(chosen);
+                    });
                 }))
                 return std::nullopt;
         }

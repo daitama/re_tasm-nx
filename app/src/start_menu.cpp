@@ -187,8 +187,12 @@ void StartMenuDialog::Check() {
                 g.first_missing.empty() ? "" : "; missing: ", g.first_missing,
                 g.first_other.empty() ? "" : "; another size: ", g.first_other);
   };
+  if (!files_.image.empty())
+    REXLOG_INFO("start menu: disc image {}{}", files_.image, files_.image_other ? ": not this game's disc" : "");
   log("program", files_.program);
   log("title update", files_.update);
+  if (files_.update.builtin)
+    REXLOG_INFO("start menu: title update: the NRO's own (none on the card)");
   log("data", files_.data);
   log("video", files_.video);
   if (files_.shaders_needed)
@@ -231,10 +235,10 @@ void StartMenuDialog::DrawList(const blur::MenuLook& look, float x, float y, flo
   heading(Tr(look, kGameFiles));
   if (!files_.program.Complete())
     item(Mark::kBad, Tr(look, kProgram), Tr(look, kMissing));
-  else if (files_.program.other_size)
+  else if (files_.program.other_size || files_.image_other)  // tasm-nx (2026-12-14): or a disc image of another game
     item(Mark::kBad, Tr(look, kProgram), Tr(look, kOtherProgram));
   else
-    item(Mark::kOk, Tr(look, kProgram), "");
+    item(Mark::kOk, Tr(look, kProgram), files_.image.empty() ? "" : "ISO");
   item(files_.update.Complete() && !files_.update.other_size ? Mark::kOk : Mark::kBad, Tr(look, kUpdate),
        !files_.update.Complete() ? Tr(look, kMissing) : files_.update.other_size ? Tr(look, kOtherProgram) : "");
   auto group = [&](Text name, const FileGroup& g) {
@@ -260,7 +264,7 @@ void StartMenuDialog::DrawList(const blur::MenuLook& look, float x, float y, flo
   // What to do, at the panel's bottom.
   const bool ready = files_.Ready();
   const FileGroup& other = files_.data.other_size ? files_.data : files_.video;
-  const bool program = files_.program.Complete() && files_.program.other_size;
+  const bool program = files_.program.Complete() && (files_.program.other_size || files_.image_other);
   const bool update = files_.program.Complete() && files_.data.Complete() && files_.video.Complete() && !program && !ready;
   const bool shaders = files_.program.Complete() && files_.data.Complete() && files_.video.Complete() && !program &&
                        files_.update.Complete() && !files_.update.other_size && !files_.shaders;

@@ -96,6 +96,7 @@ struct State {
   std::unordered_map<uint64_t, Slot*> table;
   std::unordered_map<std::string, uint32_t> ids;
   std::vector<std::filesystem::path> paths;  // id - 1
+  std::vector<std::function<std::unique_ptr<FileHandle>()>> openers;  // id - 1; empty: by the path
   std::deque<Wanted> queue;
   uint64_t use = 0;
   size_t max_slots = 0;
@@ -207,10 +208,11 @@ void AheadThread() {
     if (s.table.count(key))
       continue;
     const std::filesystem::path path = s.paths[w.id - 1];
+    const auto opener = s.openers[w.id - 1];
     lock.unlock();
     Open& o = open[w.id];
     if (!o.handle)
-      o.handle = FileHandle::OpenExisting(path, FileAccess::kGenericRead, false);
+      o.handle = opener ? opener() : FileHandle::OpenExisting(path, FileAccess::kGenericRead, false);
     o.used = ++use;
     FileHandle* const file = o.handle.get();
     if (open.size() > kMaxHandles) {
@@ -273,8 +275,25 @@ uint32_t IdOf(const std::filesystem::path& host_path) {
   State& s = S();
   std::lock_guard<std::mutex> lock(s.mutex);
   const auto [it, made] = s.ids.try_emplace(rex::path_to_utf8(host_path), uint32_t(s.paths.size() + 1));
-  if (made)
+  if (made) {
     s.paths.push_back(host_path);
+    s.openers.emplace_back();
+  }
+  return it->second;
+}
+
+uint32_t IdOf(const std::filesystem::path& path, std::function<std::unique_ptr<FileHandle>()> open) {
+  if (!On())
+    return 0;
+  State& s = S();
+  std::lock_guard<std::mutex> lock(s.mutex);
+  const auto [it, made] = s.ids.try_emplace(rex::path_to_utf8(path), uint32_t(s.paths.size() + 1));
+  if (made) {
+    s.paths.push_back(path);
+    s.openers.push_back(std::move(open));
+  } else {
+    s.openers[it->second - 1] = std::move(open);  // the newest device's (the same image opened again)
+  }
   return it->second;
 }
 

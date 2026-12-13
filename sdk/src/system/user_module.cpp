@@ -34,6 +34,16 @@ REXCVAR_DEFINE_BOOL(dmc_update_patch_module_path, true, "Kernel",
 
 namespace rex::system {
 
+namespace {
+const void* g_builtin_patch = nullptr;
+size_t g_builtin_patch_size = 0;
+}  // namespace
+
+void SetBuiltInXexPatch(const void* data, size_t size) {
+  g_builtin_patch = data;
+  g_builtin_patch_size = size;
+}
+
 UserModule::UserModule(KernelState* kernel_state)
     : XModule(kernel_state, ModuleType::kUserModule) {}
 
@@ -132,6 +142,34 @@ X_STATUS UserModule::LoadFromFile(const std::string_view path) {
       if (!at_path.empty()) {
         patch_entry = kernel_state_->file_system()->ResolvePath(at_path);
       }
+    }
+  }
+  if (!patch_entry && g_builtin_patch && g_builtin_patch_size && !xex_module()->is_patch()) {
+    // tasm-nx (2026-12-14): the patch built into the program, for the first module only (the game's).
+    static bool used = false;
+    if (!used) {
+      used = true;
+      REXSYS_INFO("Loading the built-in XEX patch ({} bytes)", g_builtin_patch_size);
+      auto patch_module = object_ref<UserModule>(new UserModule(kernel_state_));
+      result = patch_module->LoadFromMemory(g_builtin_patch, g_builtin_patch_size);
+      if (result == X_STATUS_PENDING) {
+        result = patch_module->LoadXexContinue();  // as LoadFromFile does for a patch read from a file
+      }
+      if (!result) {
+        result = patch_module->xex_module()->ApplyPatch(xex_module());
+        if (result) {
+          REXSYS_ERROR("Failed to apply the built-in XEX patch, code: {}", result);
+        } else if (auto* dispatcher = kernel_state_->function_dispatcher()) {
+          const size_t rewritten = dispatcher->RewriteFunctionTable();
+          REXSYS_INFO("XEX patch: {} function table entries written again (the base image covered them)", rewritten);
+        }
+      } else {
+        REXSYS_ERROR("Failed to load the built-in XEX patch, code: {}", result);
+      }
+      if (result) {
+        return X_STATUS_UNSUCCESSFUL;
+      }
+      return LoadXexContinue();
     }
   }
   if (patch_entry) {

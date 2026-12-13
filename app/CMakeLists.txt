@@ -272,6 +272,8 @@ set(RENUT_SOURCES
     src/cpu/tasm_menu_buttons.cpp
     src/cpu/tasm_cull.cpp
     src/tasm_patch.cpp
+    src/tasm_builtin_update.cpp
+    src/tasm_disc_image.cpp
     src/tasm_prompts.cpp
     ${BANJO_HOT_SHARD_FILES}  # BANJO_HOT_SHARD_COUNT, above
     src/profiler/banjo_pc_profiler.cpp
@@ -333,6 +335,25 @@ set(TASM_PATCH_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../out/tasm_patch.bin" CACHE FI
 # tasm-nx (2026-12-12): the NRO for others (tools/build_switch_release.bat): never the patch above nor the developer's
 # cover art, also when both files are there.
 option(TASM_PUBLIC "Switch: the NRO to share: no tasm_patch.bin, the project's own icon" OFF)
+# tasm-nx (2026-12-14, the user: "tanam saja TU2 di NRO"; docs/tasm-notes.md 85): title update 2's patch inside the NRO
+# (the SDK applies it to the disc's Default.xex when no Default.xexp is beside it), so the disc's files alone are
+# enough. Read from the local game folder; never in git.
+option(TASM_BUILTIN_UPDATE "Switch: title update 2's Default.xexp inside the NRO" ON)
+set(TASM_UPDATE_FILE "${CMAKE_CURRENT_SOURCE_DIR}/assets/Default.xexp" CACHE FILEPATH "Title update 2's Default.xexp")
+get_filename_component(_tasm_update "${TASM_UPDATE_FILE}" ABSOLUTE)
+if(TASM_BUILTIN_UPDATE AND REXGLUE_PLATFORM_SWITCH)
+    if(NOT EXISTS "${_tasm_update}")
+        message(FATAL_ERROR "TASM_BUILTIN_UPDATE: no ${_tasm_update} (title update 2's Default.xexp); "
+                            "-DTASM_BUILTIN_UPDATE=OFF builds without it")
+    endif()
+    file(SIZE "${_tasm_update}" _tasm_update_size)
+    if(NOT _tasm_update_size EQUAL 1085440)
+        message(FATAL_ERROR "TASM_BUILTIN_UPDATE: ${_tasm_update} is ${_tasm_update_size} bytes, not title update 2's 1085440")
+    endif()
+    message(STATUS "tasm-nx: title update 2 (${_tasm_update}) goes into the NRO")
+    set_source_files_properties(src/tasm_builtin_update.cpp PROPERTIES COMPILE_OPTIONS "-fno-lto" OBJECT_DEPENDS "${_tasm_update}"
+                                COMPILE_DEFINITIONS "TASM_BUILTIN_UPDATE_FILE=\"${_tasm_update}\"")
+endif()
 get_filename_component(_tasm_patch "${TASM_PATCH_FILE}" ABSOLUTE)
 if(REXGLUE_PLATFORM_SWITCH)
     set_source_files_properties(src/tasm_patch.cpp PROPERTIES COMPILE_OPTIONS "-fno-lto")

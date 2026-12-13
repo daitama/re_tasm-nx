@@ -2,17 +2,20 @@
  ******************************************************************************
  * Xenia : Xbox 360 Emulator Research Project                                 *
  ******************************************************************************
- * Copyright 2013 Ben Vanik. All rights reserved.                             *
+ * Copyright 2020 Ben Vanik. All rights reserved.                             *
  * Released under the BSD license - see LICENSE in the root for more details. *
  ******************************************************************************
  *
  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+ * @modified    tasm-nx, 2026-12-14 - read in place (no mapping), split images (docs/tasm-notes.md 86)
  */
 
 #pragma once
 
+#include <memory>
 #include <span>
 
+#include <rex/filesystem.h>
 #include <rex/filesystem/file.h>
 
 namespace rex::filesystem {
@@ -41,6 +44,9 @@ class DiscImageFile : public File {
 
  private:
   DiscImageEntry* entry_;
+  // tasm-nx: the file's bytes in the image, through the open overlay (rex/file_overlay.h), as a host file would be.
+  std::unique_ptr<FileHandle> handle_;
+  uint32_t block_id_ = 0;
 };
 
 }  // namespace rex::filesystem
