@@ -32,6 +32,7 @@
 #include "renut_engine/gpu/sasrt_gpu_round.h"  // sasrt-nx (2026-11-09, sasrt_rt_restore_candidates; port 54)
 #include <rex/filesystem/devices/host_path_file.h>  // sasrt-nx (2026-11-09; port 58): TrimRangeCache (the governor)
 #include <rex/audio/xma/context.h>  // blur-nx 1.0.2 (issue #9): LimitXmaFrameCache (the governor)
+#include "../../../tasm_mode_profile.h"  // tasm-nx (2026-12-14)
 #if defined(PLUME_DEKO3D)
 #include <plume_deko3d.h>  // banjo-nx (2026-10-21, from sa2-nx 1.0.3.1): Deko3DSetSwapChainSize
 #endif
@@ -680,6 +681,7 @@ void LatchResolutionScaleLocked() {
   // gameplay frames (those with the final composite within the last kMenuFrames frames). renut_resolution is not taken.
   if (IsDeko3D()) {
     const bool docked = ConsoleDocked();
+    tasm::ModeProfileTick(docked);  // tasm-nx (2026-12-14): the mode's graphics profile (tasm_mode_profile.h)
     const int32_t display = docked ? banjo::renut_gpu::DisplayHeightDocked() : 720;
     const int32_t render =
         docked ? banjo::renut_gpu::RenderHeightDocked() : banjo::renut_gpu::RenderHeightHandheld();

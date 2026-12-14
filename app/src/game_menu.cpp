@@ -31,6 +31,7 @@
 
 #include "game_menu_fonts.h"
 #include "renut_engine/gpu/banjo_renut_tuning.h"  // port 540: MsaaPerMode / SmaaPerMode
+#include "tasm_mode_profile.h"  // tasm-nx (2026-12-14): the handheld and docked profiles
 
 float RenutShownFps();  // renut_engine/FPS.cpp: the frames the player sees a second
 namespace renut::gpu {
@@ -473,6 +474,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     x.default_choice = def;
     x.help = std::move(help);
     x.always_in_file = always_in_file;
+    x.per_mode = tasm::IsModeKey(x.key);
     s.push_back(std::move(x));
   };
   auto on_off = [] { return std::vector<Choice>{C(Tr(C_ON), "true", "true"), C(Tr(C_OFF), "false", "false")}; };
@@ -902,6 +904,7 @@ void GameMenuDialog::Open() {
     if (loaded_)
       Relabel();
   }
+  prof_docked_ = renut::gpu::ConsoleDocked();  // tasm-nx (2026-12-14): the console's mode's profile first
   LoadValues();
   // tasm-nx (2026-12-14): board E's full-screen layout from the start menu (no game yet).
   full_ = !(runtime_ && runtime_());
@@ -960,9 +963,9 @@ void GameMenuDialog::LoadValues() {
     if (s.key == kResetKey)
       return;
     // A * setting keeps what was chosen for the next start; the others show what the game runs with now.
-    if (loaded_ && (s.restart || s.dirty))
+    if (loaded_ && !s.per_mode && (s.restart || s.dirty))
       return;
-    const std::string raw = CurrentRaw(s);
+    const std::string raw = s.per_mode ? tasm::ModeRaw(s.key, prof_docked_) : CurrentRaw(s);
     s.value = FindChoice(s, raw);
     if (s.value < 0)
       s.custom = raw;
@@ -993,12 +996,38 @@ void GameMenuDialog::Change(Setting& s, int step) {
   if (n == 0)
     return;
   s.value = s.value < 0 ? (step > 0 ? 0 : n - 1) : (s.value + step % n + n) % n;
-  s.dirty = true;
+  MarkDirty(s);
   if (!s.apply_on_close)
     Apply(s);
 }
 
+void GameMenuDialog::MarkDirty(Setting& s) {
+  if (s.per_mode && prof_docked_)
+    s.dirty_dk = true;
+  else
+    s.dirty = true;
+}
+
+void GameMenuDialog::SetProfile(bool docked) {
+  prof_docked_ = docked;
+  for (Setting& s : settings_) {
+    if (!s.per_mode)
+      continue;
+    const std::string raw = tasm::ModeRaw(s.key, docked);
+    s.value = FindChoice(s, raw);
+    if (s.value < 0)
+      s.custom = raw;
+  }
+}
+
 void GameMenuDialog::Apply(Setting& s) {
+  // tasm-nx (2026-12-14): a per-mode key's value goes to the profile the menu edits (the key itself when that mode is
+  // the console's now).
+  if (s.per_mode) {
+    if (s.value >= 0)
+      tasm::ModeSet(s.key, prof_docked_, s.choices[size_t(s.value)].raw);
+    return;
+  }
   // tasm-nx (2026-12-08): from the start menu the game has not started: the language counts for this start.
   if (s.key == "language" && s.value >= 0 && !(runtime_ && runtime_())) {
     rex::cvar::SetFlagByName(s.key, s.choices[size_t(s.value)].raw);
@@ -1043,7 +1072,23 @@ void GameMenuDialog::Apply(Setting& s) {
 
 void GameMenuDialog::Save() {
   std::vector<FileEdit> edits;
+  bool docked_changed = false;
   auto collect = [&](Setting& s) {
+    if (s.per_mode) {  // tasm-nx (2026-12-14): the key keeps handheld's value; docked's go to tasm_docked_profile
+      docked_changed |= s.dirty_dk;
+      s.dirty_dk = false;
+      if (!s.dirty)
+        return;
+      s.dirty = false;
+      const int v = FindChoice(s, tasm::ModeRaw(s.key, false));
+      if (v < 0)
+        return;
+      FileEdit e;
+      e.key = s.key;
+      e.toml = s.choices[size_t(v)].toml;
+      edits.push_back(std::move(e));
+      return;
+    }
     if (!s.dirty || s.key == kResetKey || s.value < 0)
       return;
     s.dirty = false;
@@ -1060,6 +1105,12 @@ void GameMenuDialog::Save() {
   for (auto& player : controls_)
     for (Setting& s : player)
       collect(s);
+  if (docked_changed) {
+    FileEdit e;
+    e.key = "tasm_docked_profile";
+    e.toml = "\"" + tasm::DockedProfileText() + "\"";
+    edits.push_back(std::move(e));
+  }
   if (edits.empty())
     return;
   const bool ok = UpdateConfigFile(config_path_, edits);
@@ -1462,24 +1513,24 @@ namespace {
 enum FullText {
   F_CAT_GRAPHICS, F_CAT_PERF, F_CAT_CONTROLS, F_CAT_INTERFACE, F_TAB_CONTROLS, F_FROM_START, F_CHANGE, F_BACK,
   F_CATEGORY, F_DEFAULT_KEY, F_TAB, F_DEFAULT, F_TAKES, F_NOW, F_ON_CLOSE, F_RESTART, F_CHIP_RESTART, F_CHIP_EXP,
-  F_RESUME, F_CLOSE, F_COUNT
+  F_RESUME, F_CLOSE, F_HANDHELD, F_DOCKED, F_NOW_TAG, F_PROFILE, F_PROF_HH, F_PROF_DK, F_COUNT
 };
 const char* const kFullText[5][F_COUNT] = {
     {"Graphics", "Performance", "Controls", "Interface", "Controls", "Opened from the start menu", "Change", "Back",
      "Category", "Default", "Tab", "Default:", "Takes effect:", "right away", "when the menu closes", "after a restart",
-     "RESTART", "EXPERIMENTAL", "Resume", "Close"},
+     "RESTART", "EXPERIMENTAL", "Resume", "Close", "Handheld", "Docked", "NOW", "Profile", "Handheld profile: used in handheld and tabletop mode.", "Docked profile: used while the Switch is in its dock."},
     {"Graphismes", "Performances", "Commandes", "Interface", "Commandes", "Ouvert depuis le menu de démarrage",
      "Modifier", "Retour", "Catégorie", "Par défaut", "Onglet", "Par défaut :", "Prend effet :", "tout de suite",
-     "à la fermeture du menu", "après un redémarrage", "REDÉMARRAGE", "EXPÉRIMENTAL", "Reprendre", "Fermer"},
+     "à la fermeture du menu", "après un redémarrage", "REDÉMARRAGE", "EXPÉRIMENTAL", "Reprendre", "Fermer", "Portable", "Station", "ACTIF", "Profil", "Profil portable : en mode portable et sur table.", "Profil station : quand la Switch est sur sa station."},
     {"Grafik", "Leistung", "Steuerung", "Oberfläche", "Steuerung", "Aus dem Startmenü geöffnet", "Ändern", "Zurück",
      "Kategorie", "Standard", "Reiter", "Standard:", "Wirkt:", "sofort", "beim Schließen des Menüs",
-     "nach einem Neustart", "NEUSTART", "EXPERIMENTELL", "Fortsetzen", "Schließen"},
+     "nach einem Neustart", "NEUSTART", "EXPERIMENTELL", "Fortsetzen", "Schließen", "Handheld", "TV-Modus", "AKTIV", "Profil", "Handheld-Profil: im Handheld- und Tisch-Modus.", "TV-Profil: wenn die Switch in der Station steht."},
     {"Grafica", "Prestazioni", "Comandi", "Interfaccia", "Comandi", "Aperto dal menu iniziale", "Cambia", "Indietro",
      "Categoria", "Predefinito", "Scheda", "Predefinito:", "Effetto:", "subito", "alla chiusura del menu",
-     "dopo un riavvio", "RIAVVIO", "SPERIMENTALE", "Riprendi", "Chiudi"},
+     "dopo un riavvio", "RIAVVIO", "SPERIMENTALE", "Riprendi", "Chiudi", "Portatile", "TV", "ORA", "Profilo", "Profilo portatile: in modalità portatile e da tavolo.", "Profilo TV: quando la Switch è nella base."},
     {"Gráficos", "Rendimiento", "Controles", "Interfaz", "Controles", "Abierto desde el menú de inicio", "Cambiar",
      "Atrás", "Categoría", "Predeterminado", "Pestaña", "Predeterminado:", "Se aplica:", "al momento",
-     "al cerrar el menú", "tras reiniciar", "REINICIO", "EXPERIMENTAL", "Reanudar", "Cerrar"},
+     "al cerrar el menú", "tras reiniciar", "REINICIO", "EXPERIMENTAL", "Reanudar", "Cerrar", "Portátil", "Televisor", "AHORA", "Perfil", "Perfil portátil: en modo portátil y sobremesa.", "Perfil televisor: con la Switch en su base."},
 };
 const char* FT(int lang, FullText id) { return kFullText[lang >= 0 && lang < 5 ? lang : 0][id]; }
 
@@ -1637,6 +1688,41 @@ const std::vector<GameMenuDialog::AchRow>& GameMenuDialog::AchievementRows() {
   return ach_rows_;
 }
 
+// tasm-nx (2026-12-14): the Handheld | Docked bar (board E): the profile edited on the accent, NOW on the console's
+// mode. Returns the half touched (-1 none).
+int ProfileBar(ImDrawList* dl, ImFont* font, ImFont* small, ImVec2 a, ImVec2 b, float s, bool edited_docked,
+               bool console_docked, ImU32 accent, ImU32 ink, int lang, bool can_touch) {
+  dl->AddRectFilled(a, b, Col(0, 0, 0, 0.30f), 6.0f * s);
+  int touched = -1;
+  const float half = (b.x - a.x - 9.0f * s) * 0.5f;
+  for (int k = 0; k < 2; ++k) {
+    const ImVec2 ha(a.x + 3.0f * s + float(k) * (half + 3.0f * s), a.y + 3.0f * s), hb(ha.x + half, b.y - 3.0f * s);
+    ImGui::PushID(1100 + k);
+    ImGui::SetCursorScreenPos(ha);
+    if (ImGui::InvisibleButton("##prof", {std::max(1.0f, hb.x - ha.x), std::max(1.0f, hb.y - ha.y)}) && can_touch)
+      touched = k;
+    ImGui::PopID();
+    const bool on = (k == 1) == edited_docked;
+    if (on)
+      dl->AddRectFilled(ha, hb, accent, 4.0f * s);
+    const char* name = FT(lang, k ? F_DOCKED : F_HANDHELD);
+    const float fs = 13.0f * s;
+    const ImVec2 nz = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, name);
+    const bool now = (k == 1) == console_docked;
+    const char* tag = FT(lang, F_NOW_TAG);
+    const float ts = 9.0f * s, tw = small->CalcTextSizeA(ts, FLT_MAX, 0.0f, tag).x + 0.1f * ts * float(std::strlen(tag));
+    const float total = nz.x + (now ? tw + 18.0f * s : 0.0f);
+    const float x = (ha.x + hb.x - total) * 0.5f, cy = (ha.y + hb.y) * 0.5f;
+    dl->AddText(font, fs, {x, cy - nz.y * 0.5f}, on ? ink : kMuted, name);
+    if (now) {
+      const ImVec2 ta(x + nz.x + 8.0f * s, cy - 7.0f * s), tb(ta.x + tw + 10.0f * s, cy + 7.0f * s);
+      dl->AddRectFilled(ta, tb, on ? Col(255, 255, 255, 0.9f) : Col(0x7e, 0xe2, 0xa0, 0.9f), 3.0f * s);
+      Spaced(dl, small, ts, {ta.x + 5.0f * s, cy - ts * 0.6f}, kNavy, tag, 0.1f);
+    }
+  }
+  return touched;
+}
+
 void GameMenuDialog::DrawFull(ImGuiIO& io) {
   const MenuLook look = GetMenuLook(io);
   const int lang = look.language;
@@ -1721,6 +1807,8 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
         moved = true;  // (no rows' input below)
       }
     }
+    if (!moved && tab_ == kSettings && Pressed(ImGuiKey_GamepadFaceLeft, ImGuiKey_P, ImGuiKey_None, false))
+      SetProfile(!prof_docked_);  // tasm-nx (2026-12-14): Y, the other mode's profile
     if (!moved && tab_ == kSettings) {
       int step = Pressed(ImGuiKey_GamepadL1, ImGuiKey_PageUp, ImGuiKey_None, false)   ? -1
                  : Pressed(ImGuiKey_GamepadR1, ImGuiKey_PageDown, ImGuiKey_None, false) ? 1
@@ -1754,7 +1842,7 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
         if (Pressed(ImGuiKey_GamepadFaceUp, ImGuiKey_Delete, ImGuiKey_None, false) && x.key != kResetKey &&
             x.value != x.default_choice) {
           x.value = x.default_choice;
-          x.dirty = true;
+          MarkDirty(x);
           if (!x.apply_on_close)
             Apply(x);
         }
@@ -2053,7 +2141,16 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
       const ImVec2 pa = at(left, 104), pb = at(right, 644);
       glass(pa, pb, 6.0f);
       const float row_h = 42.0f, gap = 2.0f;
-      const int visible = int((540.0f - 16.0f + gap) / (row_h + gap));
+      // tasm-nx (2026-12-14): Graphics and Performance start with the Handheld | Docked bar.
+      const bool prof_bar = tab_ == kSettings && cat_ <= 1;
+      const float top0 = prof_bar ? 160.0f : 112.0f;
+      if (prof_bar) {
+        const int k = ProfileBar(dl, font, small, at(left + 8, 112), at(right - 8, 152), s, prof_docked_,
+                                 renut::gpu::ConsoleDocked(), accent, accent_text, lang, state_ == State::kOpen);
+        if (k >= 0 && (k == 1) != prof_docked_)
+          SetProfile(k == 1);
+      }
+      const int visible = int((644.0f - 8.0f - top0 + gap) / (row_h + gap));
       int first = scroll_first_;
       if (scroll_to_row_ || chosen < first || chosen >= first + visible)
         first = std::clamp(chosen - visible / 2, 0, std::max(0, int(rows.size()) - visible));
@@ -2062,7 +2159,7 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
       dl->PushClipRect(pa, pb, true);
       for (int i = first; i < std::min(int(rows.size()), first + visible); ++i) {
         Setting& x = *rows[size_t(i)];
-        const float y = 112.0f + float(i - first) * (row_h + gap);
+        const float y = top0 + float(i - first) * (row_h + gap);
         const ImVec2 a = at(left + 8, y), b = at(right - 8, y + row_h);
         const bool on = i == chosen;
         const float arrow = 32.0f * s, vw = 148.0f * s;
@@ -2137,6 +2234,12 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
       const float ts = 22.0f * s;
       dl->AddText(font, ts, {hx, y}, white, x.label.c_str(), nullptr, hw);
       y += font->CalcTextSizeA(ts, FLT_MAX, hw, x.label.c_str()).y + 14.0f * s;
+      if (x.per_mode) {  // tasm-nx (2026-12-14): which profile this value is for
+        const char* pt = FT(lang, prof_docked_ ? F_PROF_DK : F_PROF_HH);
+        const float ps = 13.0f * s;
+        dl->AddText(font, ps, {hx, y}, accent == white ? kMuted : Col(0xff, 0xd3, 0x7a), pt, nullptr, hw);
+        y += font->CalcTextSizeA(ps, FLT_MAX, hw, pt).y + 10.0f * s;
+      }
       if (!x.help.empty()) {
         const float bs = 14.0f * s;
         dl->AddText(small, bs, {hx, y}, kSoft, x.help.c_str(), nullptr, hw);
@@ -2180,6 +2283,8 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
       if (tab_ == kAchievements)
         key({"L", "R"}, kAchText[lang >= 0 && lang < 5 ? lang : 0][A2_FILTER]);
       key({"ZL", "ZR"}, FT(lang, F_TAB));
+      if (tab_ == kSettings)
+        key({"Y"}, FT(lang, F_PROFILE));
       if (tab_ != kAchievements)
         key({"X"}, FT(lang, F_DEFAULT_KEY));
       const char* build = RexAppBuildShort();
@@ -2260,6 +2365,8 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
     int step = Pressed(ImGuiKey_GamepadL1, ImGuiKey_PageUp, ImGuiKey_None, false)   ? 2
                : Pressed(ImGuiKey_GamepadR1, ImGuiKey_PageDown, ImGuiKey_None, false) ? 1
                                                                                        : 0;
+    if (!step && tab_ == kSettings && Pressed(ImGuiKey_GamepadFaceLeft, ImGuiKey_P, ImGuiKey_None, false))
+      SetProfile(!prof_docked_);  // tasm-nx (2026-12-14): Y, the other mode's profile
     if (step) {
       tab_index = (tab_index + step) % 3;
       tab_ = kTabs[tab_index];
@@ -2289,7 +2396,7 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
           if (Pressed(ImGuiKey_GamepadFaceUp, ImGuiKey_Delete, ImGuiKey_None, false) && x.key != kResetKey &&
               x.value != x.default_choice) {
             x.value = x.default_choice;
-            x.dirty = true;
+            MarkDirty(x);
             if (!x.apply_on_close)
               Apply(x);
           }
@@ -2419,7 +2526,15 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
         items.push_back(i);
     int& pick = row_[tab_];
 
-    const float list_top = 114.0f, list_bottom = tab_ == kAchievements ? 620.0f : 568.0f;
+    float list_top = 114.0f;
+    const float list_bottom = tab_ == kAchievements ? 620.0f : 568.0f;
+    if (tab_ == kSettings) {  // the Handheld | Docked bar under the tabs
+      const int k = ProfileBar(dl, font, small, at(14, 112), at(446, 144), s, prof_docked_, renut::gpu::ConsoleDocked(),
+                               accent, ink, lang, state_ == State::kOpen);
+      if (k >= 0 && (k == 1) != prof_docked_)
+        SetProfile(k == 1);
+      list_top = 152.0f;
+    }
     if (tab_ == kAchievements) {
       // ---- Achievements: the count, the bar, the gamerscore, a short list ----
       const int lang5 = lang >= 0 && lang < 5 ? lang : 0;
@@ -2658,6 +2773,8 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
       key(swap ? "B" : "A", FT(lang, F_RESUME));
       if (tab_ != kAchievements)
         key("X", FT(lang, F_DEFAULT_KEY));
+      if (tab_ == kSettings)
+        key("Y", FT(lang, F_PROFILE));
       key("+", FT(lang, F_CLOSE));
     }
     dl->PopClipRect();

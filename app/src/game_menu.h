@@ -85,6 +85,8 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
     int default_choice = 0;
     std::string custom;            // the raw value when value is -1
     bool dirty = false;
+    bool per_mode = false;   // tasm-nx (2026-12-14): a value per mode (tasm_mode_profile.h); dirty: handheld's
+    bool dirty_dk = false;   // the docked value changed
   };
 
  protected:
@@ -111,7 +113,10 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   void DrawAchievements();
   void DrawFooter(float height);
   void DrawPanel(ImGuiIO& io);  // tasm-nx (2026-12-14): board E's in-game panel (right side, the game behind)
-  int panel_first_ = 0;          // its list's first entry shown
+  int panel_first_ = 0;
+  bool prof_docked_ = false;     // the profile the menu edits (tasm-nx 2026-12-14)
+  void SetProfile(bool docked);  // the per-mode rows show that mode's values
+  void MarkDirty(Setting& s);   // dirty or dirty_dk, by the profile          // its list's first entry shown
   void DrawFull(ImGuiIO& io);  // tasm-nx (2026-12-14): board E's full-screen Settings (from the start menu)
   float FooterHeight(float width) const;
   float FooterKeysHeight() const;  // the footer with the buttons' line alone (the Achievements tab)
