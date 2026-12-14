@@ -921,3 +921,4 @@ Ports 1-43 are the first round: the universal fixes of the other ports' renderer
 - Port 765 (game-code batch 4, the runtime): a game's semaphore polls and releases answered at the import, and the runtime's 700 busiest
   variables side by side. Both ports on the console, Beautiful Katamari: draw thread -9 %, main thread -5 %, all threads -6 % CPU time.
 - Port 766: release builds (LTO) link again; they stopped at `undefined reference to rex_quiet_base` since port 764.
+- tasm-nx (2026-12-14): rebased on renut_nx_ultimate_base port 766 (225f7fa4) a file at a time; docs/tasm-ultimate-notes.md.
