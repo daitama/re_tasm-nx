@@ -4,7 +4,7 @@
 // without which Start is disabled, and the DLC packages, which are optional.
 //
 // A or B chooses (both, so the button layout does not matter here), - looks at the files again, and the touch screen works.
-// tasm_start_menu = false starts the game at once, unless files are missing.
+// Every player goes through it (tasm-nx 2026-12-14); tasm_diag_skip_start_menu is for scripted emulator runs only.
 #pragma once
 
 #include <functional>
@@ -22,7 +22,7 @@ class StartMenuDialog : public rex::ui::ImGuiDialog {
  public:
   StartMenuDialog(rex::ui::ImGuiDrawer* drawer, blur::GameMenuDialog* settings);
 
-  // Looks at the files in game_root. False: nothing to show (tasm_start_menu = false and every file there), the caller
+  // Looks at the files in game_root. False: nothing to show (tasm_diag_skip_start_menu and every file there), the caller
   // starts the game. True: the menu is up, and on_start is called once, in an ImGui frame, when Start is chosen.
   bool Show(std::string game_root, std::function<void()> on_start);
 

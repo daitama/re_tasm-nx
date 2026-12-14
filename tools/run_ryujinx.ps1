@@ -26,9 +26,10 @@ Copy-Item $built $nro -Force
 $sdToml = Join-Path $sd "tasm.toml"
 $savedToml = Join-Path $root "out\emu_sd_toml_saved.toml"
 if ($Toml) { if (Test-Path $sdToml) { Copy-Item $sdToml $savedToml -Force } else { Remove-Item $savedToml -ErrorAction SilentlyContinue }; Copy-Item $Toml $sdToml -Force }
-# tasm-nx (2026-12-08): no start menu in a scripted run, unless its toml says tasm_start_menu itself (first: before a table).
-if ($Toml -and -not (Select-String -Path $Toml -Pattern '^\s*tasm_start_menu\s*=' -Quiet)) {
-    [IO.File]::WriteAllText($sdToml, "tasm_start_menu = false`n" + [IO.File]::ReadAllText($sdToml)) }
+# tasm-nx (2026-12-08): no start menu in a scripted run, unless its toml says it itself (first: before a table).
+# 2026-12-14: tasm_diag_skip_start_menu (tasm_start_menu is gone: every player goes through the menu).
+if ($Toml -and -not (Select-String -Path $Toml -Pattern '^\s*tasm_diag_skip_start_menu\s*=' -Quiet)) {
+    [IO.File]::WriteAllText($sdToml, "tasm_diag_skip_start_menu = true`n" + [IO.File]::ReadAllText($sdToml)) }
 # renut-ultimate (2026-11-11, port 78; sasrt-nx's idea 27): an NRO without the copies' guard forms (the everyday and
 # release builds) calls every native copy directly whatever the toml's guard keys say: say so before the run.
 $cache = Join-Path $root "app\out\$Build\CMakeCache.txt"

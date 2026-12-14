@@ -457,7 +457,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
       {Q("A+B+X+Y+L+R", "A+B+X+Y+L+R"), Q("L+R+(-)", "L+R+MINUS"), Q("L+R+(+)", "L+R+PLUS"),
        Q("ZL+ZR+(-)", "ZL+ZR+MINUS"), Q(Tr(C_STICKS), "LSTICK+RSTICK")},
       0, TrS(H_MENUBUTTONS, file.c_str()));
-  add(T_STARTMENU, "tasm_start_menu", true, on_off(), 0, Tr(H_STARTMENU));  // tasm-nx: from the next start
+  // tasm-nx (2026-12-14): no Start menu row any more (every player goes through it); T_STARTMENU / H_STARTMENU unused.
   // blur-nx (2026-11-18, the user's requests): the menu's colour and font, both at once.
   add(T_MENUCOLOR, "menu_color", false,
       {Q(Tr(C_GREEN), "Green"), Q(Tr(C_YELLOW), "Yellow"), Q(Tr(C_RED), "Red"), Q(Tr(C_BLUE), "Blue"),

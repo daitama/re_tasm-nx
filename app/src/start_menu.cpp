@@ -26,9 +26,11 @@ namespace renut::gpu {
 bool PipelineListLoaded();  // render/pipeline.h (tasm-nx 2026-12-09: loaded on a thread of its own)
 }
 
-REXCVAR_DEFINE_BOOL(tasm_start_menu, true, "UI",
-                    "The menu before the game: Start, Settings and the game's files found. false: the game starts at once, "
-                    "unless files are missing");
+// tasm-nx (2026-12-14, the user: "Hilangkan opsi start menu yes/no, semua pemain harus melalui start menu"): every player
+// goes through the menu; tasm_start_menu is gone from the toml and the Settings. This one is for scripted emulator runs
+// only (tools/run_ryujinx.ps1), not in the menu or the README.
+REXCVAR_DEFINE_BOOL(tasm_diag_skip_start_menu, false, "Banjo/Diagnostics",
+                    "Scripted runs only (tools/run_ryujinx.ps1): the game starts at once when every file is there");
 
 namespace tasm {
 namespace {
@@ -153,7 +155,7 @@ bool StartMenuDialog::Show(std::string game_root, std::function<void()> on_start
   Check();
   REXLOG_INFO("start menu: files checked in {:.0f} ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-  if (!REXCVAR_GET(tasm_start_menu) && files_.Ready())
+  if (REXCVAR_GET(tasm_diag_skip_start_menu) && files_.Ready())
     return false;
   on_start_ = std::move(on_start);
   row_ = files_.Ready() ? 0 : 1;
@@ -312,11 +314,20 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
   if (settings_->WantsFrame())
     return;  // the settings are over the plain background, and take every button
 
-  if (Pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp, ImGuiKey_UpArrow, true) ||
-      Pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown, ImGuiKey_DownArrow, true))
+  // tasm-nx (2026-12-14, the user: "jika START tidak bisa dimulai, opsinya tidak bisa dipilih (nonaktif) jadi hanya bisa
+  // membuka settings"): with files missing the cursor stays on Settings. (While the renderer prepares, Start can be
+  // chosen and says so: it starts by itself in a moment.)
+  if (files_.Ready() &&
+      (Pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp, ImGuiKey_UpArrow, true) ||
+       Pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown, ImGuiKey_DownArrow, true)))
     row_ = 1 - row_;
-  if (ImGui::IsKeyPressed(ImGuiKey_GamepadBack, false))
+  if (!files_.Ready())
+    row_ = 1;
+  if (ImGui::IsKeyPressed(ImGuiKey_GamepadBack, false)) {
     Check();
+    if (!files_.Ready())
+      row_ = 1;  // tasm-nx (2026-12-14): Start cannot be chosen while it cannot start
+  }
   // The accept button as ImGui takes it (A with input_nintendo_menus or the mapping by letter, else the bottom one).
   const ImGuiKey accept = io.ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceRight : ImGuiKey_GamepadFaceDown;
   int chosen = Pressed(accept, accept, ImGuiKey_Enter, false) ? row_ : -1;
@@ -343,7 +354,7 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
       const bool enabled = i == 1 || (files_.Ready() && !preparing);
       const ImVec2 a(edge, y), b(edge + left, y + button_h);
       ImGui::SetCursorScreenPos(a);
-      if (ImGui::InvisibleButton(i == 0 ? "##start" : "##settings", {left, button_h})) {
+      if (ImGui::InvisibleButton(i == 0 ? "##start" : "##settings", {left, button_h}) && (i == 1 || files_.Ready())) {
         row_ = i;
         chosen = i;
       }
