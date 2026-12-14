@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cfloat>
 #include <cstdio>
+#include <filesystem>
 #include <iterator>
 
 #include <imgui.h>
@@ -14,6 +15,7 @@
 #include <rex/logging.h>
 
 #include "renut_engine/dlc_install.h"
+#include "tasm_wallpaper.h"
 #include "renut_engine/gpu/overlay/app_integration.h"
 #if defined(__SWITCH__)
 #include <switch.h>
@@ -33,6 +35,9 @@ bool PipelineListLoaded();  // render/pipeline.h (tasm-nx 2026-12-09: loaded on 
 // only (tools/run_ryujinx.ps1), not in the menu or the README.
 REXCVAR_DEFINE_BOOL(tasm_diag_skip_start_menu, false, "Banjo/Diagnostics",
                     "Scripted runs only (tools/run_ryujinx.ps1): the game starts at once when every file is there");
+// tasm-nx (2026-12-14): for a screenshot of the Settings from a scripted run (which presses no button). 0: off; else the
+// Settings open at the start menu's first frame on this category (1-4) of the Settings tab.
+REXCVAR_DEFINE_INT32(tasm_diag_open_settings, 0, "Banjo/Diagnostics", "Scripted runs only: open the Settings at once");
 
 namespace tasm {
 namespace {
@@ -138,33 +143,15 @@ constexpr ImVec4 kBack(0.012f, 0.016f, 0.020f, 1.0f);
 
 ImU32 Color(const ImVec4& c, float alpha = 1.0f) { return ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, c.w * alpha)); }
 
-enum class Mark { kOk, kWarn, kBad, kAbsent };
-
-// Drawn, not typed: the menu's fonts have no check mark.
-void DrawMark(ImDrawList* dl, const blur::MenuLook& look, Mark mark, float x, float y, float s) {
-  const float w = std::max(2.0f, s * 0.14f);
-  if (mark == Mark::kOk) {
-    const ImVec2 p[3] = {{x + s * 0.10f, y + s * 0.55f}, {x + s * 0.40f, y + s * 0.85f}, {x + s * 0.92f, y + s * 0.18f}};
-    dl->AddPolyline(p, 3, Color(look.accent), ImDrawFlags_None, w);
-  } else if (mark == Mark::kBad) {
-    dl->AddLine({x + s * 0.18f, y + s * 0.18f}, {x + s * 0.82f, y + s * 0.82f}, Color(kBad), w);
-    dl->AddLine({x + s * 0.82f, y + s * 0.18f}, {x + s * 0.18f, y + s * 0.82f}, Color(kBad), w);
-  } else if (mark == Mark::kWarn) {
-    dl->AddLine({x + s * 0.5f, y + s * 0.10f}, {x + s * 0.5f, y + s * 0.62f}, Color(look.warn), w);
-    dl->AddCircleFilled({x + s * 0.5f, y + s * 0.85f}, w * 0.65f, Color(look.warn));
-  } else {
-    dl->AddLine({x + s * 0.2f, y + s * 0.5f}, {x + s * 0.8f, y + s * 0.5f}, Color(look.text_dim), w);
-  }
-}
-
 bool Pressed(ImGuiKey a, ImGuiKey b, ImGuiKey c, bool repeat) {
   return ImGui::IsKeyPressed(a, repeat) || ImGui::IsKeyPressed(b, repeat) || ImGui::IsKeyPressed(c, repeat);
 }
 
 }  // namespace
 
-StartMenuDialog::StartMenuDialog(rex::ui::ImGuiDrawer* drawer, blur::GameMenuDialog* settings)
-    : rex::ui::ImGuiDialog(drawer), settings_(settings) {}
+StartMenuDialog::StartMenuDialog(rex::ui::ImGuiDrawer* drawer, blur::GameMenuDialog* settings,
+                                 std::function<rex::ui::ImmediateDrawer*()> immediate)
+    : rex::ui::ImGuiDialog(drawer), settings_(settings), immediate_(std::move(immediate)) {}
 
 bool StartMenuDialog::Show(std::string game_root, std::function<void()> on_start) {
   root_ = std::move(game_root);
@@ -237,73 +224,299 @@ void StartMenuDialog::Choose(int row) {
   }
 }
 
-void StartMenuDialog::DrawList(const blur::MenuLook& look, float x, float y, float width, float bottom) {
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  ImFont* font = ImGui::GetFont();
-  const float px = look.size, line = px * 1.62f, small = look.text_size;
-  auto heading = [&](const char* text) {
-    dl->AddText(font, px, {x, y}, Color(look.accent), text);
-    y += px * 1.35f;
-    dl->AddLine({x, y}, {x + width, y}, Color(look.accent_dim), 2.0f);
-    y += px * 0.35f;
-  };
-  auto item = [&](Mark mark, const char* name, const char* state) {
-    DrawMark(dl, look, mark, x + px * 0.2f, y + px * 0.1f, px * 0.9f);
-    dl->AddText(font, px, {x + px * 1.7f, y}, Color(mark == Mark::kAbsent ? look.text_dim : look.text), name);
-    const float w = look.text_font->CalcTextSizeA(small, FLT_MAX, 0.0f, state).x;
-    const ImVec4& c = mark == Mark::kBad ? kBad : mark == Mark::kWarn ? look.warn : look.text_dim;
-    dl->AddText(look.text_font, small, {x + width - w, y + (px - small) * 0.7f}, Color(c), state);
-    y += line;
-  };
+// ---- tasm-nx (2026-12-14, the user: "Mulai apply design UInya"): board E's start menu --------------------------------
+// Coordinates are the board's (1280x720), scaled to the display. The red band slants on the right with the title,
+// Start / Settings and the files' checklist on it; the key art (the player's own nxeart) on the left; the install or
+// 3-core guide over it when Start cannot start. The QR codes come later (no links yet).
 
-  heading(Tr(look, kGameFiles));
-  if (!files_.program.Complete())
-    item(Mark::kBad, Tr(look, kProgram), Tr(look, kMissing));
-  else if (files_.program.other_size || files_.image_other)  // tasm-nx (2026-12-14): or a disc image of another game
-    item(Mark::kBad, Tr(look, kProgram), Tr(look, kOtherProgram));
-  else
-    item(Mark::kOk, Tr(look, kProgram), files_.image.empty() ? "" : "ISO");
-  item(files_.update.Complete() && !files_.update.other_size ? Mark::kOk : Mark::kBad, Tr(look, kUpdate),
-       !files_.update.Complete() ? Tr(look, kMissing) : files_.update.other_size ? Tr(look, kOtherProgram) : "");
-  auto group = [&](Text name, const FileGroup& g) {
-    char count[96];
-    std::snprintf(count, sizeof(count), Tr(look, kCount), g.found, g.expected);
-    item(!g.Complete() ? Mark::kBad : g.other_size ? Mark::kWarn : Mark::kOk, Tr(look, name), count);
-  };
-  group(kData, files_.data);
-  group(kVideo, files_.video);
-  if (files_.shaders_needed)
-    item(files_.shaders ? Mark::kOk : Mark::kBad, Tr(look, kShaders), files_.shaders ? "" : Tr(look, kMissing));
-  y += px * 0.5f;
-  heading(Tr(look, kDlc));
-  for (const Dlc& d : dlc_) {
-    if (!d.found)
-      item(Mark::kAbsent, d.name, Tr(look, kNotInstalled));
-    else if (d.other_size || d.unplayable)
-      item(Mark::kWarn, d.name, Tr(look, d.other_size ? kOtherSize : kUnplayable));
-    else
-      item(Mark::kOk, d.name, "");
+namespace {
+
+enum Text2 {
+  kBaseGame, kReadyFiles, kReadyIso, kNotFound, kSelect, kCheckFiles, kDisclaimer, kFilesMissing,
+  kHowTo, kHowToTitle, kStep1T, kStep1B, kStep2T, kStep2B, kStep3T, kStep3B, kStep4T, kStep4B,
+  kCoreHead, kCoreTitle, kCoreText, kCore1T, kCore1B, kCore2T, kCore2B, kCore3T, kCore3B, kText2Count
+};
+const char* const kText2[5][kText2Count] = {
+    {"Base game", "Ready \xC2\xB7 disc files", "Ready \xC2\xB7 ISO", "Not found", "Select", "Check files",
+     "Unofficial fan port. Not affiliated with Activision, Marvel or Nintendo.", "files missing",
+     "HOW TO INSTALL", "Copy your own copy of the game to the SD card",
+     "A disc image (.iso)",
+     "Copy the .iso into /switch/tasm-nx/game_root/. On a FAT32 card, split it first into parts of under 4 GB "
+     "(name.iso.0, name.iso.1, ...).",
+     "Or the extracted disc files", "Copy Default.xex and the Data and Video folders into the same folder.",
+     "DLC (optional)", "Copy the extracted DLC packages into /switch/tasm-nx/dlc/. Any file name or subfolder works.",
+     "Check again", "Press - here, or restart the port.",
+     "3-CORE MODE", "Start the port from the HOME Menu",
+     "The Homebrew Menu opened from the Album gives the port only 3 CPU cores and little memory. The game needs all 4 "
+     "cores and the full memory of a game title.",
+     "Install a forwarder with sphaira",
+     "In sphaira, pick tasm-nx in the homebrew list, choose Install Forwarder, and set CPU Cores: 4 (Advanced) before "
+     "installing.",
+     "Start it from its HOME Menu icon", "Keep the NRO, game_root and dlc where they are: the forwarder opens the same files.",
+     "Already have a 3-core forwarder?", "Install it again from sphaira with CPU Cores set to 4 (Advanced); it replaces the old one."},
+    {"Jeu de base", "Pr\xC3\xAAt \xC2\xB7 fichiers du disque", "Pr\xC3\xAAt \xC2\xB7 ISO", "Introuvable", "Choisir",
+     "V\xC3\xA9rifier", "Portage non officiel fait par des fans. Sans lien avec Activision, Marvel ou Nintendo.",
+     "fichiers manquants",
+     "INSTALLATION", "Copiez votre propre exemplaire du jeu sur la carte SD",
+     "Une image disque (.iso)",
+     "Copiez le .iso dans /switch/tasm-nx/game_root/. Sur une carte FAT32, d\xC3\xA9""coupez-le d'abord en parties de moins "
+     "de 4 Go (nom.iso.0, nom.iso.1, ...).",
+     "Ou les fichiers extraits du disque", "Copiez Default.xex et les dossiers Data et Video dans ce m\xC3\xAAme dossier.",
+     "DLC (facultatif)",
+     "Copiez les paquets DLC extraits dans /switch/tasm-nx/dlc/. Tout nom de fichier ou sous-dossier convient.",
+     "V\xC3\xA9rifier \xC3\xA0 nouveau", "Appuyez sur - ici, ou relancez le portage.",
+     "MODE 3 C\xC5\x92URS", "Lancez le portage depuis le menu HOME",
+     "Le menu Homebrew ouvert depuis l'Album ne donne au portage que 3 c\xC5\x93urs et peu de m\xC3\xA9moire. Le jeu a besoin "
+     "des 4 c\xC5\x93urs et de toute la m\xC3\xA9moire d'un jeu.",
+     "Installez un forwarder avec sphaira",
+     "Dans sphaira, choisissez tasm-nx dans la liste des homebrews, puis Install Forwarder, et r\xC3\xA9glez CPU Cores : 4 "
+     "(Advanced) avant l'installation.",
+     "Lancez-le depuis son ic\xC3\xB4ne du menu HOME",
+     "Laissez le NRO, game_root et dlc o\xC3\xB9 ils sont : le forwarder ouvre les m\xC3\xAAmes fichiers.",
+     "D\xC3\xA9j\xC3\xA0 un forwarder \xC3\xA0 3 c\xC5\x93urs ?",
+     "R\xC3\xA9installez-le depuis sphaira avec CPU Cores sur 4 (Advanced) ; il remplace l'ancien."},
+    {"Hauptspiel", "Bereit \xC2\xB7 Disc-Dateien", "Bereit \xC2\xB7 ISO", "Nicht gefunden", "Ausw\xC3\xA4hlen",
+     "Dateien pr\xC3\xBC""fen", "Inoffizieller Fan-Port. Nicht verbunden mit Activision, Marvel oder Nintendo.",
+     "Dateien fehlen",
+     "INSTALLATION", "Kopiere dein eigenes Exemplar des Spiels auf die SD-Karte",
+     "Ein Disc-Image (.iso)",
+     "Kopiere die .iso nach /switch/tasm-nx/game_root/. Auf einer FAT32-Karte teile sie zuerst in Teile unter 4 GB "
+     "(name.iso.0, name.iso.1, ...).",
+     "Oder die entpackten Disc-Dateien", "Kopiere Default.xex und die Ordner Data und Video in denselben Ordner.",
+     "DLC (optional)",
+     "Kopiere die entpackten DLC-Pakete nach /switch/tasm-nx/dlc/. Jeder Dateiname und Unterordner geht.",
+     "Erneut pr\xC3\xBC""fen", "Dr\xC3\xBC""cke hier -, oder starte den Port neu.",
+     "3-KERN-MODUS", "Starte den Port \xC3\xBC""ber das HOME-Men\xC3\xBC",
+     "Das aus dem Album ge\xC3\xB6""ffnete Homebrew-Men\xC3\xBC gibt dem Port nur 3 CPU-Kerne und wenig Speicher. Das Spiel "
+     "braucht alle 4 Kerne und den ganzen Speicher eines Spiels.",
+     "Installiere einen Forwarder mit sphaira",
+     "W\xC3\xA4hle in sphaira tasm-nx in der Homebrew-Liste, dann Install Forwarder, und stelle vor der Installation "
+     "CPU Cores: 4 (Advanced) ein.",
+     "Starte ihn \xC3\xBC""ber sein Symbol im HOME-Men\xC3\xBC",
+     "Lass NRO, game_root und dlc, wo sie sind: der Forwarder \xC3\xB6""ffnet dieselben Dateien.",
+     "Schon ein Forwarder mit 3 Kernen?",
+     "Installiere ihn mit sphaira neu, mit CPU Cores auf 4 (Advanced); er ersetzt den alten."},
+    {"Gioco base", "Pronto \xC2\xB7 file del disco", "Pronto \xC2\xB7 ISO", "Non trovato", "Scegli", "Controlla i file",
+     "Port non ufficiale fatto da fan. Non affiliato con Activision, Marvel o Nintendo.", "file mancanti",
+     "INSTALLAZIONE", "Copia la tua copia del gioco sulla scheda SD",
+     "Un'immagine disco (.iso)",
+     "Copia il .iso in /switch/tasm-nx/game_root/. Su una scheda FAT32, dividilo prima in parti sotto i 4 GB "
+     "(nome.iso.0, nome.iso.1, ...).",
+     "Oppure i file estratti dal disco", "Copia Default.xex e le cartelle Data e Video nella stessa cartella.",
+     "DLC (facoltativi)",
+     "Copia i pacchetti DLC estratti in /switch/tasm-nx/dlc/. Va bene qualsiasi nome di file o sottocartella.",
+     "Controlla di nuovo", "Premi - qui, o riavvia il port.",
+     "MODALIT\xC3\x80 3 CORE", "Avvia il port dal menu HOME",
+     "Il menu Homebrew aperto dall'Album d\xC3\xA0 al port solo 3 core e poca memoria. Il gioco ha bisogno di tutti e 4 i "
+     "core e di tutta la memoria di un gioco.",
+     "Installa un forwarder con sphaira",
+     "In sphaira, scegli tasm-nx nell'elenco degli homebrew, poi Install Forwarder, e imposta CPU Cores: 4 (Advanced) "
+     "prima di installare.",
+     "Avvialo dalla sua icona nel menu HOME",
+     "Lascia NRO, game_root e dlc dove sono: il forwarder apre gli stessi file.",
+     "Hai gi\xC3\xA0 un forwarder a 3 core?",
+     "Reinstallalo da sphaira con CPU Cores su 4 (Advanced); sostituisce quello vecchio."},
+    {"Juego base", "Listo \xC2\xB7 archivos del disco", "Listo \xC2\xB7 ISO", "No encontrado", "Elegir",
+     "Comprobar archivos", "Port no oficial hecho por fans. Sin relaci\xC3\xB3n con Activision, Marvel ni Nintendo.",
+     "faltan archivos",
+     "C\xC3\x93MO INSTALAR", "Copia tu propia copia del juego a la tarjeta SD",
+     "Una imagen de disco (.iso)",
+     "Copia el .iso en /switch/tasm-nx/game_root/. En una tarjeta FAT32, div\xC3\xAD""delo antes en partes de menos de "
+     "4 GB (nombre.iso.0, nombre.iso.1, ...).",
+     "O los archivos extra\xC3\xAD""dos del disco", "Copia Default.xex y las carpetas Data y Video en esa misma carpeta.",
+     "DLC (opcional)",
+     "Copia los paquetes DLC extra\xC3\xAD""dos en /switch/tasm-nx/dlc/. Sirve cualquier nombre de archivo o subcarpeta.",
+     "Comprobar de nuevo", "Pulsa - aqu\xC3\xAD, o reinicia el port.",
+     "MODO 3 N\xC3\x9A""CLEOS", "Inicia el port desde el men\xC3\xBA HOME",
+     "El men\xC3\xBA Homebrew abierto desde el \xC3\x81lbum solo da al port 3 n\xC3\xBA""cleos y poca memoria. El juego necesita "
+     "los 4 n\xC3\xBA""cleos y toda la memoria de un juego.",
+     "Instala un forwarder con sphaira",
+     "En sphaira, elige tasm-nx en la lista de homebrew, luego Install Forwarder, y pon CPU Cores: 4 (Advanced) antes "
+     "de instalar.",
+     "In\xC3\xAD""cialo desde su icono del men\xC3\xBA HOME",
+     "Deja el NRO, game_root y dlc donde est\xC3\xA1n: el forwarder abre los mismos archivos.",
+     "\xC2\xBFYa tienes un forwarder de 3 n\xC3\xBA""cleos?",
+     "Vu\xC3\xA9lvelo a instalar desde sphaira con CPU Cores en 4 (Advanced); sustituye al anterior."},
+};
+const char* Tr2(const blur::MenuLook& look, Text2 id) { return kText2[look.language < 5 ? look.language : 0][id]; }
+constexpr const char* kDlcShort[] = {"Rhino", "Oscorp", "Stan Lee", "Lizard Rampage"};
+
+ImU32 Rgba(int r, int g, int b, float a = 1.0f) { return IM_COL32(r, g, b, int(a * 255.0f + 0.5f)); }
+constexpr int kNavyR = 0x0d, kNavyG = 0x1b, kNavyB = 0x3d;
+
+// Text with the letters spread (CSS letter-spacing, in ems); its width.
+float SpacedWidth(ImFont* f, float size, const char* text, float em) {
+  float w = 0.0f;
+  for (const char* p = text; *p;) {
+    const char* next = p + 1;
+    while (*next && (uint8_t(*next) & 0xC0) == 0x80)
+      ++next;
+    w += f->CalcTextSizeA(size, FLT_MAX, 0.0f, p, next).x + (*next ? size * em : 0.0f);
+    p = next;
   }
+  return w;
+}
+void SpacedText(ImDrawList* dl, ImFont* f, float size, ImVec2 at, ImU32 col, const char* text, float em) {
+  for (const char* p = text; *p;) {
+    const char* next = p + 1;
+    while (*next && (uint8_t(*next) & 0xC0) == 0x80)
+      ++next;
+    dl->AddText(f, size, at, col, p, next);
+    at.x += f->CalcTextSizeA(size, FLT_MAX, 0.0f, p, next).x + size * em;
+    p = next;
+  }
+}
 
-  // What to do, at the panel's bottom.
-  const bool ready = files_.Ready();
-  const FileGroup& other = files_.data.other_size ? files_.data : files_.video;
-  const bool program = files_.program.Complete() && (files_.program.other_size || files_.image_other);
-  const bool update = files_.program.Complete() && files_.data.Complete() && files_.video.Complete() && !program && !ready;
-  const bool shaders = files_.program.Complete() && files_.data.Complete() && files_.video.Complete() && !program &&
-                       files_.update.Complete() && !files_.update.other_size && !files_.shaders;
-  const Text id = shaders ? kHelpShaders : program ? kHelpProgram : update ? kHelpUpdate : !ready ? kHelpMissing
-                  : album_ ? kHelpCores : other.other_size ? kHelpOther : kHelpReady;
-  const std::string first = id == kHelpOther    ? other.first_other
-                            : id == kHelpShaders ? ShaderFile()
-                            : id == kHelpUpdate ? rex::path_to_utf8(renut::dlc::Folder())
-                                                : root_;
-  std::string help = Tr(look, id);
-  if (id != kHelpReady && id != kHelpCores)
-    help += "\n" + first;
-  const float h = look.text_font->CalcTextSizeA(small, FLT_MAX, width, help.c_str()).y;
-  dl->AddText(look.text_font, small, {x, bottom - h},
-              Color(!ready || album_ ? kBad : id == kHelpOther ? look.warn : look.text_dim), help.c_str(), nullptr, width);
+void DrawCheck(ImDrawList* dl, ImVec2 a, float s, ImU32 col, float width) {
+  const ImVec2 p[3] = {{a.x + s * 0.21f, a.y + s * 0.52f}, {a.x + s * 0.38f, a.y + s * 0.70f},
+                       {a.x + s * 0.79f, a.y + s * 0.29f}};
+  dl->AddPolyline(p, 3, col, ImDrawFlags_None, width);
+}
+
+}  // namespace
+
+void StartMenuDialog::LoadWallpaper() {
+  wallpaper_tried_ = true;
+  rex::ui::ImmediateDrawer* drawer = immediate_ ? immediate_() : nullptr;
+  if (!drawer)
+    return;
+  const std::filesystem::path cache = std::filesystem::path(root_).parent_path() / "cache" / "nxeart";
+  Picture art = LoadNxeartPicture(root_, cache.string(), "nxeslot.jpg");
+  if (art.empty())
+    return;
+  // The board's: its right edge fades out over 120 of its 945 board pixels.
+  const int w = art.width, h = art.height, fade = std::max(1, w * 120 / 945);
+  for (int y = 0; y < h; ++y)
+    for (int x = std::max(0, w - fade); x < w; ++x) {
+      uint8_t& a = art.rgba[(size_t(y) * w + x) * 4 + 3];
+      a = uint8_t(a * float(w - 1 - x) / float(fade));
+    }
+  art_ = drawer->CreateTexture(uint32_t(w), uint32_t(h), rex::ui::ImmediateTextureFilter::kLinear, false, art.rgba.data());
+  // The fill behind it: the art cut to 16:9, averaged down to 32x18 and drawn stretched (a blur, for free).
+  const Picture& fill = art;  // (the fade above touched the alpha only)
+  const int cw = 32, ch = 18, crop_h = std::min(h, w * 9 / 16), top = (h - crop_h) / 2;
+  std::vector<uint8_t> small(size_t(cw) * ch * 4);
+  for (int y = 0; y < ch; ++y)
+    for (int x = 0; x < cw; ++x) {
+      const int x0 = x * w / cw, x1 = std::max(x0 + 1, (x + 1) * w / cw);
+      const int y0 = top + y * crop_h / ch, y1 = std::max(y0 + 1, top + (y + 1) * crop_h / ch);
+      uint32_t sum[3] = {}, n = 0;
+      for (int sy = y0; sy < y1; ++sy)
+        for (int sx = x0; sx < x1; ++sx, ++n)
+          for (int c = 0; c < 3; ++c)
+            sum[c] += fill.rgba[(size_t(sy) * w + sx) * 4 + c];
+      for (int c = 0; c < 3; ++c)
+        small[(size_t(y) * cw + x) * 4 + c] = uint8_t(sum[c] / std::max(1u, n));
+      small[(size_t(y) * cw + x) * 4 + 3] = 255;
+    }
+  fill_ = drawer->CreateTexture(cw, ch, rex::ui::ImmediateTextureFilter::kLinear, false, small.data());
+  // The Settings' background (board E): nxebg, the web over the buildings (1920x1080), halved.
+  Picture web = LoadNxeartPicture(root_, cache.string(), "nxebg.jpg");
+  if (!web.empty()) {
+    const int hw = std::max(1, web.width / 2), hh = std::max(1, web.height / 2);
+    std::vector<uint8_t> half(size_t(hw) * hh * 4);
+    for (int y = 0; y < hh; ++y)
+      for (int x = 0; x < hw; ++x)
+        for (int c = 0; c < 4; ++c) {
+          const auto px = [&](int dx, int dy) {
+            return uint32_t(web.rgba[(size_t(std::min(web.height - 1, y * 2 + dy)) * web.width +
+                                      size_t(std::min(web.width - 1, x * 2 + dx))) * 4 + c]);
+          };
+          half[(size_t(y) * hw + x) * 4 + c] = uint8_t((px(0, 0) + px(1, 0) + px(0, 1) + px(1, 1)) / 4);
+        }
+    web_ = drawer->CreateTexture(uint32_t(hw), uint32_t(hh), rex::ui::ImmediateTextureFilter::kLinear, false,
+                                 half.data());
+  }
+}
+
+void StartMenuDialog::DrawBack(const blur::MenuLook& look, ImDrawList* dl, float w, float h, bool settings) {
+  const float s = h / 720.0f;
+  if (settings) {
+    // Board E's Settings: the web over the buildings under a 30 % navy, or the navy alone.
+    if (files_.Ready() && web_)
+      dl->AddImage(reinterpret_cast<ImTextureID>(web_.get()), {0, 0}, {w, h});
+    else
+      dl->AddRectFilledMultiColor({0, 0}, {w, h}, Rgba(0x1d, 0x2a, 0x44), Rgba(0x0b, 0x12, 0x24),
+                                  Rgba(0x05, 0x08, 0x0f), Rgba(0x0b, 0x12, 0x24));
+    dl->AddRectFilled({0, 0}, {w, h}, Rgba(10, 22, 52, 0.30f));
+    (void)look;
+    return;
+  }
+  const bool art = files_.Ready() && art_ && fill_;
+  if (art) {
+    dl->AddImage(reinterpret_cast<ImTextureID>(fill_.get()), {0, 0}, {w, h}, {0, 0}, {1, 1}, Rgba(150, 150, 150));
+    // artX -230, artY -35, 112% of 945x720 (the board's values).
+    const float aw = 945.0f * 1.12f * s, ah = 720.0f * 1.12f * s;
+    const ImVec2 a(-230.0f * s, -35.0f * s);
+    dl->AddImage(reinterpret_cast<ImTextureID>(art_.get()), a, {a.x + aw, a.y + ah});
+  } else {
+    dl->AddRectFilledMultiColor({0, 0}, {w, h}, Rgba(0x1d, 0x2a, 0x44), Rgba(0x0b, 0x12, 0x24), Rgba(0x05, 0x08, 0x0f),
+                                Rgba(0x0b, 0x12, 0x24));
+  }
+  // The shade: 10% navy on the top half, to 70% at the bottom.
+  dl->AddRectFilled({0, 0}, {w, h * 0.5f}, Rgba(10, 22, 52, 0.10f));
+  dl->AddRectFilledMultiColor({0, h * 0.5f}, {w, h}, Rgba(10, 22, 52, 0.10f), Rgba(10, 22, 52, 0.10f),
+                              Rgba(10, 22, 52, 0.70f), Rgba(10, 22, 52, 0.70f));
+  (void)look;
+}
+
+void StartMenuDialog::DrawGuide(const blur::MenuLook& look, ImDrawList* dl, float s, bool cores) {
+  ImFont* body = look.text_font;
+  ImFont* bold = look.font ? look.font : ImGui::GetFont();
+  const ImU32 accent = Color(look.accent), white = Rgba(255, 255, 255), soft = Rgba(0xdf, 0xe6, 0xf3);
+  const float x = 40.0f * s, y0 = 60.0f * s, width = 560.0f * s, padx = 24.0f * s, pady = 22.0f * s;
+  const float inner = width - 2.0f * padx - 4.0f * s, gap = 14.0f * s;
+  struct Step { Text2 title, text; };
+  const Step install[] = {{kStep1T, kStep1B}, {kStep2T, kStep2B}, {kStep3T, kStep3B}, {kStep4T, kStep4B}};
+  const Step core[] = {{kCore1T, kCore1B}, {kCore2T, kCore2B}, {kCore3T, kCore3B}};
+  const Step* steps = cores ? core : install;
+  const int count = cores ? 3 : 4;
+  const ImU32 head_col = cores ? Rgba(0xff, 0xd2, 0x3f) : Rgba(0xff, 0xe3, 0xe7);
+  // Twice: measured, then drawn over its panel.
+  float height = 0.0f;
+  for (int pass = 0; pass < 2; ++pass) {
+    const bool draw = pass == 1;
+    if (draw) {
+      const ImVec2 a(x, y0), b(x + width, y0 + height);
+      dl->AddRectFilled(a, b, Rgba(kNavyR, kNavyG, kNavyB, 0.86f), 8.0f * s);
+      dl->AddRect(a, b, Rgba(255, 255, 255, 0.16f), 8.0f * s, 0, 1.0f);
+      dl->AddRectFilled(a, {a.x + 4.0f * s, b.y}, cores ? head_col : accent, 8.0f * s, ImDrawFlags_RoundCornersLeft);
+    }
+    float y = y0 + pady;
+    const float tx = x + 4.0f * s + padx;
+    if (draw)
+      SpacedText(dl, body, 12.0f * s, {tx, y}, head_col, Tr2(look, cores ? kCoreHead : kHowTo), 0.18f);
+    y += 12.0f * s * 1.3f + gap;
+    const char* title = Tr2(look, cores ? kCoreTitle : kHowToTitle);
+    const float th = bold->CalcTextSizeA(22.0f * s, FLT_MAX, inner, title).y;
+    if (draw)
+      dl->AddText(bold, 22.0f * s, {tx, y}, white, title, nullptr, inner);
+    y += th + gap;
+    if (cores) {
+      const char* intro = Tr2(look, kCoreText);
+      const float ih = body->CalcTextSizeA(13.0f * s, FLT_MAX, inner, intro).y;
+      if (draw)
+        dl->AddText(body, 13.0f * s, {tx, y}, soft, intro, nullptr, inner);
+      y += ih + gap;
+    }
+    for (int i = 0; i < count; ++i) {
+      const float num = 26.0f * s, sx = tx + num + 12.0f * s, sw = inner - num - 12.0f * s;
+      const char* st = Tr2(look, steps[i].title);
+      const char* sb = Tr2(look, steps[i].text);
+      const float h1 = bold->CalcTextSizeA(15.0f * s, FLT_MAX, sw, st).y;
+      const float h2 = body->CalcTextSizeA(13.0f * s, FLT_MAX, sw, sb).y;
+      if (draw) {
+        dl->AddCircleFilled({tx + num * 0.5f, y + num * 0.5f}, num * 0.5f, accent);
+        char n[4] = {char('1' + i), 0};
+        const ImVec2 ns = bold->CalcTextSizeA(13.0f * s, FLT_MAX, 0.0f, n);
+        dl->AddText(bold, 13.0f * s, {tx + (num - ns.x) * 0.5f, y + (num - ns.y) * 0.5f}, white, n);
+        dl->AddText(bold, 15.0f * s, {sx, y + 3.0f * s}, white, st, nullptr, sw);
+        dl->AddText(body, 13.0f * s, {sx, y + 3.0f * s + h1 + 4.0f * s}, soft, sb, nullptr, sw);
+      }
+      y += std::max(num, 3.0f * s + h1 + 4.0f * s + h2) + (i + 1 < count ? gap : 0.0f);
+    }
+    height = y + pady - y0;
+  }
 }
 
 void StartMenuDialog::OnDraw(ImGuiIO& io) {
@@ -314,13 +527,14 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
     REXLOG_INFO("start menu: first frame (the pipeline list {})", renut::gpu::PipelineListLoaded() ? "loaded" : "loading");
   }
   const blur::MenuLook look = blur::GetMenuLook(io);
-  const float w = io.DisplaySize.x, h = io.DisplaySize.y;
+  const float w = io.DisplaySize.x, h = io.DisplaySize.y, s = h / 720.0f;
+  if (!wallpaper_tried_ && files_.program.Complete())
+    LoadWallpaper();
   ImDrawList* back = ImGui::GetBackgroundDrawList();
-  back->AddRectFilled({0, 0}, {w, h}, Color(kBack));
-  back->AddRectFilledMultiColor({0, 0}, {w, h * 0.5f}, Color(look.accent_dark, 0.55f), Color(look.accent_dark, 0.15f),
-                                Color(look.accent_dark, 0.0f), Color(look.accent_dark, 0.0f));
+  DrawBack(look, back, w, h, state_ == State::kMenu && settings_->WantsFrame());
   ImFont* font = look.font ? look.font : ImGui::GetFont();
-  const float px = look.size, edge = w * 0.06f, top = h * 0.10f;
+  ImFont* small = look.text_font;
+  const float px = look.size;
 
   if (state_ == State::kLoading) {
     const char* text = Tr(look, kLoading);
@@ -334,11 +548,16 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
     }
     return;
   }
+  if (!diag_settings_done_ && REXCVAR_GET(tasm_diag_open_settings) > 0) {
+    diag_settings_done_ = true;
+    settings_->DiagOpenCategory(REXCVAR_GET(tasm_diag_open_settings) - 1);
+    Choose(1);
+  }
   if (settings_->WantsFrame())
-    return;  // the settings are over the plain background, and take every button
+    return;  // the settings are over the background, and take every button
 
   // tasm-nx (2026-12-14, the user: "jika START tidak bisa dimulai, opsinya tidak bisa dipilih (nonaktif) jadi hanya bisa
-  // membuka settings"): with files missing the cursor stays on Settings. (While the renderer prepares, Start can be
+  // membuka settings"): with Start locked the cursor stays on Settings. (While the renderer prepares, Start can be
   // chosen and says so: it starts by itself in a moment.)
   if (CanStart() &&
       (Pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp, ImGuiKey_UpArrow, true) ||
@@ -348,15 +567,14 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
     row_ = 1;
   if (ImGui::IsKeyPressed(ImGuiKey_GamepadBack, false)) {
     Check();
+    wallpaper_tried_ = false;
     if (!CanStart())
-      row_ = 1;  // tasm-nx (2026-12-14): Start cannot be chosen while it cannot start
+      row_ = 1;
   }
   // The accept button as ImGui takes it (A with input_nintendo_menus or the mapping by letter, else the bottom one).
   const ImGuiKey accept = io.ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceRight : ImGuiKey_GamepadFaceDown;
   int chosen = Pressed(accept, accept, ImGuiKey_Enter, false) ? row_ : -1;
 
-  if (look.font)
-    ImGui::PushFont(look.font, px);
   ImGui::SetNextWindowPos({0, 0}, ImGuiCond_Always);
   ImGui::SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -365,62 +583,183 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
                    ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus)) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float left = w * 0.30f;
-    // tasm-nx (2026-12-14, the user's board E): the title in Syncopate Bold, on two lines (the font is wide).
-    float title_bottom = top + px * 1.5f;
-    if (look.title_font) {
-      const float ts = look.title_size;
-      dl->AddText(look.title_font, ts, {edge, top}, Color(look.text), "THE AMAZING");
-      dl->AddText(look.title_font, ts, {edge, top + ts * 1.15f}, Color(look.text), "SPIDER-MAN");
-      title_bottom = top + ts * 2.45f;
-    } else {
-      dl->AddText(font, px, {edge, top}, Color(look.text), "The Amazing Spider-Man");
-    }
-    dl->AddRectFilled({edge, title_bottom}, {edge + px * 3.0f, title_bottom + 3.0f}, Color(look.accent));
+    const ImU32 accent = Color(look.accent), white = Rgba(255, 255, 255), navy = Rgba(kNavyR, kNavyG, kNavyB);
+    const ImU32 pink = Rgba(0xff, 0xe3, 0xe7), soft = Rgba(0xdf, 0xe6, 0xf3), yellow = Rgba(0xff, 0xd2, 0x3f);
+    const bool light = look.accent.x * 0.3f + look.accent.y * 0.59f + look.accent.z * 0.11f > 0.6f;
+    const ImU32 on_white = light ? Rgba(0x14, 0x18, 0x21) : accent;
+    auto at = [&](float bx, float by) { return ImVec2(bx * s, by * s); };
 
-    const float button_h = px * 2.6f;
-    float y = h * 0.36f;
+    // The band: 700x820 at right -140, top -40, slanted 12 degrees about its middle; navy then white strips left of it.
+    {
+      const float k = 0.21256f, cy = 370.0f;  // tan(12 deg)
+      auto quad = [&](float dx, ImU32 col) {
+        const ImVec2 p[4] = {at(720.0f + dx + (-40.0f - cy) * k, -40.0f), at(1420.0f + dx + (-40.0f - cy) * k, -40.0f),
+                             at(1420.0f + dx + (780.0f - cy) * k, 780.0f), at(720.0f + dx + (780.0f - cy) * k, 780.0f)};
+        dl->AddConvexPolyFilled(p, 4, col);
+      };
+      quad(-24.0f, white);
+      quad(-18.0f, navy);
+      quad(0.0f, accent);
+    }
+
+    // The title: centred over 704-1264.
+    {
+      const float cx = 984.0f * s;
+      const char* port = "RECOMPILED SWITCH PORT";
+      const float pw = SpacedWidth(small, 13.0f * s, port, 0.28f);
+      SpacedText(dl, small, 13.0f * s, {cx - pw * 0.5f, 60.0f * s}, pink, port, 0.28f);
+      ImFont* tf = look.title_font ? look.title_font : font;
+      const float ts = 56.0f * s, line = ts * 1.05f;
+      float y = 86.0f * s;
+      for (const char* l : {"THE AMAZING", "SPIDER-MAN"}) {
+        const float lw = tf->CalcTextSizeA(ts, FLT_MAX, 0.0f, l).x;
+        dl->AddText(tf, ts, {cx - lw * 0.5f, y}, white, l);
+        y += line;
+      }
+      const char* by = "by DnD";
+      const float bw = SpacedWidth(font, 15.0f * s, by, 0.06f);
+      SpacedText(dl, font, 15.0f * s, {1264.0f * s - bw, y + 2.0f * s}, pink, by, 0.06f);
+    }
+
+    // Start and Settings: 340x62 at 814, from 240, 12 apart.
     for (int i = 0; i < 2; ++i) {
-      // tasm-nx (2026-12-09, the user): the menu shows at once; Start waits for the pipeline list (loaded meanwhile).
       const bool preparing = i == 0 && CanStart() && !renut::gpu::PipelineListLoaded();
-      const bool enabled = i == 1 || (CanStart() && !preparing);
-      const ImVec2 a(edge, y), b(edge + left, y + button_h);
+      const bool off = i == 0 && !CanStart();
+      const ImVec2 a = at(814.0f, 240.0f + i * 74.0f), b(a.x + 340.0f * s, a.y + 62.0f * s);
       ImGui::SetCursorScreenPos(a);
-      if (ImGui::InvisibleButton(i == 0 ? "##start" : "##settings", {left, button_h}) && (i == 1 || CanStart())) {
+      if (ImGui::InvisibleButton(i == 0 ? "##start" : "##settings", {b.x - a.x, b.y - a.y}) && !off) {
         row_ = i;
         chosen = i;
       }
-      const bool on = row_ == i;
-      dl->AddRectFilled(a, b, Color(on && enabled ? look.accent_dim : look.panel), 8.0f);
-      dl->AddRect(a, b, Color(on ? (enabled ? look.accent : look.text_dim) : look.accent_dark), 8.0f, 0, on ? 3.0f : 2.0f);
-      dl->AddText(font, px, {a.x + px * 1.1f, y + (button_h - px) * 0.5f}, Color(look.text, enabled ? 1.0f : 0.35f),
-                  Tr(look, i == 0 ? kStart : kSettings));
-      if (preparing || (i == 0 && files_.Ready() && album_)) {
-        // tasm-nx (2026-12-14, the user): the cores in use on the locked Start itself ("3/4 cores, needs 4").
-        char cores[64];
-        std::snprintf(cores, sizeof(cores), Tr(look, kNeeds4), cores_);
-        const char* wait = preparing ? Tr(look, kPreparing) : cores;
-        const float tw = look.text_font->CalcTextSizeA(look.text_size, FLT_MAX, 0.0f, wait).x;
-        dl->AddText(look.text_font, look.text_size, {b.x - tw - px * 0.8f, y + (button_h - look.text_size) * 0.5f},
-                    Color(look.text_dim), wait);
+      const bool on = row_ == i && !off;
+      if (on) {
+        dl->AddRectFilled({a.x + 6.0f * s, a.y + 6.0f * s}, {b.x + 6.0f * s, b.y + 6.0f * s}, navy, 4.0f * s);
+        dl->AddRectFilled(a, b, white, 4.0f * s);
+      } else {
+        dl->AddRectFilled(a, b, Rgba(0, 0, 0, 0.25f), 4.0f * s);
       }
-      y += button_h + px * 0.7f;
+      const char* label = Tr(look, i == 0 ? kStart : kSettings);
+      std::string upper(label);
+      for (char& c : upper)
+        if (c >= 'a' && c <= 'z')
+          c = char(c - 'a' + 'A');
+      const float ls = 24.0f * s;
+      const ImU32 col = on ? on_white : off ? Rgba(255, 255, 255, 0.55f) : white;
+      SpacedText(dl, font, ls, {a.x + 20.0f * s, a.y + (62.0f * s - ls) * 0.5f}, col, upper.c_str(), 0.06f);
+      // The note on the right: why Start cannot start, or that it is getting ready.
+      char note[96] = "";
+      if (preparing)
+        std::snprintf(note, sizeof(note), "%s", Tr(look, kPreparing));
+      else if (off && files_.Ready() && album_)
+        std::snprintf(note, sizeof(note), Tr(look, kNeeds4), cores_);
+      else if (off)
+        std::snprintf(note, sizeof(note), "%s", Tr2(look, kFilesMissing));
+      if (note[0]) {
+        const float ns = 12.0f * s, nw = small->CalcTextSizeA(ns, FLT_MAX, 0.0f, note).x;
+        dl->AddText(small, ns, {b.x - 20.0f * s - nw, a.y + (62.0f * s - ns) * 0.5f},
+                    on ? Rgba(0x4b, 0x55, 0x63) : Rgba(0xc3, 0xcf, 0xe4, 0.85f), note);
+      }
     }
 
-    const float panel_x = edge + left + w * 0.05f, panel_r = w - edge, panel_b = h * 0.88f, pad = px * 1.1f;
-    dl->AddRectFilled({panel_x, top}, {panel_r, panel_b}, Color(look.panel, 0.85f), 10.0f);
-    dl->AddRect({panel_x, top}, {panel_r, panel_b}, Color(look.accent_dark), 10.0f, 0, 2.0f);
-    DrawList(look, panel_x + pad, top + pad * 0.8f, panel_r - panel_x - 2.0f * pad, panel_b - pad * 0.8f);
+    // The files: 340 wide at 814, from 418.
+    {
+      const float x = 814.0f * s, y0 = 418.0f * s, width = 340.0f * s, pad = 16.0f * s, inner = width - 2.0f * pad;
+      const bool base = files_.program.Complete() && !files_.image_other && files_.data.Complete() &&
+                        files_.video.Complete();
+      // What stops Start, as the old list said it (the reason and where): only when the base game is there but
+      // something is wrong; with no base game the install guide says it.
+      std::string note;
+      if (!files_.Ready() && files_.program.Complete()) {
+        const bool program = files_.program.other_size || files_.image_other;
+        const bool shaders = !program && files_.data.Complete() && files_.video.Complete() && files_.update.Complete() &&
+                             !files_.update.other_size && !files_.shaders;
+        const bool update = !program && !shaders && files_.data.Complete() && files_.video.Complete();
+        const Text id = shaders ? kHelpShaders : program ? kHelpProgram : update ? kHelpUpdate : kHelpMissing;
+        note = std::string(Tr(look, id)) + "\n" +
+               (id == kHelpShaders  ? ShaderFile()
+                : id == kHelpUpdate ? rex::path_to_utf8(renut::dlc::Folder())
+                : !files_.data.Complete() ? files_.data.first_missing
+                : !files_.video.Complete() ? files_.video.first_missing
+                                           : root_);
+      } else if (files_.Ready() && (files_.data.other_size || files_.video.other_size)) {
+        const FileGroup& other = files_.data.other_size ? files_.data : files_.video;
+        note = std::string(Tr(look, kHelpOther)) + "\n" + other.first_other;
+      }
+      const float note_h = note.empty() ? 0.0f : small->CalcTextSizeA(12.0f * s, FLT_MAX, inner, note.c_str()).y;
+      const int rows = (int(dlc_.size()) + 1) / 2;
+      const float height = pad + 26.0f * s + (note.empty() ? 0.0f : 10.0f * s + note_h) + 10.0f * s + 1.0f + 10.0f * s +
+                           11.0f * s * 1.3f + 10.0f * s + rows * 16.0f * s + std::max(0, rows - 1) * 6.0f * s + pad;
+      dl->AddRectFilled({x, y0}, {x + width, y0 + height}, Rgba(0, 0, 0, 0.28f), 8.0f * s);
+      float y = y0 + pad;
+      const float bx = x + pad, box = 26.0f * s;
+      dl->AddRectFilled({bx, y}, {bx + box, y + box}, base ? white : yellow, 4.0f * s);
+      if (base)
+        DrawCheck(dl, {bx, y}, box, accent, 3.0f * s);
+      const float bs = 17.0f * s;
+      dl->AddText(font, bs, {bx + box + 12.0f * s, y + (box - bs) * 0.5f}, white, Tr2(look, kBaseGame));
+      const char* state = !base ? Tr2(look, kNotFound) : files_.image.empty() ? Tr2(look, kReadyFiles) : Tr2(look, kReadyIso);
+      const float ss = 13.0f * s, sw = small->CalcTextSizeA(ss, FLT_MAX, 0.0f, state).x;
+      dl->AddText(small, ss, {x + width - pad - sw, y + (box - ss) * 0.5f}, base ? white : yellow, state);
+      y += box;
+      if (!note.empty()) {
+        y += 10.0f * s;
+        dl->AddText(small, 12.0f * s, {bx, y}, yellow, note.c_str(), nullptr, inner);
+        y += note_h;
+      }
+      y += 10.0f * s;
+      dl->AddLine({bx, y}, {bx + inner, y}, Rgba(255, 255, 255, 0.25f), 1.0f);
+      y += 1.0f + 10.0f * s;
+      SpacedText(dl, small, 11.0f * s, {bx, y}, pink, "DLC", 0.18f);
+      y += 11.0f * s * 1.3f + 10.0f * s;
+      const float col_w = (inner - 12.0f * s) * 0.5f, dbox = 16.0f * s;
+      for (size_t i = 0; i < dlc_.size(); ++i) {
+        const Dlc& d = dlc_[i];
+        const ImVec2 a(bx + (i % 2) * (col_w + 12.0f * s), y + (i / 2) * (dbox + 6.0f * s));
+        if (d.found) {
+          dl->AddRectFilled(a, {a.x + dbox, a.y + dbox}, white, 3.0f * s);
+          DrawCheck(dl, a, dbox, navy, 2.5f * s);
+        } else {
+          dl->AddRect(a, {a.x + dbox, a.y + dbox}, Rgba(255, 255, 255, 0.45f), 3.0f * s, 0, 1.5f * s);
+        }
+        const float ds = 13.0f * s;
+        const ImU32 dc = !d.found ? Rgba(255, 255, 255, 0.6f) : (d.other_size || d.unplayable) ? yellow : white;
+        dl->AddText(small, ds, {a.x + dbox + 8.0f * s, a.y + (dbox - ds) * 0.5f}, dc,
+                    i < std::size(kDlcShort) ? kDlcShort[i] : d.name);
+      }
+    }
 
-    const char* keys = Tr(look, kKeys);
-    const float kw = look.text_font->CalcTextSizeA(look.text_size, FLT_MAX, 0.0f, keys).x;
-    dl->AddText(look.text_font, look.text_size, {panel_r - kw, h * 0.915f}, Color(look.text_dim), keys);
-    dl->AddText(look.text_font, look.text_size, {edge, h * 0.915f}, Color(look.text_dim), RexAppBuildShort());  // tasm-nx
+    // The bottom line: the disclaimer and the build on the left, the buttons on the right.
+    {
+      const float y = 656.0f * s, fs = 12.0f * s;
+      dl->AddText(small, fs, at(40.0f, 659.0f), soft, Tr2(look, kDisclaimer));
+      dl->AddText(small, fs, at(40.0f, 676.0f), Rgba(0xc3, 0xcf, 0xe4), RexAppBuildShort());
+      float rx = 1240.0f * s;
+      const char* accept_glyph = io.ConfigNavSwapGamepadButtons ? "A" : "B";  // the button ImGui takes as accept
+      const struct { const char* glyph; Text2 label; } keys[] = {{"-", kCheckFiles}, {accept_glyph, kSelect}};
+      for (const auto& k : keys) {
+        const float ts = 13.0f * s, g = 24.0f * s;
+        const char* label = Tr2(look, k.label);
+        const float lw = small->CalcTextSizeA(ts, FLT_MAX, 0.0f, label).x;
+        const float cy = y + 20.0f * s;
+        dl->AddText(small, ts, {rx - lw, cy - ts * 0.55f}, soft, label);
+        const float gx = rx - lw - 8.0f * s - g;
+        dl->AddCircleFilled({gx + g * 0.5f, cy}, g * 0.5f, white);
+        const float gs = 12.0f * s;
+        const ImVec2 gsz = font->CalcTextSizeA(gs, FLT_MAX, 0.0f, k.glyph);
+        dl->AddText(font, gs, {gx + (g - gsz.x) * 0.5f, cy - gsz.y * 0.5f}, Rgba(0x14, 0x18, 0x21), k.glyph);
+        rx = gx - 22.0f * s;
+      }
+    }
+
+    // The guide over the key art when Start cannot start: how to install, or how to start with four cores.
+    const bool base = files_.program.Complete() || !files_.image.empty();
+    if (!base)
+      DrawGuide(look, dl, s, false);
+    else if (files_.Ready() && album_)
+      DrawGuide(look, dl, s, true);
   }
   ImGui::End();
   ImGui::PopStyleVar(2);
-  if (look.font)
-    ImGui::PopFont();
   if (chosen >= 0)
     Choose(chosen);
 }

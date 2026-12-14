@@ -274,6 +274,7 @@ set(RENUT_SOURCES
     src/tasm_patch.cpp
     src/tasm_builtin_update.cpp
     src/tasm_disc_image.cpp
+    src/tasm_wallpaper.cpp  # tasm-nx (2026-12-14): the start menu's key art from the player's nxeart
     src/tasm_prompts.cpp
     ${BANJO_HOT_SHARD_FILES}  # BANJO_HOT_SHARD_COUNT, above
     src/profiler/banjo_pc_profiler.cpp

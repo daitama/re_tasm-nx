@@ -8,10 +8,12 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include <rex/ui/imgui_dialog.h>
+#include <rex/ui/immediate_drawer.h>
 
 #include "game_menu.h"
 #include "tasm_files.h"
@@ -20,7 +22,8 @@ namespace tasm {
 
 class StartMenuDialog : public rex::ui::ImGuiDialog {
  public:
-  StartMenuDialog(rex::ui::ImGuiDrawer* drawer, blur::GameMenuDialog* settings);
+  StartMenuDialog(rex::ui::ImGuiDrawer* drawer, blur::GameMenuDialog* settings,
+                  std::function<rex::ui::ImmediateDrawer*()> immediate);
 
   // Looks at the files in game_root. False: nothing to show (tasm_diag_skip_start_menu and every file there), the caller
   // starts the game. True: the menu is up, and on_start is called once, in an ImGui frame, when Start is chosen.
@@ -40,9 +43,16 @@ class StartMenuDialog : public rex::ui::ImGuiDialog {
 
   void Check();
   void Choose(int row);
-  void DrawList(const blur::MenuLook& look, float x, float y, float width, float bottom);
+  // tasm-nx (2026-12-14): board E's start menu (start_menu.cpp).
+  void LoadWallpaper();
+  void DrawBack(const blur::MenuLook& look, ImDrawList* dl, float w, float h, bool settings);
+  void DrawGuide(const blur::MenuLook& look, ImDrawList* dl, float s, bool cores);
 
   blur::GameMenuDialog* settings_;
+  std::function<rex::ui::ImmediateDrawer*()> immediate_;
+  std::unique_ptr<rex::ui::ImmediateTexture> art_, fill_, web_;  // the key art, its blurred fill, the Settings' web
+  bool wallpaper_tried_ = false;
+  bool diag_settings_done_ = false;
   std::string root_;
   std::function<void()> on_start_;
   State state_ = State::kHidden;

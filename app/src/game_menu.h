@@ -57,6 +57,7 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
 
   // The F8 bind (the UI thread): opens the menu, or closes it when open.
   void Toggle();
+  void DiagOpenCategory(int c) { cat_ = c < 0 || c > 3 ? 0 : c; }  // tasm-nx: tasm_diag_open_settings
   bool WantsFrame() const override { return state_ != State::kClosed; }
 
   // One choice of a setting: its text, its value as the key takes it (SetFlagByName) and as the file writes it.
@@ -99,6 +100,7 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   void DrawSettingsRows(std::vector<Setting>& rows, bool controls, int player);
   void DrawAchievements();
   void DrawFooter(float height);
+  void DrawFull(ImGuiIO& io);  // tasm-nx (2026-12-14): board E's full-screen Settings (from the start menu)
   float FooterHeight(float width) const;
   float FooterKeysHeight() const;  // the footer with the buttons' line alone (the Achievements tab)
 
@@ -115,6 +117,10 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   std::vector<Setting> controls_[4];
   bool loaded_ = false;
   float row_height_ = 0.0f;
+  bool full_ = false;      // tasm-nx: opened from the start menu (DrawFull)
+  int cat_ = 0;            // DrawFull's category
+  int cat_row_[4] = {};    // its chosen row in each category
+  int scroll_first_ = 0;   // its first row shown
 };
 
 // banjo-nx (2026-11-19, the user: "the menu ... to have all the current items in the toml exposed to the user from

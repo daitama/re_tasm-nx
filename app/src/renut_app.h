@@ -161,7 +161,8 @@ public:
         game_menu_ = std::make_unique<blur::GameMenuDialog>(drawer, config_path(), [this] { return runtime(); },
                                                             [this] { return immediate_drawer(); });
 #if REX_PLATFORM_SWITCH
-        start_menu_ = std::make_unique<tasm::StartMenuDialog>(drawer, game_menu_.get());
+        start_menu_ = std::make_unique<tasm::StartMenuDialog>(drawer, game_menu_.get(),
+                                                              [this] { return immediate_drawer(); });
 #else
         path_wizard_ = new PathSetupWizard(drawer);
         drawer->AddDialog(path_wizard_);
