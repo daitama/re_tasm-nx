@@ -198,3 +198,8 @@ ssasr_renut_host50_learn_chunks = 10
 # the record heap at 16 MB of the guest's physical memory (the two crashes of free roam at night, 2026-12-08). It was
 # tasm_record_heap_mb.
 renut_record_heap_mb = 16
+
+# tasm-nx (2026-12-14, the rebase on port 766): the base's per-mode MSAA / SMAA keys off: TASM's handheld / docked
+# profiles (tasm_mode_profile.cpp) switch banjo_renut_smaa themselves.
+renut_msaa_smaa_per_mode = false
+input_right_stick_throttle = false

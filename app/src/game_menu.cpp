@@ -564,7 +564,10 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // are: they write the keys that are read).
   {
     const ModeText& mode = kModeText[g_lang >= 0 && g_lang < kMenuLanguages ? g_lang : 0];
-    SplitRow(s, "banjo_renut_smaa", banjo::renut_gpu::SmaaPerMode(), mode);
+    // tasm-nx (2026-12-14, the rebase on port 766): never split: TASM's handheld / docked profiles
+    // (tasm_mode_profile.cpp) switch banjo_renut_smaa themselves, so the base's per-mode SMAA keys must not apply too
+    // (renut_msaa_smaa_per_mode = false in tasm_switch_defaults.toml; SmaaPerMode() is false).
+    SplitRow(s, "banjo_renut_smaa", false, mode);
   }
   // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
   // reccomended to be left on").
@@ -587,7 +590,9 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   add(T_SIDEWAYS_STICK, "input_joycon_sideways_stick", false, on_off(), 0, Tr(H_SIDEWAYS_STICK));
   // Port 540 (pgr3-nx): the right stick as the accelerator (input_right_stick_throttle; off by default; live). Only where
   // the key is defined (the Switch's input driver).
-  if (rex::cvar::GetFlagInfo("input_right_stick_throttle")) {
+  // tasm-nx (2026-12-14, the rebase on port 766): not in TASM's rows: a racing game's accelerator, and Spider-Man's
+  // right stick is the camera. The key stays off (its default; TASM's files never set it).
+  if (false && rex::cvar::GetFlagInfo("input_right_stick_throttle")) {
     const ThrottleText& tt = kThrottleText[g_lang >= 0 && g_lang < kMenuLanguages ? g_lang : 0];
     Setting x;
     x.label = tt.label;
