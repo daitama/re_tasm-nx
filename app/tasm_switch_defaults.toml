@@ -151,8 +151,9 @@ banjo_system_core_uam = false  # port 254: compiles on core 2 (the user, 2026-11
 banjo_system_core_xma = false
 banjo_system_core_mixer_priority = 45
 # tasm-nx (2026-12-07): Wwise's event thread took 38-45 % of a core in the city with cores 0-2 at 295 of 300 %
-# (Switch_Test7). With a four-core forwarder it may run on the system core too, and prefers it; with three, no change.
-switch_thread_cores = "AK::EventManage=0xF,@82C0A770=0x1F,@82B13548=0x1F,XMA Decoder=0x1F"  # + core 3 for the job threads (notes 79-81)
+# (Switch_Test7). With a four-core forwarder it may run on the system core too, and prefers it (port 758's "@3" since the
+# rebase on port 766); with three, no change.
+switch_thread_cores = "AK::EventManage=0xF@3,@82C0A770=0x1F,@82B13548=0x1F,XMA Decoder=0x1F"  # + core 3 for the job threads (notes 79-81)
 # tasm-nx (2026-12-11, render-thread round): the command stage on core 3 gets its work in hand-overs of this many
 # commands; at a kick the render thread waits for the last part (console test 19, city: ~200 ms in 10 s, 0.55 ms a
 # drain, about one a frame; the stage plays ~0.4 us a command). Half the default halves that tail; a hand-over is a lock,
@@ -187,3 +188,13 @@ tasm_ssao = false
 tasm_render_rework = false  # 2026-12-14 (notes 88): experimental, the stream cache's replaced-range pass over 16 frames
 banjo_renut_smaa = true
 tasm_shadow_far_interval = 4
+
+# tasm-nx (2026-12-14, the rebase on port 766): TASM's own forms of these became the base's keys.
+# TASM's SetViewport (sub_827FB368, not a native setter) writes the viewport's chunks with no mark (2026-12-08): compared
+# at every marked delta (port 594). It was kUnmarkedBits in queued.cpp.
+ssasr_renut_host50_always_compare = "0x28C0,0x3200,0x32C0,0x3300"
+# a chunk found changed with no mark is learned, up to 10, before the marked compare goes off (tasm-nx's MarksMissed).
+ssasr_renut_host50_learn_chunks = 10
+# the record heap at 16 MB of the guest's physical memory (the two crashes of free roam at night, 2026-12-08). It was
+# tasm_record_heap_mb.
+renut_record_heap_mb = 16
