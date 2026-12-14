@@ -17,6 +17,7 @@
 #pragma once
 
 #include <cstdint>
+#include <atomic>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -57,7 +58,12 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
 
   // The F8 bind (the UI thread): opens the menu, or closes it when open.
   void Toggle();
-  void DiagOpenCategory(int c) { cat_ = c < 0 || c > 3 ? 0 : c; }  // tasm-nx: tasm_diag_open_settings
+  // tasm-nx (2026-12-14): the achievements' list and unlocks kept on the card for the start menu (once loaded).
+  void KeepAchievementCache();
+  bool AchievementsKept() const { return ach_written_; }
+  void DiagOpenCategory(int c) {  // 0-3: a category of Settings; 4: Achievements
+    if (c == 4) tab_ = 1; else cat_ = c < 0 || c > 3 ? 0 : c;
+  }  // tasm-nx: tasm_diag_open_settings
   bool WantsFrame() const override { return state_ != State::kClosed; }
 
   // One choice of a setting: its text, its value as the key takes it (SetFlagByName) and as the file writes it.
@@ -121,6 +127,19 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   int cat_ = 0;            // DrawFull's category
   int cat_row_[4] = {};    // its chosen row in each category
   int scroll_first_ = 0;   // its first row shown
+  // tasm-nx (2026-12-14): DrawFull's Achievements (live in the game, else from the cache the game keeps).
+  struct AchRow {
+    uint32_t id = 0, score = 0;
+    uint64_t unlocked = 0;  // its FILETIME; 0: locked
+    std::string label, description, locked_description;
+  };
+  std::filesystem::path AchievementCacheFile() const;
+  void WriteAchievementCache(rex::system::AchievementManager* manager);
+  const std::vector<AchRow>& AchievementRows();
+  std::vector<AchRow> ach_rows_;
+  bool ach_cache_read_ = false, ach_written_ = false, ach_listener_ = false;
+  int ach_filter_ = 0;      // 0 all, 1 unlocked, 2 locked
+  int ach_first_line_ = 0;  // the first line of cards shown
 };
 
 // banjo-nx (2026-11-19, the user: "the menu ... to have all the current items in the toml exposed to the user from

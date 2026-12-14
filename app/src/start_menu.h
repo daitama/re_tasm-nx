@@ -53,6 +53,8 @@ class StartMenuDialog : public rex::ui::ImGuiDialog {
   std::unique_ptr<rex::ui::ImmediateTexture> art_, fill_, web_;  // the key art, its blurred fill, the Settings' web
   bool wallpaper_tried_ = false;
   bool diag_settings_done_ = false;
+  bool watch_achievements_ = false;  // the game loading: its achievements to keep (start_menu.cpp)
+  int watch_frames_ = 0;
   std::string root_;
   std::function<void()> on_start_;
   State state_ = State::kHidden;

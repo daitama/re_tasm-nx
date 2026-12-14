@@ -36,7 +36,7 @@ bool PipelineListLoaded();  // render/pipeline.h (tasm-nx 2026-12-09: loaded on 
 REXCVAR_DEFINE_BOOL(tasm_diag_skip_start_menu, false, "Banjo/Diagnostics",
                     "Scripted runs only (tools/run_ryujinx.ps1): the game starts at once when every file is there");
 // tasm-nx (2026-12-14): for a screenshot of the Settings from a scripted run (which presses no button). 0: off; else the
-// Settings open at the start menu's first frame on this category (1-4) of the Settings tab.
+// Settings open at the start menu's first frame on this category (1-4) of the Settings tab, or 5: Achievements.
 REXCVAR_DEFINE_INT32(tasm_diag_open_settings, 0, "Banjo/Diagnostics", "Scripted runs only: open the Settings at once");
 
 namespace tasm {
@@ -159,8 +159,10 @@ bool StartMenuDialog::Show(std::string game_root, std::function<void()> on_start
   Check();
   REXLOG_INFO("start menu: files checked in {:.0f} ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-  if (REXCVAR_GET(tasm_diag_skip_start_menu) && files_.Ready())
+  if (REXCVAR_GET(tasm_diag_skip_start_menu) && files_.Ready()) {
+    watch_achievements_ = true;
     return false;
+  }
   on_start_ = std::move(on_start);
   row_ = CanStart() ? 0 : 1;
   state_ = State::kMenu;
@@ -169,7 +171,7 @@ bool StartMenuDialog::Show(std::string game_root, std::function<void()> on_start
 
 bool StartMenuDialog::WantsFrame() const {
   // The loading text stays until the game has its Direct3D device; from then on the display keeps the last picture.
-  return state_ == State::kMenu || (state_ == State::kLoading && !renut::gpu::GuestStarted());
+  return state_ == State::kMenu || (state_ == State::kLoading && !renut::gpu::GuestStarted()) || watch_achievements_;
 }
 
 void StartMenuDialog::Check() {
@@ -220,6 +222,7 @@ void StartMenuDialog::Choose(int row) {
   } else {  // tasm-nx (2026-12-09): and the renderer's preparation done
     REXLOG_INFO("start menu: start");
     state_ = State::kLoading;
+    watch_achievements_ = true;
     loading_frames_ = 0;
   }
 }
@@ -520,7 +523,14 @@ void StartMenuDialog::DrawGuide(const blur::MenuLook& look, ImDrawList* dl, floa
 }
 
 void StartMenuDialog::OnDraw(ImGuiIO& io) {
-  if (!WantsFrame())
+  // tasm-nx (2026-12-14): while the game loads, its achievements kept for the next start's Achievements tab (the game
+  // menu's dialog gets no frame while closed). A few seconds past the game's first picture at most.
+  if (watch_achievements_) {
+    settings_->KeepAchievementCache();
+    if (settings_->AchievementsKept() || (renut::gpu::GuestStarted() && ++watch_frames_ > 600))
+      watch_achievements_ = false;
+  }
+  if (!(state_ == State::kMenu || (state_ == State::kLoading && !renut::gpu::GuestStarted())))
     return;
   if (!first_frame_logged_) {  // tasm-nx (2026-12-09): when the menu is on the display
     first_frame_logged_ = true;

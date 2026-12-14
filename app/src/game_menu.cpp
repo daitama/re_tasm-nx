@@ -7,8 +7,10 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <system_error>
 
 #include <imgui.h>
@@ -755,6 +757,7 @@ void GameMenuDialog::Open() {
   LoadValues();
   // tasm-nx (2026-12-14): board E's full-screen layout from the start menu (no game yet).
   full_ = !(runtime_ && runtime_());
+  ach_cache_read_ = false;  // the cache again (the game may have written it since)
   rex::ui::SetGameInputBlocked(true);
   state_ = State::kOpening;
   scroll_to_row_ = true;
@@ -941,6 +944,7 @@ int GameMenuDialog::RowCount() const {
 }
 
 void GameMenuDialog::OnDraw(ImGuiIO& io) {
+  KeepAchievementCache();  // tasm-nx (2026-12-14): for the start menu's Achievements tab
   if (state_ == State::kClosed)
     return;
   if (state_ == State::kClosing) {
@@ -1421,6 +1425,53 @@ const char* const kFullText[5][F_COUNT] = {
 };
 const char* FT(int lang, FullText id) { return kFullText[lang >= 0 && lang < 5 ? lang : 0][id]; }
 
+enum AchText {
+  A2_PROGRESS, A2_OF, A2_GAMERSCORE, A2_SHOW, A2_ALL, A2_UNLOCKED, A2_LOCKED, A2_LAST, A2_NONE, A2_PLAY_ONCE,
+  A2_UNLOCKED_ON, A2_LOCKED_ONE, A2_FILTER, A2_COUNT
+};
+const char* const kAchText[5][A2_COUNT] = {
+    {"PROGRESS", "of %d unlocked", "Gamerscore", "SHOW", "All", "Unlocked", "Locked", "Last unlocked:", "none yet",
+     "Start the game once: its achievements load with it, and show here from then on.", "Unlocked %s", "Locked",
+     "Filter"},
+    {"PROGRESSION", "sur %d débloqués", "Gamerscore", "AFFICHER", "Tous", "Débloqués", "Verrouillés",
+     "Dernier débloqué :", "aucun pour l'instant",
+     "Lancez le jeu une fois : ses succès se chargent avec lui, puis s'affichent ici.", "Débloqué le %s",
+     "Verrouillé", "Filtre"},
+    {"FORTSCHRITT", "von %d freigeschaltet", "Gamerscore", "ANZEIGEN", "Alle", "Freigeschaltet", "Gesperrt",
+     "Zuletzt freigeschaltet:", "noch keiner",
+     "Starte das Spiel einmal: die Erfolge laden mit ihm und stehen danach hier.", "Freigeschaltet am %s",
+     "Gesperrt", "Filter"},
+    {"PROGRESSI", "su %d sbloccati", "Gamerscore", "MOSTRA", "Tutti", "Sbloccati", "Bloccati", "Ultimo sbloccato:",
+     "ancora nessuno", "Avvia il gioco una volta: gli obiettivi si caricano con lui e poi compaiono qui.",
+     "Sbloccato il %s", "Bloccato", "Filtro"},
+    {"PROGRESO", "de %d desbloqueados", "Gamerscore", "MOSTRAR", "Todos", "Desbloqueados", "Bloqueados",
+     "Último desbloqueado:", "ninguno aún",
+     "Inicia el juego una vez: los logros se cargan con él y desde entonces aparecen aquí.", "Desbloqueado el %s",
+     "Bloqueado", "Filtro"},
+};
+// A FILETIME (100 ns since 1601) as the date, YYYY-MM-DD (the same in every language).
+std::string AchDate(uint64_t filetime) {
+  if (filetime < 116444736000000000ULL)
+    return {};
+  const std::time_t t = std::time_t(filetime / 10000000ULL - 11644473600ULL);
+  std::tm tm{};
+  if (!gmtime_r(&t, &tm))
+    return {};
+  char out[16];
+  std::strftime(out, sizeof(out), "%Y-%m-%d", &tm);
+  return out;
+}
+std::string OneLine(std::string s) {
+  for (char& c : s)
+    if (c == '\t' || c == '\n' || c == '\r')
+      c = ' ';
+  return s;
+}
+
+}  // namespace
+
+namespace {
+
 constexpr int kFullCats = 4;
 // The board's categories, by the row's key.
 int CategoryOf(const std::string& key) {
@@ -1460,6 +1511,73 @@ void Spaced(ImDrawList* dl, ImFont* f, float size, ImVec2 at, ImU32 col, const c
 extern "C" const char* RexAppBuildShort(void);  // src/build_stamp.cpp
 
 namespace blur {
+
+
+// tasm-nx (2026-12-14): the achievements before the game runs. The game loads them with its program (its XDBF), so the
+// start menu has none: while the game runs, their list and the unlocks are kept in cache/achievements.txt next to the
+// settings' file (the player's own data, on their card), and the start menu's Achievements tab reads that.
+std::filesystem::path GameMenuDialog::AchievementCacheFile() const {
+  return config_path_.parent_path() / "cache" / "achievements.txt";
+}
+
+void GameMenuDialog::KeepAchievementCache() {
+  rex::system::AchievementManager* manager = Achievements();
+  if (!manager)
+    return;
+  if (ach_written_)
+    return;
+  if (manager->ListAchievements().empty())
+    return;  // not loaded yet
+  ach_written_ = true;
+  WriteAchievementCache(manager);
+  if (!ach_listener_) {
+    ach_listener_ = true;
+    // Each unlock written at once (on the game's thread: a small file), so the next start shows it.
+    manager->RegisterUnlockCallback(
+        [this, manager](const rex::system::AchievementEvent&) { WriteAchievementCache(manager); });
+  }
+}
+
+void GameMenuDialog::WriteAchievementCache(rex::system::AchievementManager* manager) {
+  static std::mutex mutex;
+  std::lock_guard<std::mutex> lock(mutex);
+  const auto list = manager->ListAchievements();
+  std::error_code ec;
+  std::filesystem::create_directories(AchievementCacheFile().parent_path(), ec);
+  std::ofstream out(AchievementCacheFile(), std::ios::binary | std::ios::trunc);
+  for (const auto& a : list)
+    out << a.id << '\t' << a.gamerscore << '\t' << manager->GetUnlockTime(a.id) << '\t' << OneLine(a.label) << '\t'
+        << OneLine(a.description) << '\t' << OneLine(a.unachieved_description) << '\n';
+  REXLOG_INFO("game menu: {} achievement(s) kept for the start menu", list.size());
+}
+
+const std::vector<GameMenuDialog::AchRow>& GameMenuDialog::AchievementRows() {
+  if (rex::system::AchievementManager* manager = Achievements()) {
+    ach_rows_.clear();
+    for (const auto& a : manager->ListAchievements())
+      ach_rows_.push_back({a.id, a.gamerscore, manager->IsUnlocked(a.id) ? std::max<uint64_t>(1, manager->GetUnlockTime(a.id)) : 0,
+                           a.label, a.description, a.unachieved_description});
+    return ach_rows_;
+  }
+  if (!ach_cache_read_) {
+    ach_cache_read_ = true;
+    ach_rows_.clear();
+    std::ifstream in(AchievementCacheFile(), std::ios::binary);
+    std::string line;
+    while (std::getline(in, line)) {
+      std::vector<std::string> f;
+      size_t at = 0;
+      for (size_t tab; (tab = line.find('\t', at)) != std::string::npos; at = tab + 1)
+        f.push_back(line.substr(at, tab - at));
+      f.push_back(line.substr(at));
+      if (f.size() < 6)
+        continue;
+      ach_rows_.push_back({uint32_t(std::strtoul(f[0].c_str(), nullptr, 10)), uint32_t(std::strtoul(f[1].c_str(), nullptr, 10)),
+                           std::strtoull(f[2].c_str(), nullptr, 10), f[3], f[4], f[5]});
+    }
+  }
+  return ach_rows_;
+}
 
 void GameMenuDialog::DrawFull(ImGuiIO& io) {
   const MenuLook look = GetMenuLook(io);
@@ -1517,6 +1635,33 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
       tab_ = kTabs[tab_index];
       scroll_to_row_ = true;
       moved = true;
+    }
+    if (!moved && tab_ == kAchievements) {
+      const int f = Pressed(ImGuiKey_GamepadL1, ImGuiKey_PageUp, ImGuiKey_None, false)   ? 2
+                    : Pressed(ImGuiKey_GamepadR1, ImGuiKey_PageDown, ImGuiKey_None, false) ? 1
+                                                                                            : 0;
+      if (f) {
+        ach_filter_ = (ach_filter_ + f) % 3;
+        row_[kAchievements] = 0;
+        scroll_to_row_ = true;
+        moved = true;
+      } else {
+        const std::vector<AchRow>& all = AchievementRows();
+        int n = 0;
+        for (const AchRow& r : all)
+          n += ach_filter_ == 0 || (ach_filter_ == 1) == (r.unlocked != 0);
+        int& pick = row_[kAchievements];
+        if (n > 0) {
+          const int up = Pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp, ImGuiKey_UpArrow) ? -2 : 0;
+          const int down = Pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown, ImGuiKey_DownArrow) ? 2 : 0;
+          const int left = Pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft, ImGuiKey_LeftArrow) ? -1 : 0;
+          const int right = Pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight, ImGuiKey_RightArrow) ? 1 : 0;
+          const int step = up + down + left + right;
+          if (step)
+            pick = std::clamp(pick + step, 0, n - 1);
+        }
+        moved = true;  // (no rows' input below)
+      }
     }
     if (!moved && tab_ == kSettings) {
       int step = Pressed(ImGuiKey_GamepadL1, ImGuiKey_PageUp, ImGuiKey_None, false)   ? -1
@@ -1649,24 +1794,186 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
     }
 
     if (tab_ == kAchievements) {
-      // For now the old list in the board's frame (the board's cards come with the in-game panel).
-      const ImVec2 a = at(40, 104), b = at(1240, 644);
-      glass(a, b, 6.0f);
-      ImGui::SetCursorScreenPos({a.x + 12.0f * s, a.y + 12.0f * s});
-      ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-      ImGui::PushStyleColor(ImGuiCol_Text, kText);
-      ImGui::PushStyleColor(ImGuiCol_PlotHistogram, kAccent);
-      ImGui::PushStyleColor(ImGuiCol_FrameBg, kAccentDark);
-      if (look.font)
-        ImGui::PushFont(look.font, look.size);
-      row_height_ = ImGui::GetFontSize() * 1.75f;
-      ImGui::BeginChild("##full_ach", {b.x - a.x - 24.0f * s, b.y - a.y - 24.0f * s}, ImGuiChildFlags_None,
-                        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar);
-      DrawAchievements();
-      ImGui::EndChild();
-      if (look.font)
-        ImGui::PopFont();
-      ImGui::PopStyleColor(4);
+      // ---- Board E's Achievements: the progress on the left, the cards in two columns ----
+      const std::vector<AchRow>& all = AchievementRows();
+      const int lang5 = lang >= 0 && lang < 5 ? lang : 0;
+      auto at_text = [&](AchText id) { return kAchText[lang5][id]; };
+      int got = 0, score = 0, score_all = 0;
+      const AchRow* last = nullptr;
+      for (const AchRow& r : all) {
+        score_all += int(r.score);
+        if (r.unlocked) {
+          ++got;
+          score += int(r.score);
+          if (!last || r.unlocked > last->unlocked)
+            last = &r;
+        }
+      }
+      // The left panel.
+      const ImVec2 la = at(40, 104), lb = at(340, 644);
+      glass(la, lb, 6.0f);
+      const float lx = la.x + 20.0f * s, lw = lb.x - la.x - 40.0f * s;
+      float y = la.y + 20.0f * s;
+      Spaced(dl, small, 11.0f * s, {lx, y}, kLabelGrey, at_text(A2_PROGRESS), 0.14f);
+      y += 11.0f * s * 1.3f + 14.0f * s;
+      {
+        char n[16];
+        std::snprintf(n, sizeof(n), "%d", got);
+        const float bs = 48.0f * s;
+        dl->AddText(font, bs, {lx, y}, white, n);
+        const float nw = font->CalcTextSizeA(bs, FLT_MAX, 0.0f, n).x;
+        char of[64];
+        std::snprintf(of, sizeof(of), at_text(A2_OF), int(all.size()));
+        const float os = 16.0f * s;
+        dl->AddText(small, os, {lx + nw + 8.0f * s, y + bs * 0.78f - os}, kMuted, of);
+        y += bs + 14.0f * s;
+      }
+      dl->AddRectFilled({lx, y}, {lx + lw, y + 8.0f * s}, Col(255, 255, 255, 0.18f), 4.0f * s);
+      if (!all.empty() && got > 0)
+        dl->AddRectFilled({lx, y}, {lx + lw * float(got) / float(all.size()), y + 8.0f * s}, accent, 4.0f * s);
+      y += 8.0f * s + 14.0f * s;
+      {
+        const float gs = 13.0f * s;
+        dl->AddText(small, gs, {lx, y}, kMuted, at_text(A2_GAMERSCORE));
+        char g[32];
+        std::snprintf(g, sizeof(g), "%d / %d G", score, score_all);
+        const float gw = font->CalcTextSizeA(gs, FLT_MAX, 0.0f, g).x;
+        dl->AddText(font, gs, {lx + lw - gw, y}, white, g);
+        y += gs * 1.3f + 22.0f * s;
+      }
+      Spaced(dl, small, 11.0f * s, {lx, y}, kLabelGrey, at_text(A2_SHOW), 0.14f);
+      y += 11.0f * s * 1.3f + 14.0f * s;
+      const int counts[3] = {int(all.size()), got, int(all.size()) - got};
+      for (int f = 0; f < 3; ++f) {
+        const ImVec2 a(lx, y), b(lx + lw, y + 44.0f * s);
+        ImGui::PushID(400 + f);
+        if (button("##filter", a, b) && ach_filter_ != f) {
+          ach_filter_ = f;
+          row_[kAchievements] = 0;
+          scroll_to_row_ = true;
+        }
+        ImGui::PopID();
+        const bool on = ach_filter_ == f;
+        if (on) {
+          dl->AddRectFilled({a.x + 4.0f * s, a.y + 4.0f * s}, {b.x + 4.0f * s, b.y + 4.0f * s}, kNavy, 10.0f * s);
+          dl->AddRectFilled(a, b, white, 10.0f * s);
+        } else {
+          glass(a, b, 10.0f);
+        }
+        const float fs = 15.0f * s;
+        dl->AddText(font, fs, {a.x + 14.0f * s, (a.y + b.y - fs) * 0.5f}, on ? on_white : white,
+                    at_text(f == 0 ? A2_ALL : f == 1 ? A2_UNLOCKED : A2_LOCKED));
+        char c[8];
+        std::snprintf(c, sizeof(c), "%d", counts[f]);
+        const float cs = 12.0f * s, cw = small->CalcTextSizeA(cs, FLT_MAX, 0.0f, c).x;
+        dl->AddText(small, cs, {b.x - 14.0f * s - cw, (a.y + b.y - cs) * 0.5f},
+                    on ? Col(0x4b, 0x55, 0x63) : kLabelGrey, c);
+        y += 50.0f * s;
+      }
+      {
+        // The last one unlocked, in a box at the bottom.
+        std::string text = std::string(at_text(A2_LAST)) + " ";
+        text += last ? last->label + ", " + AchDate(last->unlocked) : at_text(A2_NONE);
+        const float ts = 12.0f * s, tw = lw - 24.0f * s;
+        const float th = small->CalcTextSizeA(ts, FLT_MAX, tw, text.c_str()).y;
+        const ImVec2 a(lx, lb.y - 20.0f * s - th - 20.0f * s), b(lx + lw, lb.y - 20.0f * s);
+        dl->AddRect(a, b, kGlassLine, 8.0f * s, 0, 1.0f);
+        dl->AddText(small, ts, {a.x + 12.0f * s, a.y + 10.0f * s}, kMuted, text.c_str(), nullptr, tw);
+      }
+
+      // The cards.
+      const ImVec2 ga = at(360, 104), gb = at(1240, 644);
+      glass(ga, gb, 6.0f);
+      std::vector<const AchRow*> shown;
+      for (const AchRow& r : all)
+        if (ach_filter_ == 0 || (ach_filter_ == 1) == (r.unlocked != 0))
+          shown.push_back(&r);
+      if (shown.empty()) {
+        const char* t = all.empty() ? at_text(A2_PLAY_ONCE) : at_text(A2_NONE);
+        const float ts = 15.0f * s;
+        dl->AddText(small, ts, {ga.x + 24.0f * s, ga.y + 24.0f * s}, kSoft, t, nullptr, gb.x - ga.x - 48.0f * s);
+      } else {
+        int& pick = row_[kAchievements];
+        pick = std::clamp(pick, 0, int(shown.size()) - 1);
+        const int rows_shown = 6;  // (540 - 16 + 8) / 88
+        const int lines = (int(shown.size()) + 1) / 2;
+        int top = ach_first_line_;
+        if (scroll_to_row_ || pick / 2 < top || pick / 2 >= top + rows_shown)
+          top = std::clamp(pick / 2 - rows_shown / 2, 0, std::max(0, lines - rows_shown));
+        ach_first_line_ = top;
+        scroll_to_row_ = false;
+        const float cw = (880.0f - 16.0f - 8.0f) * 0.5f;
+        dl->PushClipRect(ga, gb, true);
+        for (int i = top * 2; i < std::min(int(shown.size()), (top + rows_shown) * 2); ++i) {
+          const AchRow& r = *shown[size_t(i)];
+          const bool on = i == pick, have = r.unlocked != 0;
+          const float cx = 368.0f + float(i % 2) * (cw + 8.0f), cy = 112.0f + float(i / 2 - top) * 88.0f;
+          const ImVec2 a = at(cx, cy), b = at(cx + cw, cy + 80.0f);
+          ImGui::PushID(500 + i);
+          if (button("##card", a, b))
+            pick = i;
+          ImGui::PopID();
+          if (on)
+            dl->AddRectFilled(a, b, white, 10.0f * s);
+          else if (have)
+            dl->AddRectFilled(a, b, Col(255, 255, 255, 0.06f), 10.0f * s);
+          if (!on)
+            dl->AddRect(a, b, Col(255, 255, 255, have ? 0.14f : 0.10f), 10.0f * s, 0, 1.0f);
+          // The icon: a trophy on the accent when unlocked, a lock when not (the board's).
+          const ImVec2 ia(a.x + 10.0f * s, a.y + 10.0f * s), ib(ia.x + 60.0f * s, ia.y + 60.0f * s);
+          dl->AddRectFilled(ia, ib, have ? accent : Col(255, 255, 255, 0.08f), 8.0f * s);
+          const ImU32 ic = have ? accent_text : on ? Col(0x4b, 0x55, 0x63) : Col(0x8f, 0x9a, 0xb0);
+          const ImVec2 c((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f);
+          const float u = 2.1f * s, lt = 1.8f * s;
+          if (have) {  // cup, handles, stem, base
+            dl->AddBezierCubic({c.x - 4 * u, c.y - 8 * u}, {c.x - 4 * u, c.y + 2 * u}, {c.x + 4 * u, c.y + 2 * u},
+                               {c.x + 4 * u, c.y - 8 * u}, ic, lt);
+            dl->AddLine({c.x - 4 * u, c.y - 8 * u}, {c.x + 4 * u, c.y - 8 * u}, ic, lt);
+            dl->AddBezierQuadratic({c.x - 4 * u, c.y - 6 * u}, {c.x - 8 * u, c.y - 6 * u}, {c.x - 4 * u, c.y - 2 * u},
+                                   ic, lt);
+            dl->AddBezierQuadratic({c.x + 4 * u, c.y - 6 * u}, {c.x + 8 * u, c.y - 6 * u}, {c.x + 4 * u, c.y - 2 * u},
+                                   ic, lt);
+            dl->AddLine({c.x, c.y + 1 * u}, {c.x, c.y + 5 * u}, ic, lt);
+            dl->AddLine({c.x - 3.5f * u, c.y + 8 * u}, {c.x + 3.5f * u, c.y + 8 * u}, ic, lt);
+          } else {  // body and shackle
+            dl->AddRect({c.x - 7 * u, c.y - 1 * u}, {c.x + 7 * u, c.y + 8 * u}, ic, 2 * u, 0, lt);
+            dl->PathArcTo({c.x, c.y - 4 * u}, 4 * u, 3.14159265f, 6.2831853f);
+            dl->PathStroke(ic, 0, lt);
+            dl->AddLine({c.x - 4 * u, c.y - 4 * u}, {c.x - 4 * u, c.y - 1 * u}, ic, lt);
+            dl->AddLine({c.x + 4 * u, c.y - 4 * u}, {c.x + 4 * u, c.y - 1 * u}, ic, lt);
+          }
+          // The score chip, top right.
+          char sc[16];
+          std::snprintf(sc, sizeof(sc), "%u G", r.score);
+          const float ss = 13.0f * s, sw = font->CalcTextSizeA(ss, FLT_MAX, 0.0f, sc).x;
+          const ImVec2 sa(b.x - 14.0f * s - sw - 16.0f * s, a.y + 12.0f * s), sb(b.x - 14.0f * s, a.y + 12.0f * s + ss + 6.0f * s);
+          if (have)
+            dl->AddRectFilled(sa, sb, accent, 6.0f * s);
+          else
+            dl->AddRect(sa, sb, Col(255, 255, 255, 0.25f), 6.0f * s, 0, 1.0f);
+          dl->AddText(font, ss, {sa.x + 8.0f * s, sa.y + 3.0f * s},
+                      have ? accent_text : on ? Col(0x4b, 0x55, 0x63) : kMuted, sc);
+          // The name, its description, when.
+          const float tx = ib.x + 12.0f * s, tw = sa.x - 8.0f * s - tx;
+          const ImU32 fg = on ? kInk : have ? white : kMuted;
+          auto clip_text = [&](ImFont* f, float size, float ty, ImU32 col, const std::string& text) {
+            dl->PushClipRect({tx, a.y}, {tx + tw, b.y}, true);
+            dl->AddText(f, size, {tx, ty}, col, text.c_str());
+            dl->PopClipRect();
+          };
+          clip_text(font, 15.0f * s, a.y + 13.0f * s, fg, r.label);
+          clip_text(small, 12.0f * s, a.y + 34.0f * s, on ? Col(0x37, 0x41, 0x51) : kMuted,
+                    have ? r.description : r.locked_description);
+          char when[96];
+          if (have)
+            std::snprintf(when, sizeof(when), at_text(A2_UNLOCKED_ON), AchDate(r.unlocked).c_str());
+          else
+            std::snprintf(when, sizeof(when), "%s", at_text(A2_LOCKED_ONE));
+          clip_text(font, 11.0f * s, a.y + 54.0f * s,
+                    on ? (have ? on_white : Col(0x4b, 0x55, 0x63)) : have ? white : Col(0x8f, 0x9a, 0xb0), when);
+        }
+        dl->PopClipRect();
+      }
     } else if (!rows.empty()) {
       chosen = std::clamp(chosen, 0, int(rows.size()) - 1);
       const bool controls = tab_ == kP1;
@@ -1812,6 +2119,8 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
       key({swap ? "B" : "A"}, FT(lang, F_BACK));
       if (tab_ == kSettings)
         key({"L", "R"}, FT(lang, F_CATEGORY));
+      if (tab_ == kAchievements)
+        key({"L", "R"}, kAchText[lang >= 0 && lang < 5 ? lang : 0][A2_FILTER]);
       key({"ZL", "ZR"}, FT(lang, F_TAB));
       if (tab_ != kAchievements)
         key({"X"}, FT(lang, F_DEFAULT_KEY));
