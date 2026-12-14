@@ -500,7 +500,6 @@
 82859FB8 3 console samples, 60 instructions, 1 direct callees
 828829A8 3 console samples, 76 instructions, 0 direct callees
 828B27D8 3 console samples, 330 instructions, 1 direct callees
-8283C228 3 console samples, 70 instructions, 1 direct callees
 8289FC28 3 console samples, 160 instructions, 7 direct callees
 8247C930 3 console samples, 98 instructions, 2 direct callees
 8284B3A8 3 console samples, 102 instructions, 4 direct callees
@@ -817,7 +816,6 @@
 8289EC78 1 console samples, 204 instructions, 5 direct callees
 82AC6FB0 1 console samples, 318 instructions, 4 direct callees
 82ACFBA8 1 console samples, 106 instructions, 2 direct callees
-8282C428 1 console samples, 1434 instructions, 19 direct callees
 82892808 1 console samples, 152 instructions, 0 direct callees
 8290B908 1 console samples, 66 instructions, 0 direct callees
 82AA35C0 1 console samples, 52 instructions, 2 direct callees
@@ -880,7 +878,6 @@
 82157158 1 console samples, 44 instructions, 1 direct callees
 829E8E70 1 console samples, 202 instructions, 0 direct callees
 82963168 1 console samples, 88 instructions, 4 direct callees
-82843338 1 console samples, 182 instructions, 8 direct callees
 823BA260 1 console samples, 48 instructions, 0 direct callees
 8297C2C0 1 console samples, 118 instructions, 0 direct callees
 827351C8 1 console samples, 44 instructions, 0 direct callees
