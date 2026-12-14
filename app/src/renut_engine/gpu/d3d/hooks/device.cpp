@@ -1560,7 +1560,7 @@ void DeadpoolCreateDevice(PPCContext &ctx, uint8_t *base) {
     return;
   }
   if (!g_ring_sink)
-    g_ring_sink = records::AllocPhysicalBlock(kRingSinkSize);
+    g_ring_sink = records::AllocPhysicalBlock(RingSinkSize());
   if (!g_ring_data)
     g_ring_data = records::AllocPhysicalBlock(kRingDataSize);
   const u32 fence_va = records::AllocPhysicalBlock(0x80 + 0x20);
@@ -1569,7 +1569,7 @@ void DeadpoolCreateDevice(PPCContext &ctx, uint8_t *base) {
     ctx.r3.u64 = kE_OUTOFMEMORY;
     return;
   }
-  std::memset(GuestPtr<u8>(g_ring_sink), 0, kRingSinkSize);
+  std::memset(GuestPtr<u8>(g_ring_sink), 0, RingSinkSize());
   std::memset(GuestPtr<u8>(fence_va), 0, 0x80 + 0x20);
 
   // Deadpool's own no-hardware device.

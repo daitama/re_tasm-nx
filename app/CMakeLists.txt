@@ -1621,7 +1621,10 @@ if(REXGLUE_PLATFORM_SWITCH)
             if(NOT _renut_hot_result EQUAL 0)
                 message(FATAL_ERROR "RENUT_HOT_DATA: ${_renut_hot_text}")
             endif()
-            string(REPLACE "${CMAKE_MATCH_0}" "-T ${_renut_hot_out}" _renut_specs "${_renut_specs}")
+            # tasm-nx (2026-12-14, the rebase on port 766): by its name, not its full path: the link runs in the build
+            # folder, and a path with spaces (this repository's "Project Recomp") split at the first one ("cannot open
+            # linker script file D:/Project").
+            string(REPLACE "${CMAKE_MATCH_0}" "-T switch-hot.ld" _renut_specs "${_renut_specs}")
             file(WRITE "${CMAKE_BINARY_DIR}/switch.specs" "${_renut_specs}")
             set_property(TARGET renut APPEND PROPERTY LINK_DEPENDS "${_renut_hot_out}")
             set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/config/hot_data.txt")

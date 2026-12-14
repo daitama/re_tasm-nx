@@ -312,7 +312,7 @@ u32 D3DDevice_BeginIndexedVertices_hook(u32 device, u32 primitive, i32 base_vert
   const bool indices_32 = (index_format & 4) != 0;
   const u64 index_bytes = u64(index_count) * (indices_32 ? 4 : 2);
   const u64 index_offset = (vertex_bytes + 15) & ~15ull;
-  if (!vertex_bytes || !index_bytes || index_offset + index_bytes > kVerticesScratchSize) {
+  if (!vertex_bytes || !index_bytes || index_offset + index_bytes > VerticesScratchSize()) {
     if (pp_index_data)
       StoreU32(pp_index_data, 0);
     if (pp_vertex_data)
