@@ -431,6 +431,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   add(T_DOF, "tasm_dof", false, on_off(), 0, Tr(H_DOF));
   add(T_MOTIONBLUR, "tasm_motion_blur", false, on_off(), 0, Tr(H_MOTIONBLUR));
   add(T_SSAO, "tasm_ssao", false, on_off(), 0, Tr(H_SSAO));
+  add(T_REWORK, "tasm_render_rework", false, on_off(), 0, Tr(H_REWORK));  // tasm-nx (2026-12-14, notes 88)
   // tasm-nx (2026-12-08): no MSAA row (the game resolves its G-buffer, and the 4 GB console has no memory for it).
   // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
   // reccomended to be left on").

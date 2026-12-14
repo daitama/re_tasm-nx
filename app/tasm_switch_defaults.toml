@@ -184,5 +184,6 @@ tasm_city_density = 50
 tasm_dof = false
 tasm_motion_blur = false
 tasm_ssao = false
+tasm_render_rework = false  # 2026-12-14 (notes 88): experimental, the stream cache's replaced-range pass over 16 frames
 banjo_renut_smaa = true
 tasm_shadow_far_interval = 4

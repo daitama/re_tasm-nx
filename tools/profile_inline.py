@@ -114,7 +114,7 @@ def main():
     ap.add_argument('--to', dest='t1', type=float, default=None)
     ap.add_argument('--thread', default='0x2C/0x2')
     ap.add_argument('--top', type=int, default=40)
-    ap.add_argument('--by', choices=('inner', 'outer', 'file'), default='inner')
+    ap.add_argument('--by', choices=('inner', 'outer', 'file', 'line', 'caller'), default='inner')
     a = ap.parse_args()
     runs = []
     for i in range(0, len(a.files), 3):
@@ -129,6 +129,14 @@ def main():
                 k = short(chain[0][0])
             elif a.by == 'outer':
                 k = short(chain[-1][0])
+            elif a.by == 'line':
+                loc = re.sub(r' \(discriminator.*$', '', chain[0][1]).replace('\\', '/').split('/')[-1]
+                k = short(chain[0][0])[-28:] + ' ' + loc
+            elif a.by == 'caller':  # the first frame outside the std/neon headers: where a memcpy or load is
+                own = next((f for f in chain if not re.search(r'(arm_neon|atomic_base|stl_|bit|\?\?)', f[1])),
+                           chain[-1])
+                k = short(chain[0][0])[-20:] + ' <- ' + short(own[0])[-26:] + ' ' + \
+                    re.sub(r' \(discriminator.*$', '', own[1]).replace('\\', '/').split('/')[-1]
             else:
                 k = re.sub(r':\d+.*$', '', chain[0][1]).replace('\\', '/').split('/')[-1]
             acc[k] += us

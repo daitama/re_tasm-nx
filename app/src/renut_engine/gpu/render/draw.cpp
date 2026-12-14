@@ -17867,7 +17867,132 @@ void ForgetVertexDeclarationLocked(u32 declaration_va) {
 
 // banjo-nx (2026-10-26): drops the range copies a whole copy made kWholeReplaceFrames ago or more holds (g_whole_spans),
 // those no draw used in the last kWholeReplaceFrames frames. One pass over the caches, only in a frame with such spans.
+// tasm-nx (2026-12-14, tasm_render_rework; notes 88): DropReplacedRanges' pass spread over kDropSlices frames. The
+// pass walks every node of both caches at once (TASM's city: ~5,500 streams and ~24,500 index ranges, about 6 ms on the
+// console's render thread in one frame of sixteen: console test 22's profile, 0.25 us a draw on average). Sliced, a
+// frame walks a sixteenth of the buckets: the same work, no spike. The ranges dropped and the memos cleared are the
+// same as the whole pass's (a dropped range only frees memory: what a draw reads does not change); a range a rehash
+// moves past the cursor waits for the next pass. Over the cache's limit, the whole pass, as before.
+REXCVAR_DEFINE_BOOL(tasm_render_rework, false, "TASM",
+                    "Experimental render thread rework: the stream cache's replaced-range pass spread over 16 frames "
+                    "instead of one frame in sixteen (a spike of several ms on the console's render thread)");
+
+namespace {
+constexpr uint32_t kDropSlices = 16;
+struct DropPass {
+  bool active = false;
+  std::vector<WholeSpan> spans;  // sorted by lo
+  size_t stream_cursor = 0, stream_buckets = 0, index_cursor = 0, index_buckets = 0;
+  uint64_t passes = 0;
+};
+DropPass g_drop_pass;
+
+bool SpansHold(const std::vector<WholeSpan> &spans, const u8 *lo, const u8 *hi, uint64_t layout_hash, u32 stream,
+               u32 stride) {
+  auto it = std::upper_bound(spans.begin(), spans.end(), lo, [](const u8 *v, const WholeSpan &w) { return v < w.lo; });
+  for (int steps = 0; it != spans.begin() && steps < 16; ++steps) {
+    const WholeSpan &w = *--it;
+    if (hi <= w.hi && w.layout_hash == layout_hash && w.stream == stream && w.stride == stride &&
+        !(lo == w.lo && hi == w.hi))
+      return true;
+  }
+  return false;
+}
+
+// One slice of a map's buckets: the entries 'gone' says go are erased (by key, after the walk: no rehash meanwhile).
+template <class Map, class Gone>
+size_t EraseBucketSlice(Map &map, size_t &cursor, size_t &buckets, Gone gone) {
+  const size_t count = map.bucket_count();
+  if (count != buckets) {  // a rehash since the last slice: the same share of the walk
+    cursor = buckets ? size_t(uint64_t(cursor) * count / buckets) : 0;
+    buckets = count;
+  }
+  const size_t end = std::min(count, cursor + (count + kDropSlices - 1) / kDropSlices);
+  static std::vector<typename Map::key_type> keys;
+  keys.clear();
+  for (; cursor < end; ++cursor)
+    for (auto it = map.begin(cursor); it != map.end(cursor); ++it)
+      if (gone(*it))
+        keys.push_back(it->first);
+  for (const auto &k : keys)
+    map.erase(k);
+  return keys.size();
+}
+}  // namespace
+
+bool RenderReworkOn() { return REXCVAR_GET(tasm_render_rework); }
+
+// The sliced pass (tasm_render_rework). Returns false when the whole pass should run instead (over the limit).
+bool DropReplacedRangesSliced(bool over_limit) {
+  DropPass &d = g_drop_pass;
+  if (over_limit || !RenderReworkOn()) {
+    if (d.active) {  // the spans not finished go back, the oldest first, to the whole pass
+      g_whole_spans.insert(g_whole_spans.begin(), d.spans.begin(), d.spans.end());
+      d.spans.clear();
+      d.active = false;
+    }
+    return false;
+  }
+  if (!d.active) {
+    if (g_whole_spans.empty() || g_stream_cache_frame - g_whole_spans.front().frame < kWholeReplaceFrames)
+      return true;
+    if (g_stream_cache_frame % kWholeReplacePeriod && banjo::renut_gpu::g_ab_off_plain != 54)
+      return true;
+    const auto ready = std::find_if(g_whole_spans.begin(), g_whole_spans.end(), [](const WholeSpan &w) {
+      return g_stream_cache_frame - w.frame < kWholeReplaceFrames;
+    });
+    d.spans.assign(g_whole_spans.begin(), ready);
+    g_whole_spans.erase(g_whole_spans.begin(), ready);
+    std::sort(d.spans.begin(), d.spans.end(), [](const WholeSpan &a, const WholeSpan &b) { return a.lo < b.lo; });
+    d.stream_cursor = d.index_cursor = 0;
+    d.stream_buckets = g_stream_cache.bucket_count();
+    d.index_buckets = g_index_cache.bucket_count();
+    d.active = true;
+    if (d.passes++ == 0)
+      RGPU_INFO("[tasm] render rework: the stream cache's replaced-range pass spread over {} frames "
+                "(tasm_render_rework)", kDropSlices);
+  }
+  uint64_t dropped = 0;
+  const uint64_t frame = g_stream_cache_frame;
+  bool whole_gone = false;
+  const auto &spans = d.spans;
+  const size_t streams = EraseBucketSlice(g_stream_cache, d.stream_cursor, d.stream_buckets, [&](auto &entry) {
+    const StreamKey &k = entry.first;
+    if (frame - entry.second.last_used < kWholeReplaceFrames ||
+        !SpansHold(spans, k.guest, k.guest + size_t(k.count) * k.stride, k.layout_hash, k.stream, k.stride))
+      return false;
+    dropped += entry.second.bytes;
+    whole_gone |= entry.second.whole;
+    DropCachedCopy(entry.second);
+    return true;
+  });
+  const size_t indices = EraseBucketSlice(g_index_cache, d.index_cursor, d.index_buckets, [&](auto &entry) {
+    const IndexKey &k = entry.first;
+    const u32 size = k.is32 ? 4u : 2u;
+    if (k.primitive == kWholeIndexPrimitive || frame - entry.second.last_used < kWholeReplaceFrames ||
+        !SpansHold(spans, k.src, k.src + size_t(k.count) * size, 0, 0x100u | k.endian, size))
+      return false;
+    dropped += entry.second.bytes;
+    DropCachedIndices(entry.second);
+    return true;
+  });
+  if (streams || indices) {  // as the whole pass
+    g_stream_memo.Clear();
+    g_index_memo.Clear();
+    if (whole_gone || banjo::renut_gpu::g_ab_off_plain == 60)
+      ClearWholeLast();
+  }
+  g_replaced_bytes += dropped;
+  if (d.stream_cursor >= g_stream_cache.bucket_count() && d.index_cursor >= g_index_cache.bucket_count()) {
+    d.active = false;
+    d.spans.clear();
+  }
+  return true;
+}
+
 void DropReplacedRanges() {
+  if (DropReplacedRangesSliced(g_stream_cache_bytes > banjo::renut_gpu::StreamCacheMaxBytes(kStreamCacheMaxBytes)))
+    return;
   if (g_whole_spans.empty() || g_stream_cache_frame - g_whole_spans.front().frame < kWholeReplaceFrames)
     return;
   // kameo-nx (2026-11-04): every frame while past the limit (WholeCopyFits): 16 frames are 5 s at the 3 fps it is for.
@@ -17989,6 +18114,56 @@ void AgeRanges() {
   g_range_age_head = head;
 }
 
+// tasm-nx (2026-12-14, tasm_render_rework; notes 88): the idle pass below (every 60 frames: both caches walked whole,
+// about 5 ms on the console's render thread in TASM's city) spread over the next kDropSlices frames, as DropReplacedRanges'
+// pass. The same entries go and the memos are cleared by the same rule, a slice at a time. Under pressure (copies refused,
+// the heap short or memory critical) the whole pass, as before.
+struct IdlePass {
+  bool active = false;
+  bool short_idle = false;
+  uint64_t idle_frames = 0;
+  size_t stream_cursor = 0, stream_buckets = 0, index_cursor = 0, index_buckets = 0;
+};
+IdlePass g_idle_pass;
+
+void IdlePassSlice() {
+  IdlePass &p = g_idle_pass;
+  const uint64_t idle_frames = p.idle_frames;
+  const bool short_idle = p.short_idle;
+  bool whole_gone = false;
+  size_t ranges_gone = 0;
+  const size_t streams_gone = EraseBucketSlice(g_stream_cache, p.stream_cursor, p.stream_buckets, [&](auto &entry) {
+    const CachedStream &c = entry.second;
+    const uint64_t idle = g_stream_cache_frame - c.last_used;
+    if (idle < idle_frames) {
+      if (!short_idle || idle < kRangeIdleFrames || c.copy || c.whole)
+        return false;
+      g_stream_memo.Forget(StreamKeyHash{}(entry.first), &entry);
+      ++ranges_gone;
+      return true;
+    }
+    whole_gone |= c.whole;
+    DropCachedCopy(entry.second);
+    return true;
+  });
+  g_ranges_forgotten += ranges_gone;
+  const size_t indices_gone = EraseBucketSlice(g_index_cache, p.index_cursor, p.index_buckets, [&](auto &entry) {
+    if (g_stream_cache_frame - entry.second.last_used < idle_frames)
+      return false;
+    whole_gone |= entry.first.primitive == kWholeIndexPrimitive;
+    DropCachedIndices(entry.second);
+    return true;
+  });
+  if (streams_gone > ranges_gone || indices_gone) {  // as the whole pass
+    g_stream_memo.Clear();
+    g_index_memo.Clear();
+    if (whole_gone || banjo::renut_gpu::g_ab_off_plain == 60)
+      ClearWholeLast();
+  }
+  if (p.stream_cursor >= g_stream_cache.bucket_count() && p.index_cursor >= g_index_cache.bucket_count())
+    p.active = false;
+}
+
 void AdvanceStreamCacheFrameLocked() {
   banjo::renut_gpu::ResolveTraceFrameStart();
   SweepUnusedTargetsLocked();  // port 145 (tw2de_nx's, banjo_renut_keep_unused_targets): nothing kept when off
@@ -18097,6 +18272,12 @@ void AdvanceStreamCacheFrameLocked() {
               g_held_reads, g_held_exports.size());
     g_held_reads = 0;
   }
+  if (g_idle_pass.active) {  // tasm-nx (notes 88)
+    if (RenderReworkOn())
+      IdlePassSlice();
+    else
+      g_idle_pass.active = false;  // the next pass, 60 frames on, walks it whole
+  }
   if (++g_stream_cache_frame % 60)
     return;
   // banjo-nx: banjo_renut_memory_policy's idle time (Renut's kStreamCacheIdleFrames without it), or under pressure
@@ -18129,8 +18310,20 @@ void AdvanceStreamCacheFrameLocked() {
   // Bangai-O's sprite ranges move: most are drawn in a frame or two and never again, and the map kept every one for
   // 20 s (108,892 entries in the v4 console storm, walked here and every 16 frames by DropReplacedRanges).
   const bool short_idle = SecondSightingOn();
+  // tasm-nx (notes 88): sliced over the next frames when nothing presses (the whole walks below skipped).
+  const bool sliced = RenderReworkOn() && !pressure &&
+                      !(banjo::renut_gpu::MemoryCritical() && banjo::renut_gpu::StreamCachePressureOn());
+  if (sliced) {
+    IdlePass &p = g_idle_pass;
+    p.active = true;
+    p.short_idle = short_idle;
+    p.idle_frames = idle_frames;
+    p.stream_cursor = p.index_cursor = 0;
+    p.stream_buckets = g_stream_cache.bucket_count();
+    p.index_buckets = g_index_cache.bucket_count();
+  }
   size_t ranges_gone = 0;
-  const size_t streams_gone =
+  const size_t streams_gone = sliced ? 0 :
       std::erase_if(g_stream_cache, [idle_frames, short_idle, &whole_gone, &ranges_gone](auto &entry) {
         const CachedStream &c = entry.second;
         const uint64_t idle = g_stream_cache_frame - c.last_used;
@@ -18186,7 +18379,7 @@ void AdvanceStreamCacheFrameLocked() {
         pool.draining_ = UINT32_MAX;  // whole copies or ones used every frame keep it: given up
     }
   }
-  const size_t indices_gone = std::erase_if(g_index_cache, [idle_frames, &whole_gone](auto &entry) {
+  const size_t indices_gone = sliced ? 0 : std::erase_if(g_index_cache, [idle_frames, &whole_gone](auto &entry) {
     if (g_stream_cache_frame - entry.second.last_used < idle_frames)
       return false;
     whole_gone |= entry.first.primitive == kWholeIndexPrimitive;
