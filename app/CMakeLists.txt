@@ -1691,7 +1691,9 @@ masseffect_io_summary_s = 0
     set(RENUT_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/icon/tasm_icon.jpg")
     # tasm-nx (2026-12-11, the publish clean-up): tasm_icon.jpg is the developer's own cover art (ignored by git, never
     # shared); without it the NRO takes the project's own plain icon, so a public build from a fresh clone has that.
-    if(TASM_PUBLIC OR NOT EXISTS "${RENUT_ICON}")
+    # tasm-nx (2026-12-15, the user: "pakai ikon cover tasm_icon.jpg"): the public NRO takes the cover icon too when the
+    # file is there (still ignored by git); a fresh clone without it still gets the plain one.
+    if(NOT EXISTS "${RENUT_ICON}")
         set(RENUT_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/icon/tasm_public_icon.jpg")
     endif()
     set(RENUT_ICON_ARG)

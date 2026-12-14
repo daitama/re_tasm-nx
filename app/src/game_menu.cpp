@@ -522,8 +522,11 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // default (the base's banjo_renut_smaa); a build without the keys keeps the SMAA row.
   if (rex::cvar::GetFlagInfo("renut_aa_handheld") && rex::cvar::GetFlagInfo("renut_aa_docked")) {
     const auto aa = [] { return std::vector<Choice>{Q(Tr(C_OFF), "Off"), Q("SMAA", "SMAA"), Q("FXAA", "FXAA")}; };
-    add(T_AA_HANDHELD, "renut_aa_handheld", false, aa(), 1, Tr(H_AA_HANDHELD));
-    add(T_AA_DOCKED, "renut_aa_docked", false, aa(), 1, Tr(H_AA_DOCKED));
+    // tasm-nx (2026-12-14, the rebase on port 766; the user: "Ya, sembunyikan"): not the base's per-mode AA rows: SMAA
+    // is TASM's own row, switched by its handheld / docked profiles (tasm_mode_profile.cpp); renut_aa_* are not read
+    // (banjo_renut_tuning.cpp AaModeNow). No FXAA for now.
+    (void)aa;
+    add(T_SMAA, "banjo_renut_smaa", false, on_off(), 0, Tr(H_SMAA));
     add(T_UPSCALE, "banjo_renut_upscale_filter", false,
         {C("Nearest", "3", "3"), C(Tr(C_BILINEAR), "0", "0"), C(Tr(C_BICUBIC), "1", "1"), C("FSR Full", "2", "2"), C("FSR Lite", "5", "5")}, 1,
         Tr(H_UPSCALE));

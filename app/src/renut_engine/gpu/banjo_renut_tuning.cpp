@@ -2393,6 +2393,10 @@ static bool SameText(const std::string &a, const char *b) {
   return i == a.size() && !b[i];
 }
 static int32_t AaModeNow(bool docked) {
+  // tasm-nx (2026-12-14, the rebase on port 766; the user: "Ya, sembunyikan"): SMAA's keys alone (banjo_renut_smaa,
+  // which TASM's handheld / docked profiles switch, tasm_mode_profile.cpp); renut_aa_* are not read, so a stale line in a
+  // player's file cannot override the profile, and FXAA is not offered.
+  return SmaaKeyFor(docked) ? kAaSmaa : kAaOff;
   const std::string v = docked ? REXCVAR_GET(renut_aa_docked) : REXCVAR_GET(renut_aa_handheld);
   if (v.empty())
     return SmaaKeyFor(docked) ? kAaSmaa : kAaOff;
@@ -2500,6 +2504,7 @@ float FxaaThreshold() { return float(REXCVAR_GET(renut_fxaa_threshold)); }
 float FxaaThresholdMin() { return float(REXCVAR_GET(renut_fxaa_threshold_min)); }
 // Unset renut_aa_* keys take SMAA's answer for their mode, so the game menu's rows show the mode in use.
 static void LatchAaKeys() {
+  return;  // tasm-nx (2026-12-14): renut_aa_* not used (AaModeNow); left unset
   for (const bool docked : {false, true}) {
     const char *key = docked ? "renut_aa_docked" : "renut_aa_handheld";
     if (rex::cvar::GetFlagByName(key).empty())

@@ -203,3 +203,9 @@ renut_record_heap_mb = 16
 # profiles (tasm_mode_profile.cpp) switch banjo_renut_smaa themselves.
 renut_msaa_smaa_per_mode = false
 input_right_stick_throttle = false
+
+# tasm-nx (2026-12-15, console test 24): the base's census (tools/acted_census.py) found these two never acting in
+# TASM (renut_edram_stencil: 0 depth-only stencil draws; sasrt_gpu_skip_cull_both: 0 cull-both pipelines) while they
+# cost the render thread at every draw (pgr4-nx: ~1.4 % and ~0.4 %).
+renut_edram_stencil = false
+sasrt_gpu_skip_cull_both = false
