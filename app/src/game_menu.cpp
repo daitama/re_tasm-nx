@@ -8,6 +8,7 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <fstream>
 #include <iterator>
@@ -30,6 +31,12 @@
 
 #include "game_menu_fonts.h"
 #include "renut_engine/gpu/banjo_renut_tuning.h"  // port 540: MsaaPerMode / SmaaPerMode
+
+float RenutShownFps();  // renut_engine/FPS.cpp: the frames the player sees a second
+namespace renut::gpu {
+bool ConsoleDocked();
+uint32_t InternalHeightsWord();
+}  // namespace renut::gpu
 #include "game_menu_text.h"  // blur-nx (2026-11-18): the menu's text in the Xbox 360's twelve languages
 #if BANJO_RENUT_RENDERER
 namespace renut::gpu {
@@ -1113,115 +1120,10 @@ void GameMenuDialog::OnDraw(ImGuiIO& io) {
   }
   if (state_ == State::kOpening && !AnyButtonDown())
     state_ = State::kOpen;  // the six buttons that opened it are up: from now on the presses are the menu's
-  if (full_) {
+  if (full_)
     DrawFull(io);
-    return;
-  }
-
-  ImFont* font = MenuFont(io);
-  if (font)
-    ImGui::PushFont(font, MenuFontSize(io));
-  const float scale = font ? 1.0f : std::max(1.0f, io.DisplaySize.y / 720.0f) * 1.55f;
-
-  // ---- Input (the menu's own: the window takes no ImGui navigation) ----
-  const int before_tab = tab_;
-  if (state_ == State::kOpen) {
-    if (Pressed(ImGuiKey_GamepadStart, ImGuiKey_Escape, ImGuiKey_None, false)) {
-      if (font)
-        ImGui::PopFont();
-      BeginClose();
-      return;
-    }
-    if (Pressed(ImGuiKey_GamepadL1, ImGuiKey_PageUp, ImGuiKey_None, false))
-      tab_ = (tab_ + kTabCount - 1) % kTabCount;
-    if (Pressed(ImGuiKey_GamepadR1, ImGuiKey_PageDown, ImGuiKey_None, false))
-      tab_ = (tab_ + 1) % kTabCount;
-    const int rows = RowCount();
-    int& row = row_[tab_];
-    if (rows > 0) {
-      if (Pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp, ImGuiKey_UpArrow)) {
-        row = (row + rows - 1) % rows;
-        scroll_to_row_ = true;
-      }
-      if (Pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown, ImGuiKey_DownArrow)) {
-        row = (row + 1) % rows;
-        scroll_to_row_ = true;
-      }
-      row = std::clamp(row, 0, rows - 1);
-      if (tab_ != kAchievements) {
-        Setting& s = tab_ == kSettings ? settings_[size_t(row)] : controls_[tab_ - kP1][size_t(row)];
-        // Confirm by the layout, as ImGui's own (ApplyEntry): the bottom button with the Xbox layout, else A.
-        const ImGuiKey confirm = io.ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceRight : ImGuiKey_GamepadFaceDown;
-        if (Pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft, ImGuiKey_LeftArrow))
-          Change(s, -1);
-        if (Pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight, ImGuiKey_RightArrow) ||
-            Pressed(confirm, ImGuiKey_Enter, ImGuiKey_None, false))
-          Change(s, +1);
-      }
-    }
-  }
-  if (tab_ != before_tab)
-    scroll_to_row_ = true;
-
-  // ---- The window ----
-  // Sized to its contents (the user: "get rid of some white space at the bottom"): the tabs, the list in whole rows, the
-  // footer; centred. The same height on every tab.
-  SetTheme(REXCVAR_GET(menu_color), ImGui::GetTime());
-  const float font_px = font ? MenuFontSize(io) : ImGui::GetFontSize() * scale;
-  row_height_ = font_px * 1.75f;
-  PickTextFont(io);
-  const ImVec2 pad(22.0f, 12.0f);
-  const float win_w = std::floor(io.DisplaySize.x * 0.88f);
-  const float tabs_h = font_px * 2.4f + 6.0f;  // DrawTabs: the bar, the line under it, a gap
-  const float footer = FooterHeight(win_w - 2.0f * pad.x);
-  const float room = io.DisplaySize.y * 0.92f - 2.0f * pad.y - tabs_h - footer;
-  const float list = std::max(row_height_, std::floor(room / row_height_) * row_height_);
-  const float win_h = 2.0f * pad.y + tabs_h + list + footer + 2.0f;
-  ImGui::SetNextWindowPos(ImVec2(std::floor((io.DisplaySize.x - win_w) * 0.5f), std::floor((io.DisplaySize.y - win_h) * 0.5f)),
-                          ImGuiCond_Always);
-  ImGui::SetNextWindowSize(ImVec2(win_w, win_h), ImGuiCond_Always);
-  ImGui::SetNextWindowFocus();
-  ImGui::PushStyleColor(ImGuiCol_WindowBg, BackgroundBlack());  // port 180: menu_background_opacity
-  ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-  ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
-  ImGui::PushStyleColor(ImGuiCol_Text, kText);
-  ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, kPanel);
-  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, kAccentDim);
-  ImGui::PushStyleColor(ImGuiCol_PlotHistogram, kAccent);
-  ImGui::PushStyleColor(ImGuiCol_FrameBg, kAccentDark);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, pad);
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
-  const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                                 ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                                 ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar |
-                                 ImGuiWindowFlags_NoScrollWithMouse;
-  if (ImGui::Begin("##blur_game_menu", nullptr, flags)) {
-    if (!font)
-      ImGui::SetWindowFontScale(scale);
-    const float width = ImGui::GetContentRegionAvail().x;
-    DrawTabs(width);
-    // The Achievements tab has no help: its list takes the footer's help space (the window's height stays).
-    const float footer_here = tab_ == kAchievements ? FooterKeysHeight() : footer;
-    ImGui::BeginChild("##list", ImVec2(0.0f, list + footer - footer_here), ImGuiChildFlags_None,
-                      ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar);
-    if (!font)
-      ImGui::SetWindowFontScale(scale);
-    if (tab_ == kSettings)
-      DrawSettingsRows(settings_, false, 0);
-    else if (tab_ == kAchievements)
-      DrawAchievements();
-    else
-      DrawSettingsRows(controls_[tab_ - kP1], true, tab_ - kP1);
-    ImGui::EndChild();
-    DrawFooter(footer_here);
-  }
-  ImGui::End();
-  ImGui::PopStyleVar(4);
-  ImGui::PopStyleColor(8);
-  if (font)
-    ImGui::PopFont();
+  else
+    DrawPanel(io);  // tasm-nx (2026-12-14): board E's in-game panel on the right
 }
 
 void GameMenuDialog::DrawTabs(float width) {
@@ -1560,24 +1462,24 @@ namespace {
 enum FullText {
   F_CAT_GRAPHICS, F_CAT_PERF, F_CAT_CONTROLS, F_CAT_INTERFACE, F_TAB_CONTROLS, F_FROM_START, F_CHANGE, F_BACK,
   F_CATEGORY, F_DEFAULT_KEY, F_TAB, F_DEFAULT, F_TAKES, F_NOW, F_ON_CLOSE, F_RESTART, F_CHIP_RESTART, F_CHIP_EXP,
-  F_COUNT
+  F_RESUME, F_CLOSE, F_COUNT
 };
 const char* const kFullText[5][F_COUNT] = {
     {"Graphics", "Performance", "Controls", "Interface", "Controls", "Opened from the start menu", "Change", "Back",
      "Category", "Default", "Tab", "Default:", "Takes effect:", "right away", "when the menu closes", "after a restart",
-     "RESTART", "EXPERIMENTAL"},
+     "RESTART", "EXPERIMENTAL", "Resume", "Close"},
     {"Graphismes", "Performances", "Commandes", "Interface", "Commandes", "Ouvert depuis le menu de démarrage",
      "Modifier", "Retour", "Catégorie", "Par défaut", "Onglet", "Par défaut :", "Prend effet :", "tout de suite",
-     "à la fermeture du menu", "après un redémarrage", "REDÉMARRAGE", "EXPÉRIMENTAL"},
+     "à la fermeture du menu", "après un redémarrage", "REDÉMARRAGE", "EXPÉRIMENTAL", "Reprendre", "Fermer"},
     {"Grafik", "Leistung", "Steuerung", "Oberfläche", "Steuerung", "Aus dem Startmenü geöffnet", "Ändern", "Zurück",
      "Kategorie", "Standard", "Reiter", "Standard:", "Wirkt:", "sofort", "beim Schließen des Menüs",
-     "nach einem Neustart", "NEUSTART", "EXPERIMENTELL"},
+     "nach einem Neustart", "NEUSTART", "EXPERIMENTELL", "Fortsetzen", "Schließen"},
     {"Grafica", "Prestazioni", "Comandi", "Interfaccia", "Comandi", "Aperto dal menu iniziale", "Cambia", "Indietro",
      "Categoria", "Predefinito", "Scheda", "Predefinito:", "Effetto:", "subito", "alla chiusura del menu",
-     "dopo un riavvio", "RIAVVIO", "SPERIMENTALE"},
+     "dopo un riavvio", "RIAVVIO", "SPERIMENTALE", "Riprendi", "Chiudi"},
     {"Gráficos", "Rendimiento", "Controles", "Interfaz", "Controles", "Abierto desde el menú de inicio", "Cambiar",
      "Atrás", "Categoría", "Predeterminado", "Pestaña", "Predeterminado:", "Se aplica:", "al momento",
-     "al cerrar el menú", "tras reiniciar", "REINICIO", "EXPERIMENTAL"},
+     "al cerrar el menú", "tras reiniciar", "REINICIO", "EXPERIMENTAL", "Reanudar", "Cerrar"},
 };
 const char* FT(int lang, FullText id) { return kFullText[lang >= 0 && lang < 5 ? lang : 0][id]; }
 
@@ -2284,6 +2186,481 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
       const float bw = small->CalcTextSizeA(gs, FLT_MAX, 0.0f, build).x;
       dl->AddText(small, gs, {at(1240, 0).x - bw, cy - gs * 0.55f}, kMuted, build);
     }
+  }
+  ImGui::End();
+  ImGui::PopStyleVar(3);
+}
+
+// tasm-nx (2026-12-14): board E's in-game panel. The game stays in view: a light dim, stronger to the right, and a
+// 460-wide navy panel on the right (board coordinates, 1280x720, scaled by the height). Three tabs (L/R): Settings in
+// its categories, Achievements in a short list, Controls (player 1: the game is one player). A changes, B resumes,
+// X puts the row back to its default, + closes.
+void GameMenuDialog::DrawPanel(ImGuiIO& io) {
+  const MenuLook look = GetMenuLook(io);
+  const int lang = look.language;
+  ImFont* font = look.font ? look.font : ImGui::GetFont();
+  ImFont* small = look.text_font ? look.text_font : font;
+  ImFont* title_font = look.title_font ? look.title_font : font;
+  const float w = io.DisplaySize.x, h = io.DisplaySize.y, s = h / 720.0f;
+  const ImU32 accent = U32(look.accent), white = IM_COL32_WHITE;
+  const bool light = look.accent.x * 0.3f + look.accent.y * 0.59f + look.accent.z * 0.11f > 0.6f;
+  const bool red = look.accent.x > 0.7f && look.accent.y < 0.2f && look.accent.z < 0.3f;
+  const ImU32 ink = light ? kNavy : white;  // on the accent
+  const ImU32 accent_text = look.accent.x > 0.95f && look.accent.y > 0.95f && look.accent.z > 0.95f ? kMuted
+                            : red ? Col(0xff, 0x6b, 0x81)
+                                  : accent;
+  const bool swap = io.ConfigNavSwapGamepadButtons;
+  const ImGuiKey confirm = swap ? ImGuiKey_GamepadFaceRight : ImGuiKey_GamepadFaceDown;
+  const ImGuiKey cancel = swap ? ImGuiKey_GamepadFaceDown : ImGuiKey_GamepadFaceRight;
+  static const int kTabs[3] = {kSettings, kAchievements, kP1};
+  int tab_index = tab_ == kAchievements ? 1 : tab_ == kSettings ? 0 : 2;
+  tab_ = kTabs[tab_index];
+
+  // The list: the settings under their categories' heads, or player 1's buttons.
+  struct Entry {
+    int head = -1;  // a category's head, or
+    Setting* row = nullptr;
+    size_t index = 0;  // the row's place in its own list (a control's default names its button)
+  };
+  auto entries_of = [&]() {
+    std::vector<Entry> v;
+    if (tab_ == kSettings) {
+      for (int c = 0; c < kFullCats; ++c) {
+        bool any = false;
+        for (size_t i = 0; i < settings_.size(); ++i) {
+          if (CategoryOf(settings_[i].key) != c)
+            continue;
+          if (!any)
+            v.push_back({c, nullptr, 0});
+          any = true;
+          v.push_back({-1, &settings_[i], i});
+        }
+      }
+    } else if (tab_ == kP1) {
+      for (size_t i = 0; i < controls_[0].size(); ++i)
+        v.push_back({-1, &controls_[0][i], i});
+    }
+    return v;
+  };
+  std::vector<Entry> entries = entries_of();
+  std::vector<int> items;  // the entries that are rows
+  for (int i = 0; i < int(entries.size()); ++i)
+    if (entries[size_t(i)].row)
+      items.push_back(i);
+  const std::vector<AchRow>& achs = AchievementRows();
+  int& sel = row_[tab_];
+
+  // ---- Input ----
+  if (state_ == State::kOpen) {
+    if (Pressed(ImGuiKey_GamepadStart, ImGuiKey_Escape, ImGuiKey_None, false) ||
+        Pressed(cancel, ImGuiKey_Backspace, ImGuiKey_None, false)) {
+      BeginClose();
+      return;
+    }
+    int step = Pressed(ImGuiKey_GamepadL1, ImGuiKey_PageUp, ImGuiKey_None, false)   ? 2
+               : Pressed(ImGuiKey_GamepadR1, ImGuiKey_PageDown, ImGuiKey_None, false) ? 1
+                                                                                       : 0;
+    if (step) {
+      tab_index = (tab_index + step) % 3;
+      tab_ = kTabs[tab_index];
+      panel_first_ = 0;
+      scroll_to_row_ = true;
+      entries = entries_of();
+      items.clear();
+      for (int i = 0; i < int(entries.size()); ++i)
+        if (entries[size_t(i)].row)
+          items.push_back(i);
+    } else {
+      const int n = tab_ == kAchievements ? int(achs.size()) : int(items.size());
+      int& pick = row_[tab_];
+      if (n > 0) {
+        if (Pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp, ImGuiKey_UpArrow))
+          pick = (pick + n - 1) % n;
+        if (Pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown, ImGuiKey_DownArrow))
+          pick = (pick + 1) % n;
+        pick = std::clamp(pick, 0, n - 1);
+        if (tab_ != kAchievements) {
+          Setting& x = *entries[size_t(items[size_t(pick)])].row;
+          if (Pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft, ImGuiKey_LeftArrow) && x.key != kResetKey)
+            Change(x, -1);
+          if (Pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight, ImGuiKey_RightArrow) ||
+              Pressed(confirm, ImGuiKey_Enter, ImGuiKey_None, false))
+            Change(x, +1);
+          if (Pressed(ImGuiKey_GamepadFaceUp, ImGuiKey_Delete, ImGuiKey_None, false) && x.key != kResetKey &&
+              x.value != x.default_choice) {
+            x.value = x.default_choice;
+            x.dirty = true;
+            if (!x.apply_on_close)
+              Apply(x);
+          }
+        }
+      }
+    }
+  }
+  const int n_rows = tab_ == kAchievements ? int(achs.size()) : int(items.size());
+  if (n_rows > 0)
+    sel = std::clamp(sel, 0, n_rows - 1);
+
+  ImGui::SetNextWindowPos({0, 0}, ImGuiCond_Always);
+  ImGui::SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
+  ImGui::SetNextWindowFocus();
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+  const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
+                                 ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse;
+  if (ImGui::Begin("##blur_game_menu_panel", nullptr, flags)) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    auto button = [&](const char* id, ImVec2 a, ImVec2 b) {
+      ImGui::SetCursorScreenPos(a);
+      return ImGui::InvisibleButton(id, {std::max(1.0f, b.x - a.x), std::max(1.0f, b.y - a.y)}) &&
+             state_ == State::kOpen;
+    };
+    // The game behind: a light dim, stronger towards the panel.
+    dl->AddRectFilled({0, 0}, {w, h}, Col(6, 12, 30, 0.15f));
+    dl->AddRectFilledMultiColor({w * 0.4f, 0}, {w, h}, Col(6, 12, 30, 0.0f), Col(6, 12, 30, 0.25f),
+                                Col(6, 12, 30, 0.25f), Col(6, 12, 30, 0.0f));
+
+    const float px = w - 24.0f * s - 460.0f * s, py = 24.0f * s;
+    auto at = [&](float x, float y) { return ImVec2(px + x * s, py + y * s); };
+    const ImVec2 pa = at(0, 0), pb = at(460, 672);
+    dl->AddRectFilled({pa.x - 8.0f * s, pa.y + 8.0f * s}, {pb.x - 8.0f * s, pb.y + 8.0f * s}, Col(0, 0, 0, 0.35f), 6.0f * s);
+    dl->AddRectFilled(pa, pb, Col(13, 27, 61, 0.88f), 6.0f * s);
+    dl->PushClipRect(pa, pb, true);
+
+    // ---- The head: the slanted band, PORT MENU, the FPS and mode chips ----
+    {
+      auto band = [&](float dx, ImU32 c) {
+        dl->AddQuadFilled(at(-20.6f + dx, 0), at(279.4f + dx, 0), at(260.6f + dx, 58), at(-39.4f + dx, 58), c);
+      };
+      band(11.0f, kNavy);
+      band(6.0f, white);
+      band(0.0f, accent);
+      const float ts = 20.0f * s;
+      dl->AddText(title_font, ts, {at(20, 0).x, at(0, 29).y - ts * 0.6f}, ink, "PORT MENU");
+      const float fps = RenutShownFps();
+      char fv[16];
+      std::snprintf(fv, sizeof(fv), "%.1f", double(fps));
+      const bool docked = renut::gpu::ConsoleDocked();
+      const unsigned hw = renut::gpu::InternalHeightsWord();
+      const unsigned height = docked ? (hw >> 16) : (hw & 0xffffu);
+      char rv[16];
+      if (height)
+        std::snprintf(rv, sizeof(rv), "%up", height);
+      else
+        std::snprintf(rv, sizeof(rv), "-");
+      struct Chip {
+        const char* k;
+        const char* v;
+        ImU32 c;
+      } chips[2] = {{"FPS", fv,
+                     fps >= 29.5f ? Col(0x7e, 0xe2, 0xa0) : fps >= 26.0f ? Col(0xff, 0xd2, 0x3f) : Col(0xff, 0x8a, 0x8a)},
+                    {docked ? "DOCKED" : "HANDHELD", rv, white}};
+      float x = at(446, 0).x;
+      for (int i = 1; i >= 0; --i) {
+        const float ks = 9.0f * s, vs = 13.0f * s;
+        const float kw = small->CalcTextSizeA(ks, FLT_MAX, 0.0f, chips[i].k).x + 0.14f * ks * float(std::strlen(chips[i].k));
+        const float vw = font->CalcTextSizeA(vs, FLT_MAX, 0.0f, chips[i].v).x;
+        const float cw = std::max(kw, vw) + 16.0f * s;
+        const ImVec2 a(x - cw, at(0, 13).y), b(x, at(0, 45).y);
+        dl->AddRectFilled(a, b, Col(0, 0, 0, 0.30f), 4.0f * s);
+        Spaced(dl, small, ks, {b.x - 8.0f * s - kw, a.y + 3.0f * s}, kMuted, chips[i].k, 0.14f);
+        dl->AddText(font, vs, {b.x - 8.0f * s - vw, b.y - 3.0f * s - vs * 1.15f}, chips[i].c, chips[i].v);
+        x = a.x - 6.0f * s;
+      }
+    }
+
+    // ---- The tabs: L, three, R ----
+    {
+      const float gy = at(0, 87).y;
+      auto lr = [&](float x, const char* g) {
+        const ImVec2 a(x, gy - 10.0f * s), b(x + 24.0f * s, gy + 10.0f * s);
+        dl->AddRect(a, b, kMuted, 4.0f * s, 0, 1.5f * s);
+        const float gs = 11.0f * s;
+        const ImVec2 gz = font->CalcTextSizeA(gs, FLT_MAX, 0.0f, g);
+        dl->AddText(font, gs, {(a.x + b.x - gz.x) * 0.5f, gy - gz.y * 0.5f}, kMuted, g);
+      };
+      lr(at(14, 0).x, "L");
+      lr(at(422, 0).x, "R");
+      const char* names[3] = {Tr(T_TAB_SETTINGS), Tr(T_TAB_ACHIEVEMENTS), FT(lang, F_TAB_CONTROLS)};
+      const float x0 = 46.0f, x1 = 414.0f, gap = 8.0f, tw = (x1 - x0 - 2.0f * gap) / 3.0f;
+      for (int i = 0; i < 3; ++i) {
+        const ImVec2 a = at(x0 + float(i) * (tw + gap), 70), b = at(x0 + float(i) * (tw + gap) + tw, 104);
+        ImGui::PushID(700 + i);
+        if (button("##tab", a, b) && tab_index != i) {
+          tab_index = i;
+          tab_ = kTabs[i];
+          panel_first_ = 0;
+          scroll_to_row_ = true;
+        }
+        ImGui::PopID();
+        const bool on = tab_index == i;
+        if (on) {
+          dl->AddRectFilled({a.x + 3.0f * s, a.y + 3.0f * s}, {b.x + 3.0f * s, b.y + 3.0f * s}, kNavy, 4.0f * s);
+          dl->AddRectFilled(a, b, white, 4.0f * s);
+        } else {
+          dl->AddRectFilled(a, b, Col(255, 255, 255, 0.07f), 4.0f * s);
+        }
+        const float fs = 14.0f * s;
+        const ImVec2 tz = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, names[i]);
+        dl->PushClipRect(a, b, true);
+        dl->AddText(font, fs, {std::max(a.x + 4.0f * s, (a.x + b.x - tz.x) * 0.5f), (a.y + b.y - tz.y) * 0.5f},
+                    on ? kNavy : kSoft, names[i]);
+        dl->PopClipRect();
+      }
+    }
+    if (tab_ != kAchievements && tab_ != kSettings && tab_ != kP1)
+      tab_ = kSettings;
+    entries = entries_of();
+    items.clear();
+    for (int i = 0; i < int(entries.size()); ++i)
+      if (entries[size_t(i)].row)
+        items.push_back(i);
+    int& pick = row_[tab_];
+
+    const float list_top = 114.0f, list_bottom = tab_ == kAchievements ? 620.0f : 568.0f;
+    if (tab_ == kAchievements) {
+      // ---- Achievements: the count, the bar, the gamerscore, a short list ----
+      const int lang5 = lang >= 0 && lang < 5 ? lang : 0;
+      int got = 0, score = 0, score_all = 0;
+      for (const AchRow& r : achs) {
+        score_all += int(r.score);
+        if (r.unlocked) {
+          ++got;
+          score += int(r.score);
+        }
+      }
+      float y = list_top + 4.0f;
+      {
+        char n[16], of[16];
+        std::snprintf(n, sizeof(n), "%d", got);
+        std::snprintf(of, sizeof(of), " / %d", int(achs.size()));
+        const float bs = 30.0f * s, os = 15.0f * s;
+        const ImVec2 p = at(14, y);
+        dl->AddText(font, bs, p, white, n);
+        const float nw = font->CalcTextSizeA(bs, FLT_MAX, 0.0f, n).x;
+        dl->AddText(font, os, {p.x + nw, p.y + bs * 0.95f - os * 1.1f}, kMuted, of);
+        const float ow = font->CalcTextSizeA(os, FLT_MAX, 0.0f, of).x;
+        const float bx = p.x + nw + ow + 12.0f * s, bw = at(446, 0).x - bx;
+        const float by = p.y + 8.0f * s;
+        dl->AddRectFilled({bx, by}, {bx + bw, by + 8.0f * s}, Col(255, 255, 255, 0.15f), 4.0f * s);
+        if (!achs.empty() && got > 0)
+          dl->AddRectFilled({bx, by}, {bx + bw * float(got) / float(achs.size()), by + 8.0f * s},
+                            light ? kMuted : accent, 4.0f * s);
+        char g[64];
+        std::snprintf(g, sizeof(g), "%s %d / %d", kAchText[lang5][A2_GAMERSCORE], score, score_all);
+        dl->AddText(small, 11.0f * s, {bx, by + 13.0f * s}, kMuted, g);
+        y += 44.0f;
+      }
+      if (achs.empty()) {
+        dl->AddText(small, 13.0f * s, at(14, y + 8), kSoft, kAchText[lang5][A2_PLAY_ONCE], nullptr, 432.0f * s);
+      } else {
+        const float row_h = 44.0f, gap = 8.0f;
+        const int visible = std::max(1, int((list_bottom - y + gap) / (row_h + gap)));
+        int first = panel_first_;
+        if (pick < first)
+          first = pick;
+        if (pick >= first + visible)
+          first = pick - visible + 1;
+        first = std::clamp(first, 0, std::max(0, int(achs.size()) - visible));
+        panel_first_ = first;
+        scroll_to_row_ = false;
+        for (int i = first; i < std::min(int(achs.size()), first + visible); ++i) {
+          const AchRow& r = achs[size_t(i)];
+          const bool on = i == pick, have = r.unlocked != 0;
+          const ImVec2 a = at(14, y), b = at(446, y + row_h);
+          ImGui::PushID(800 + i);
+          if (button("##ach", a, b))
+            pick = i;
+          ImGui::PopID();
+          if (on) {
+            dl->AddRectFilled({a.x + 3.0f * s, a.y + 3.0f * s}, {b.x + 3.0f * s, b.y + 3.0f * s}, kNavy, 4.0f * s);
+            dl->AddRectFilled(a, b, white, 4.0f * s);
+          } else {
+            dl->AddRectFilled(a, b, Col(255, 255, 255, 0.05f), 4.0f * s);
+          }
+          // The icon: a star on the accent when unlocked, a lock when not.
+          const ImVec2 ia(a.x + 8.0f * s, a.y + 7.0f * s), ib(ia.x + 30.0f * s, ia.y + 30.0f * s);
+          dl->AddRectFilled(ia, ib, have ? accent : on ? Col(0x0d, 0x1b, 0x3d, 0.10f) : Col(255, 255, 255, 0.10f), 4.0f * s);
+          const ImVec2 c((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f);
+          const ImU32 ic = have ? ink : on ? Col(0x4b, 0x55, 0x63) : kMuted;
+          if (have) {
+            ImVec2 star[10];
+            for (int k = 0; k < 10; ++k) {
+              const float ang = -1.5707963f + float(k) * 0.62831853f, rad = (k % 2 ? 3.4f : 8.0f) * s;
+              star[k] = {c.x + std::cos(ang) * rad, c.y + std::sin(ang) * rad};
+            }
+            dl->AddConcavePolyFilled(star, 10, ic);
+          } else {
+            const float u = 1.0f * s, lt = 1.5f * s;
+            dl->AddRect({c.x - 6 * u, c.y - 1 * u}, {c.x + 6 * u, c.y + 7 * u}, ic, 1.5f * u, 0, lt);
+            dl->PathArcTo({c.x, c.y - 4 * u}, 3.5f * u, 3.14159265f, 6.2831853f);
+            dl->PathStroke(ic, 0, lt);
+            dl->AddLine({c.x - 3.5f * u, c.y - 4 * u}, {c.x - 3.5f * u, c.y - 1 * u}, ic, lt);
+            dl->AddLine({c.x + 3.5f * u, c.y - 4 * u}, {c.x + 3.5f * u, c.y - 1 * u}, ic, lt);
+          }
+          char sc[16];
+          std::snprintf(sc, sizeof(sc), "%uG", r.score);
+          const float ss = 12.0f * s, sw = font->CalcTextSizeA(ss, FLT_MAX, 0.0f, sc).x;
+          dl->AddText(font, ss, {b.x - 10.0f * s - sw, (a.y + b.y - ss) * 0.5f},
+                      on ? (have ? kNavy : Col(0x4b, 0x55, 0x63)) : have ? accent_text : Col(0x87, 0x96, 0xb4), sc);
+          const float tx = ib.x + 10.0f * s, tmax = b.x - 18.0f * s - sw;
+          dl->PushClipRect({tx, a.y}, {tmax, b.y}, true);
+          const ImU32 name_c = on ? kNavy : have ? white : Col(255, 255, 255, 0.55f);
+          dl->AddText(font, 13.0f * s, {tx, a.y + 6.0f * s}, name_c, r.label.c_str());
+          char when[96];
+          if (have)
+            std::snprintf(when, sizeof(when), kAchText[lang5][A2_UNLOCKED_ON], AchDate(r.unlocked).c_str());
+          else
+            std::snprintf(when, sizeof(when), "%s", kAchText[lang5][A2_LOCKED_ONE]);
+          dl->AddText(small, 11.0f * s, {tx, a.y + 25.0f * s}, on ? Col(0x37, 0x41, 0x51) : kMuted, when);
+          dl->PopClipRect();
+          y += row_h + gap;
+        }
+      }
+    } else if (!items.empty()) {
+      // ---- Settings or Controls: the heads and rows, the chosen one's help below ----
+      pick = std::clamp(pick, 0, int(items.size()) - 1);
+      const int chosen_entry = items[size_t(pick)];
+      const float row_h = 30.0f, head_h = 22.0f, gap = 3.0f;
+      auto height_of = [&](int e) { return (entries[size_t(e)].row ? row_h : head_h) + gap; };
+      int first = std::clamp(panel_first_, 0, int(entries.size()) - 1);
+      if (chosen_entry < first)
+        first = chosen_entry;
+      if (first > 0 && first == chosen_entry && !entries[size_t(first - 1)].row)
+        first -= 1;  // the head above it too
+      for (;;) {
+        float used = 0.0f;
+        for (int e = first; e <= chosen_entry; ++e)
+          used += height_of(e);
+        if (used <= list_bottom - list_top + gap || first >= chosen_entry)
+          break;
+        ++first;
+      }
+      panel_first_ = first;
+      scroll_to_row_ = false;
+      const bool by_position = rex::cvar::GetFlagByName("input_xbox_layout") == "true";
+      auto value_of = [&](const Entry& en, int v) -> std::string {
+        const Setting& x = *en.row;
+        if (x.key == kResetKey)
+          return x.choices[0].label;
+        if (v < 0)
+          return x.custom;
+        if (tab_ == kP1 && v == 0) {
+          const XboxButton& xb = kXboxButtons[en.index < std::size(kXboxButtons) ? en.index : 0];
+          return TrS(C_DEFAULT_OF, ButtonName(by_position ? xb.by_position : xb.by_letter).c_str());
+        }
+        return x.choices[size_t(v)].label;
+      };
+      const FullText cats[kFullCats] = {F_CAT_GRAPHICS, F_CAT_PERF, F_CAT_CONTROLS, F_CAT_INTERFACE};
+      dl->PushClipRect(at(0, list_top), at(460, list_bottom), true);
+      float y = list_top;
+      for (int e = first; e < int(entries.size()) && y < list_bottom; ++e) {
+        const Entry& en = entries[size_t(e)];
+        if (!en.row) {
+          std::string head = FT(lang, cats[en.head]);
+          for (char& c : head)
+            if (c >= 'a' && c <= 'z')
+              c = char(c - 'a' + 'A');
+          Spaced(dl, font, 10.0f * s, at(18, y + 8), accent_text, head.c_str(), 0.2f);
+          y += head_h + gap;
+          continue;
+        }
+        Setting& x = *en.row;
+        const int item = int(std::find(items.begin(), items.end(), e) - items.begin());
+        const bool on = e == chosen_entry;
+        const ImVec2 a = at(14, y), b = at(446, y + row_h);
+        const float arrow = 24.0f * s, vw = 118.0f * s;
+        const ImVec2 next_a(b.x - 3.0f * s - arrow, a.y + 3.0f * s), prev_a(next_a.x - vw - 6.0f * s - arrow, a.y + 3.0f * s);
+        ImGui::PushID(900 + e);
+        if (on && button("##prev", prev_a, {prev_a.x + arrow, prev_a.y + arrow})) {
+          if (x.key != kResetKey)
+            Change(x, -1);
+        } else if (on && button("##next", next_a, {next_a.x + arrow, next_a.y + arrow})) {
+          Change(x, +1);
+        } else if (button("##row", a, b)) {
+          if (on)
+            Change(x, +1);
+          pick = item;
+        }
+        ImGui::PopID();
+        if (on) {
+          dl->AddRectFilled({a.x + 3.0f * s, a.y + 3.0f * s}, {b.x + 3.0f * s, b.y + 3.0f * s}, kNavy, 4.0f * s);
+          dl->AddRectFilled(a, b, white, 4.0f * s);
+        }
+        const float ls = 13.0f * s;
+        float lx = a.x + 8.0f * s;
+        const float label_max = (on ? prev_a.x : b.x - vw - 8.0f * s) - 6.0f * s;
+        dl->PushClipRect({a.x, a.y}, {label_max, b.y}, true);
+        dl->AddText(font, ls, {lx, (a.y + b.y - ls) * 0.5f}, on ? kNavy : white, x.label.c_str());
+        lx += font->CalcTextSizeA(ls, FLT_MAX, 0.0f, x.label.c_str()).x + 6.0f * s;
+        auto chip = [&](const char* t, ImU32 bg) {
+          const float cs = 9.0f * s, cw = small->CalcTextSizeA(cs, FLT_MAX, 0.0f, t).x + 0.08f * cs * float(std::strlen(t));
+          const ImVec2 ca(lx, (a.y + b.y) * 0.5f - 7.0f * s), cb(lx + cw + 8.0f * s, (a.y + b.y) * 0.5f + 7.0f * s);
+          dl->AddRectFilled(ca, cb, bg, 3.0f * s);
+          Spaced(dl, small, cs, {ca.x + 4.0f * s, (ca.y + cb.y - cs) * 0.5f}, kNavy, t, 0.08f);
+          lx = cb.x + 4.0f * s;
+        };
+        if (x.restart)
+          chip(FT(lang, F_CHIP_RESTART), Col(255, 210, 63, 0.9f));
+        if (x.key == "tasm_render_rework")
+          chip(FT(lang, F_CHIP_EXP), Col(255, 255, 255, 0.85f));
+        dl->PopClipRect();
+        const std::string value = value_of(en, x.value);
+        const bool changed = x.key != kResetKey && x.value != x.default_choice;
+        const float vs = 13.0f * s;
+        const ImVec2 vz = font->CalcTextSizeA(vs, FLT_MAX, 0.0f, value.c_str());
+        const float vx1 = on ? next_a.x - 6.0f * s : b.x - 8.0f * s;
+        dl->PushClipRect({vx1 - vw, a.y}, {vx1, b.y}, true);
+        dl->AddText(font, vs, {vx1 - vz.x, (a.y + b.y - vz.y) * 0.5f},
+                    on ? kNavy : changed ? Col(0xff, 0xd3, 0x7a) : white, value.c_str());
+        dl->PopClipRect();
+        if (on && x.key != kResetKey) {
+          for (int k = 0; k < 2; ++k) {
+            const ImVec2 ba = k ? next_a : prev_a, bb(ba.x + arrow, ba.y + arrow);
+            dl->AddRectFilled(ba, bb, accent, 4.0f * s);
+            const float cy = (ba.y + bb.y) * 0.5f, cx = (ba.x + bb.x) * 0.5f, th = 4.5f * s;
+            if (k)
+              dl->AddTriangleFilled({cx + th * 0.7f, cy}, {cx - th * 0.6f, cy - th}, {cx - th * 0.6f, cy + th}, ink);
+            else
+              dl->AddTriangleFilled({cx - th * 0.7f, cy}, {cx + th * 0.6f, cy - th}, {cx + th * 0.6f, cy + th}, ink);
+          }
+        }
+        y += row_h + gap;
+      }
+      dl->PopClipRect();
+      // The help.
+      const Setting& x = *entries[size_t(chosen_entry)].row;
+      const ImVec2 ha = at(14, 576), hb = at(446, 628);
+      dl->AddRectFilled(ha, hb, Col(0, 0, 0, 0.25f), 4.0f * s);
+      dl->PushClipRect(ha, hb, true);
+      dl->AddText(small, 12.0f * s, {ha.x + 12.0f * s, ha.y + 8.0f * s}, kSoft, x.help.c_str(), nullptr,
+                  hb.x - ha.x - 24.0f * s);
+      dl->PopClipRect();
+    }
+
+    // ---- The keys ----
+    {
+      const float cy = at(0, 650).y, gs = 11.0f * s, ls = 12.0f * s;
+      float x = at(14, 0).x;
+      auto key = [&](const char* g, const char* label) {
+        const float gw = std::max(20.0f * s, font->CalcTextSizeA(gs, FLT_MAX, 0.0f, g).x + 10.0f * s);
+        dl->AddRectFilled({x, cy - 10.0f * s}, {x + gw, cy + 10.0f * s}, white, 10.0f * s);
+        const ImVec2 gz = font->CalcTextSizeA(gs, FLT_MAX, 0.0f, g);
+        dl->AddText(font, gs, {x + (gw - gz.x) * 0.5f, cy - gz.y * 0.5f}, kInk, g);
+        x += gw + 6.0f * s;
+        dl->AddText(small, ls, {x, cy - ls * 0.55f}, kSoft, label);
+        x += small->CalcTextSizeA(ls, FLT_MAX, 0.0f, label).x + 14.0f * s;
+      };
+      if (tab_ != kAchievements)
+        key(swap ? "A" : "B", FT(lang, F_CHANGE));
+      key(swap ? "B" : "A", FT(lang, F_RESUME));
+      if (tab_ != kAchievements)
+        key("X", FT(lang, F_DEFAULT_KEY));
+      key("+", FT(lang, F_CLOSE));
+    }
+    dl->PopClipRect();
   }
   ImGui::End();
   ImGui::PopStyleVar(3);

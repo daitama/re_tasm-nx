@@ -61,6 +61,10 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   // tasm-nx (2026-12-14): the achievements' list and unlocks kept on the card for the start menu (once loaded).
   void KeepAchievementCache();
   bool AchievementsKept() const { return ach_written_; }
+  void DiagOpenPanel(int tab) {  // tasm-nx (2026-12-14), scripted runs: the in-game panel on a tab (0-2)
+    Toggle();
+    tab_ = tab == 1 ? kAchievements : tab == 2 ? kP1 : kSettings;
+  }
   void DiagOpenCategory(int c) {  // 0-3: a category of Settings; 4: Achievements
     if (c == 4) tab_ = 1; else cat_ = c < 0 || c > 3 ? 0 : c;
   }  // tasm-nx: tasm_diag_open_settings
@@ -106,6 +110,8 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   void DrawSettingsRows(std::vector<Setting>& rows, bool controls, int player);
   void DrawAchievements();
   void DrawFooter(float height);
+  void DrawPanel(ImGuiIO& io);  // tasm-nx (2026-12-14): board E's in-game panel (right side, the game behind)
+  int panel_first_ = 0;          // its list's first entry shown
   void DrawFull(ImGuiIO& io);  // tasm-nx (2026-12-14): board E's full-screen Settings (from the start menu)
   float FooterHeight(float width) const;
   float FooterKeysHeight() const;  // the footer with the buttons' line alone (the Achievements tab)

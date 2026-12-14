@@ -20,6 +20,9 @@ void RenutCountShownFrame() {
     shown_counter->Tick();
 }
 
+// tasm-nx (2026-12-14): the in-game panel's FPS chip (game_menu.cpp), the same counter.
+float RenutShownFps() { return fpsManager.GetCreateCounter("Shown")->averageFps; }
+
 // katamari-nx (2026-10-30): appMainTickPreDraw / appMainDraw are N&B's named functions; Beautiful Katamari has no such
 // names (its frame boundary is the Swap, docs/katamari-notes.md). Kept for reference, not built.
 #if KATAMARI_BANJO_ADDRESS_HOOKS

@@ -55,6 +55,9 @@ class StartMenuDialog : public rex::ui::ImGuiDialog {
   bool diag_settings_done_ = false;
   bool watch_achievements_ = false;  // the game loading: its achievements to keep (start_menu.cpp)
   int watch_frames_ = 0;
+  bool diag_panel_done_ = false;  // tasm_diag_open_panel
+  int diag_panel_frames_ = 0;
+  double diag_panel_since_ = 0.0;
   std::string root_;
   std::function<void()> on_start_;
   State state_ = State::kHidden;

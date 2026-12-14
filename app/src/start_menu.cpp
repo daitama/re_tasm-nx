@@ -38,6 +38,10 @@ REXCVAR_DEFINE_BOOL(tasm_diag_skip_start_menu, false, "Banjo/Diagnostics",
 // tasm-nx (2026-12-14): for a screenshot of the Settings from a scripted run (which presses no button). 0: off; else the
 // Settings open at the start menu's first frame on this category (1-4) of the Settings tab, or 5: Achievements.
 REXCVAR_DEFINE_INT32(tasm_diag_open_settings, 0, "Banjo/Diagnostics", "Scripted runs only: open the Settings at once");
+// tasm-nx (2026-12-14): scripted runs only: the in-game panel N seconds after the game's first picture, on a tab
+// (tasm_diag_panel_tab: 0 Settings, 1 Achievements, 2 Controls).
+REXCVAR_DEFINE_INT32(tasm_diag_open_panel, 0, "Banjo/Diagnostics", "Scripted runs only: open the in-game menu after N s");
+REXCVAR_DEFINE_INT32(tasm_diag_panel_tab, 0, "Banjo/Diagnostics", "Scripted runs only: the in-game menu's tab");
 
 namespace tasm {
 namespace {
@@ -171,7 +175,8 @@ bool StartMenuDialog::Show(std::string game_root, std::function<void()> on_start
 
 bool StartMenuDialog::WantsFrame() const {
   // The loading text stays until the game has its Direct3D device; from then on the display keeps the last picture.
-  return state_ == State::kMenu || (state_ == State::kLoading && !renut::gpu::GuestStarted()) || watch_achievements_;
+  return state_ == State::kMenu || (state_ == State::kLoading && !renut::gpu::GuestStarted()) || watch_achievements_ ||
+         (!diag_panel_done_ && REXCVAR_GET(tasm_diag_open_panel) > 0);
 }
 
 void StartMenuDialog::Check() {
@@ -529,6 +534,16 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
     settings_->KeepAchievementCache();
     if (settings_->AchievementsKept() || (renut::gpu::GuestStarted() && ++watch_frames_ > 600))
       watch_achievements_ = false;
+  }
+  if (!diag_panel_done_ && REXCVAR_GET(tasm_diag_open_panel) > 0 && renut::gpu::GuestStarted()) {
+    if (!diag_panel_frames_) {
+      diag_panel_frames_ = 1;
+      diag_panel_since_ = ImGui::GetTime();
+    }
+    if (ImGui::GetTime() - diag_panel_since_ >= double(REXCVAR_GET(tasm_diag_open_panel))) {
+      diag_panel_done_ = true;
+      settings_->DiagOpenPanel(REXCVAR_GET(tasm_diag_panel_tab));
+    }
   }
   if (!(state_ == State::kMenu || (state_ == State::kLoading && !renut::gpu::GuestStarted())))
     return;
