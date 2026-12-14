@@ -16,8 +16,10 @@
 #include "renut_engine/dlc_install.h"
 #include "renut_engine/gpu/overlay/app_integration.h"
 #if defined(__SWITCH__)
+#include <switch.h>
 #include "renut_engine/gpu/banjo_renut_deko3d.h"
 #include "renut_engine/gpu/banjo_renut_tuning.h"
+extern "C" unsigned RexSwitchProcessCoreMask(void);  // sdk/src/core/threading_switch.cpp
 #endif
 
 extern "C" const char* RexAppBuildShort(void);  // src/build_stamp.cpp (tasm-nx 2026-12-09)
@@ -52,7 +54,7 @@ constexpr KnownDlc kKnownDlc[] = {
 
 enum Text {
   kStart, kSettings, kGameFiles, kDlc, kProgram, kUpdate, kData, kVideo, kCount, kMissing, kOtherProgram, kNotInstalled, kUnplayable,
-  kOtherSize, kHelpMissing, kHelpProgram, kHelpUpdate, kHelpOther, kHelpReady, kKeys, kLoading, kPreparing, kShaders, kHelpShaders, kTextCount
+  kOtherSize, kHelpMissing, kHelpProgram, kHelpUpdate, kHelpOther, kHelpReady, kKeys, kLoading, kPreparing, kShaders, kHelpShaders, kCores, kCoresOf, kHelpCores, kNeeds4, kTextCount
 };
 // The disc's languages, in game_menu_text.h's order. (%d of %d: found, expected.)
 const char* const kText[5][kTextCount] = {
@@ -64,7 +66,10 @@ const char* const kText[5][kTextCount] = {
      "All files are there, but some differ in size. If the game stops, copy them again. The first:",
      "All game files are there.", "A / B: choose     -: check the files again", "Loading...", "Preparing...",
      "Shaders (deko3d_glsl.bin)",
-     "The shader file is missing. Make deko3d_glsl.bin from your own game on a PC, copy it next to the NRO and start again:"},
+     "The shader file is missing. Make deko3d_glsl.bin from your own game on a PC, copy it next to the NRO and start again:",
+     "CPU cores", "%d of 4",
+     "Started from the Album (3 cores, little memory). Install a forwarder with sphaira: pick tasm-nx, Install Forwarder, CPU Cores 4 (Advanced). Then start it from its HOME Menu icon.",
+     "%d/4 cores, needs 4"},
     {"Jouer", "Paramètres", "Fichiers du jeu", "DLC (facultatif)", "Programme (Default.xex)", "Mise à jour 2 (Title Update)", "Données du jeu (Data)",
      "Vidéos (Video)", "%d fichiers sur %d", "absent", "version non prise en charge", "non installé", "pas encore jouable",
      "taille différente",
@@ -74,7 +79,10 @@ const char* const kText[5][kTextCount] = {
      "Tous les fichiers sont là, mais certains n'ont pas la bonne taille. Si le jeu s'arrête, recopiez-les. Le premier :",
      "Tous les fichiers du jeu sont là.", "A / B : choisir     - : revérifier les fichiers", "Chargement...", "Préparation...",
      "Shaders (deko3d_glsl.bin)",
-     "Il manque le fichier des shaders. Créez deko3d_glsl.bin depuis votre jeu sur un PC, copiez-le à côté du NRO et relancez :"},
+     "Il manque le fichier des shaders. Créez deko3d_glsl.bin depuis votre jeu sur un PC, copiez-le à côté du NRO et relancez :",
+     "Cœurs du processeur", "%d sur 4",
+     "Lancé depuis l'Album (3 cœurs, peu de mémoire). Installez un forwarder avec sphaira : choisissez tasm-nx, Install Forwarder, CPU Cores 4 (Advanced). Lancez-le ensuite depuis son icône du menu HOME.",
+     "%d/4 cœurs, 4 requis"},
     {"Starten", "Einstellungen", "Spieldateien", "DLC (optional)", "Programm (Default.xex)", "Title Update 2", "Spieldaten (Data)",
      "Videos (Video)", "%d von %d Dateien", "fehlt", "nicht unterstützte Version", "nicht installiert", "noch nicht spielbar",
      "andere Größe",
@@ -84,7 +92,10 @@ const char* const kText[5][kTextCount] = {
      "Alle Dateien sind da, aber einige haben eine andere Größe. Falls das Spiel anhält, kopiere sie neu. Die erste:",
      "Alle Spieldateien sind da.", "A / B: wählen     -: Dateien erneut prüfen", "Wird geladen...", "Wird vorbereitet...",
      "Shader (deko3d_glsl.bin)",
-     "Die Shader-Datei fehlt. Erstelle deko3d_glsl.bin am PC aus deinem Spiel, kopiere sie neben die NRO und starte neu:"},
+     "Die Shader-Datei fehlt. Erstelle deko3d_glsl.bin am PC aus deinem Spiel, kopiere sie neben die NRO und starte neu:",
+     "CPU-Kerne", "%d von 4",
+     "Aus dem Album gestartet (3 Kerne, wenig Speicher). Installiere mit sphaira einen Forwarder: tasm-nx wählen, Install Forwarder, CPU Cores 4 (Advanced). Starte ihn dann über sein Symbol im HOME-Menü.",
+     "%d/4 Kerne, braucht 4"},
     {"Avvia", "Impostazioni", "File del gioco", "DLC (facoltativo)", "Programma (Default.xex)", "Aggiornamento 2 (Title Update)", "Dati del gioco (Data)",
      "Video (Video)", "%d file su %d", "mancante", "versione non supportata", "non installato", "non ancora giocabile",
      "dimensione diversa",
@@ -94,7 +105,10 @@ const char* const kText[5][kTextCount] = {
      "Tutti i file ci sono, ma alcuni hanno una dimensione diversa. Se il gioco si ferma, copiali di nuovo. Il primo:",
      "Tutti i file del gioco ci sono.", "A / B: scegli     -: ricontrolla i file", "Caricamento...", "Preparazione...",
      "Shader (deko3d_glsl.bin)",
-     "Manca il file degli shader. Crea deko3d_glsl.bin dal tuo gioco su un PC, copialo accanto al file NRO e riavvia:"},
+     "Manca il file degli shader. Crea deko3d_glsl.bin dal tuo gioco su un PC, copialo accanto al file NRO e riavvia:",
+     "Core della CPU", "%d su 4",
+     "Avviato dall'Album (3 core, poca memoria). Installa un forwarder con sphaira: scegli tasm-nx, Install Forwarder, CPU Cores 4 (Advanced). Poi avvialo dalla sua icona nel menu HOME.",
+     "%d/4 core, servono 4"},
     {"Empezar", "Ajustes", "Archivos del juego", "DLC (opcional)", "Programa (Default.xex)", "Actualización 2 (Title Update)", "Datos del juego (Data)",
      "Vídeos (Video)", "%d de %d archivos", "falta", "versión no compatible", "no instalado", "aún no se puede jugar",
      "tamaño distinto",
@@ -104,7 +118,10 @@ const char* const kText[5][kTextCount] = {
      "Están todos los archivos, pero algunos tienen otro tamaño. Si el juego se detiene, cópialos de nuevo. El primero:",
      "Están todos los archivos del juego.", "A / B: elegir     -: volver a comprobar", "Cargando...", "Preparando...",
      "Shaders (deko3d_glsl.bin)",
-     "Falta el archivo de shaders. Crea deko3d_glsl.bin con tu juego en un PC, cópialo junto al NRO y vuelve a empezar:"},
+     "Falta el archivo de shaders. Crea deko3d_glsl.bin con tu juego en un PC, cópialo junto al NRO y vuelve a empezar:",
+     "Núcleos de la CPU", "%d de 4",
+     "Iniciado desde el Álbum (3 núcleos, poca memoria). Instala un forwarder con sphaira: elige tasm-nx, Install Forwarder, CPU Cores 4 (Advanced). Luego inícialo desde su icono del menú HOME.",
+     "%d/4 núcleos, necesita 4"},
 };
 std::string ShaderFile() {
 #if defined(__SWITCH__)
@@ -158,7 +175,7 @@ bool StartMenuDialog::Show(std::string game_root, std::function<void()> on_start
   if (REXCVAR_GET(tasm_diag_skip_start_menu) && files_.Ready())
     return false;
   on_start_ = std::move(on_start);
-  row_ = files_.Ready() ? 0 : 1;
+  row_ = CanStart() ? 0 : 1;
   state_ = State::kMenu;
   return true;
 }
@@ -169,6 +186,10 @@ bool StartMenuDialog::WantsFrame() const {
 }
 
 void StartMenuDialog::Check() {
+#if defined(__SWITCH__)
+  cores_ = __builtin_popcount(RexSwitchProcessCoreMask());
+  album_ = appletGetAppletType() != AppletType_Application;
+#endif
   files_ = CheckGameFiles(root_);
   if ((!files_.update.Complete() || files_.update.other_size) && files_.program.Complete() &&
       renut::dlc::InstallTitleUpdate(kTitleId, kUpdateFile, kUpdateSize, rex::to_path(root_) / kUpdateFile))
@@ -201,13 +222,14 @@ void StartMenuDialog::Check() {
     REXLOG_INFO("start menu: shaders (deko3d_glsl.bin): {}", files_.shaders ? "found" : "missing");
   for (const Dlc& d : dlc_)
     REXLOG_INFO("start menu: DLC {}: {}", d.name, !d.found ? "not installed" : d.other_size ? "another size" : "found");
+  REXLOG_INFO("start menu: CPU cores: {} of 4{}", cores_, album_ ? " (started from the Album: Start locked)" : "");
 }
 
 void StartMenuDialog::Choose(int row) {
   if (row == 1) {
     settings_->Toggle();
-  } else if (!files_.Ready() || !renut::gpu::PipelineListLoaded()) {
-    REXLOG_INFO("start menu: Start not ready yet ({})", files_.Ready() ? "preparing" : "files missing");
+  } else if (!CanStart() || !renut::gpu::PipelineListLoaded()) {
+    REXLOG_INFO("start menu: Start not ready yet ({})", !files_.Ready() ? "files missing" : album_ ? "started from the Album" : "preparing");
   } else {  // tasm-nx (2026-12-09): and the renderer's preparation done
     REXLOG_INFO("start menu: start");
     state_ = State::kLoading;
@@ -270,17 +292,18 @@ void StartMenuDialog::DrawList(const blur::MenuLook& look, float x, float y, flo
   const bool update = files_.program.Complete() && files_.data.Complete() && files_.video.Complete() && !program && !ready;
   const bool shaders = files_.program.Complete() && files_.data.Complete() && files_.video.Complete() && !program &&
                        files_.update.Complete() && !files_.update.other_size && !files_.shaders;
-  const Text id = shaders ? kHelpShaders : program ? kHelpProgram : update ? kHelpUpdate : !ready ? kHelpMissing : other.other_size ? kHelpOther : kHelpReady;
+  const Text id = shaders ? kHelpShaders : program ? kHelpProgram : update ? kHelpUpdate : !ready ? kHelpMissing
+                  : album_ ? kHelpCores : other.other_size ? kHelpOther : kHelpReady;
   const std::string first = id == kHelpOther    ? other.first_other
                             : id == kHelpShaders ? ShaderFile()
                             : id == kHelpUpdate ? rex::path_to_utf8(renut::dlc::Folder())
                                                 : root_;
   std::string help = Tr(look, id);
-  if (id != kHelpReady)
+  if (id != kHelpReady && id != kHelpCores)
     help += "\n" + first;
   const float h = look.text_font->CalcTextSizeA(small, FLT_MAX, width, help.c_str()).y;
   dl->AddText(look.text_font, small, {x, bottom - h},
-              Color(!ready ? kBad : id == kHelpOther ? look.warn : look.text_dim), help.c_str(), nullptr, width);
+              Color(!ready || album_ ? kBad : id == kHelpOther ? look.warn : look.text_dim), help.c_str(), nullptr, width);
 }
 
 void StartMenuDialog::OnDraw(ImGuiIO& io) {
@@ -317,15 +340,15 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
   // tasm-nx (2026-12-14, the user: "jika START tidak bisa dimulai, opsinya tidak bisa dipilih (nonaktif) jadi hanya bisa
   // membuka settings"): with files missing the cursor stays on Settings. (While the renderer prepares, Start can be
   // chosen and says so: it starts by itself in a moment.)
-  if (files_.Ready() &&
+  if (CanStart() &&
       (Pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp, ImGuiKey_UpArrow, true) ||
        Pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown, ImGuiKey_DownArrow, true)))
     row_ = 1 - row_;
-  if (!files_.Ready())
+  if (!CanStart())
     row_ = 1;
   if (ImGui::IsKeyPressed(ImGuiKey_GamepadBack, false)) {
     Check();
-    if (!files_.Ready())
+    if (!CanStart())
       row_ = 1;  // tasm-nx (2026-12-14): Start cannot be chosen while it cannot start
   }
   // The accept button as ImGui takes it (A with input_nintendo_menus or the mapping by letter, else the bottom one).
@@ -343,18 +366,27 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
                        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus)) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float left = w * 0.30f;
-    dl->AddText(font, px, {edge, top}, Color(look.text), "The Amazing Spider-Man");
-    dl->AddRectFilled({edge, top + px * 1.5f}, {edge + px * 3.0f, top + px * 1.5f + 3.0f}, Color(look.accent));
+    // tasm-nx (2026-12-14, the user's board E): the title in Syncopate Bold, on two lines (the font is wide).
+    float title_bottom = top + px * 1.5f;
+    if (look.title_font) {
+      const float ts = look.title_size;
+      dl->AddText(look.title_font, ts, {edge, top}, Color(look.text), "THE AMAZING");
+      dl->AddText(look.title_font, ts, {edge, top + ts * 1.15f}, Color(look.text), "SPIDER-MAN");
+      title_bottom = top + ts * 2.45f;
+    } else {
+      dl->AddText(font, px, {edge, top}, Color(look.text), "The Amazing Spider-Man");
+    }
+    dl->AddRectFilled({edge, title_bottom}, {edge + px * 3.0f, title_bottom + 3.0f}, Color(look.accent));
 
     const float button_h = px * 2.6f;
     float y = h * 0.36f;
     for (int i = 0; i < 2; ++i) {
       // tasm-nx (2026-12-09, the user): the menu shows at once; Start waits for the pipeline list (loaded meanwhile).
-      const bool preparing = i == 0 && files_.Ready() && !renut::gpu::PipelineListLoaded();
-      const bool enabled = i == 1 || (files_.Ready() && !preparing);
+      const bool preparing = i == 0 && CanStart() && !renut::gpu::PipelineListLoaded();
+      const bool enabled = i == 1 || (CanStart() && !preparing);
       const ImVec2 a(edge, y), b(edge + left, y + button_h);
       ImGui::SetCursorScreenPos(a);
-      if (ImGui::InvisibleButton(i == 0 ? "##start" : "##settings", {left, button_h}) && (i == 1 || files_.Ready())) {
+      if (ImGui::InvisibleButton(i == 0 ? "##start" : "##settings", {left, button_h}) && (i == 1 || CanStart())) {
         row_ = i;
         chosen = i;
       }
@@ -363,8 +395,11 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
       dl->AddRect(a, b, Color(on ? (enabled ? look.accent : look.text_dim) : look.accent_dark), 8.0f, 0, on ? 3.0f : 2.0f);
       dl->AddText(font, px, {a.x + px * 1.1f, y + (button_h - px) * 0.5f}, Color(look.text, enabled ? 1.0f : 0.35f),
                   Tr(look, i == 0 ? kStart : kSettings));
-      if (preparing) {
-        const char* wait = Tr(look, kPreparing);
+      if (preparing || (i == 0 && files_.Ready() && album_)) {
+        // tasm-nx (2026-12-14, the user): the cores in use on the locked Start itself ("3/4 cores, needs 4").
+        char cores[64];
+        std::snprintf(cores, sizeof(cores), Tr(look, kNeeds4), cores_);
+        const char* wait = preparing ? Tr(look, kPreparing) : cores;
         const float tw = look.text_font->CalcTextSizeA(look.text_size, FLT_MAX, 0.0f, wait).x;
         dl->AddText(look.text_font, look.text_size, {b.x - tw - px * 0.8f, y + (button_h - look.text_size) * 0.5f},
                     Color(look.text_dim), wait);

@@ -1095,6 +1095,12 @@ foreach(_pair "kMenuFontProggyTiny:ProggyTiny.ttf" "kMenuFontRoboto:Roboto-Mediu
     string(APPEND _blur_menu_fonts_text "alignas(4) static const unsigned char ${_var}[] = {${_hex}};\n")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_blur_menu_fonts_dir}/${_file}")
 endforeach()
+# tasm-nx (2026-12-14, the user's board E): Syncopate Bold for the start menu's title, from google/fonts
+# (apache/syncopate, Apache License 2.0: app/fonts/syncopate/LICENSE.txt).
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/fonts/syncopate/Syncopate-Bold.ttf" _hex HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _hex "${_hex}")
+string(APPEND _blur_menu_fonts_text "alignas(4) static const unsigned char kMenuFontSyncopateBold[] = {${_hex}};\n")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fonts/syncopate/Syncopate-Bold.ttf")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/game_menu_fonts/game_menu_fonts.h" "${_blur_menu_fonts_text}")
 target_include_directories(renut PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/game_menu_fonts")
 

@@ -737,7 +737,9 @@ static bool SphairaForwarderOfThisNro(u64 program) {
 }
 
 static int ForwarderNpdm(bool four_cores);
-int RexSwitchEnsureForwarderNpdm(void) { return ForwarderNpdm(REXCVAR_GET(four_core_mode)); }
+// tasm-nx (2026-12-14, the user: the 4-core option removed): always the four-core NPDM; four_core_mode = false in an
+// old tasm.toml no longer takes the cores away.
+int RexSwitchEnsureForwarderNpdm(void) { return ForwarderNpdm(true); }
 // blur-nx (2026-11-18): the game menu's four-core option, applied when the menu closes (the next launch takes it).
 int RexSwitchApplyFourCoreMode(int on) { return ForwarderNpdm(on != 0); }
 

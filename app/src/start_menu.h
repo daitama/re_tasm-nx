@@ -49,6 +49,12 @@ class StartMenuDialog : public rex::ui::ImGuiDialog {
   int loading_frames_ = 0;
   bool first_frame_logged_ = false;  // tasm-nx (2026-12-09)
   int row_ = 0;
+  // tasm-nx (2026-12-14, the user: "opsi 4 core mode di hilangkan? Gantinya tunjukan status core yang terpakai"): the
+  // process's cores, and whether it runs from the Album (an applet: three cores and too little memory). From the Album,
+  // Start cannot be chosen and the menu shows how to install a forwarder.
+  int cores_ = 4;
+  bool album_ = false;
+  bool CanStart() const { return files_.Ready() && !album_; }
   GameFiles files_;
   std::vector<Dlc> dlc_;
 };

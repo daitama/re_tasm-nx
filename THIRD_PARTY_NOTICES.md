@@ -39,6 +39,9 @@ this repository (`app/`, `tools/`, `docs/`) is GPL-3.0 (`LICENSE`).
   Pinhorn (SIL Open Font License 1.1); Cousine by Steve Matteson (SIL Open Font License 1.1, as the font file's own
   name table and Dear ImGui's docs/FONTS.md say). The default ("System") is the console's own shared font, read at run
   time, not shipped.
+- **Syncopate Bold** (`app/fonts/syncopate`, the start menu's title, embedded by `app/CMakeLists.txt`): by Brian J.
+  Bonislawsky (Astigmatic), from [google/fonts](https://github.com/google/fonts/tree/main/apache/syncopate), Apache
+  License 2.0 (`app/fonts/syncopate/LICENSE.txt`).
 - **The Nintendo button pictures** (`app/src/tasm_prompts.bin`): made from [Kenney](https://www.kenney.nl)'s Input
   Prompts 1.5A, CC0 1.0 (public domain).
 - **deko3d** (devkitPro): zlib, linked from devkitPro's portlibs.

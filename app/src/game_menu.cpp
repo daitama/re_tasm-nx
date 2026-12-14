@@ -75,7 +75,8 @@ namespace {
 ImFont* g_font_small = nullptr;       // for a 720-line display
 ImFont* g_font_large = nullptr;       // for a 1080-line one
 ImFont* g_font_small_text = nullptr;  // their smaller text (help, descriptions, the footer): baked at its own size, as
-ImFont* g_font_large_text = nullptr;  // the Switch's drawer has a fixed atlas (another size would be scaled, blurred)
+ImFont* g_font_large_text = nullptr;
+ImFont* g_font_title[2] = {};  // tasm-nx (2026-12-14): Syncopate Bold, 720 and 1080 lines  // the Switch's drawer has a fixed atlas (another size would be scaled, blurred)
 
 // Only a font of this context's atlas (the PC draws the app's dialogs with Renut's own ImGui context).
 ImFont* InAtlas(const ImGuiIO& io, ImFont* font) {
@@ -435,7 +436,8 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // tasm-nx (2026-12-08): no MSAA row (the game resolves its G-buffer, and the 4 GB console has no memory for it).
   // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
   // reccomended to be left on").
-  add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));
+  // tasm-nx (2026-12-14, the user): no 4-core row; the start menu shows the cores in use, and the forwarder's NPDM is
+  // always the four-core one (RexSwitchEnsureForwarderNpdm). T_FOURCORE / H_FOURCORE unused.
   // tasm-nx (2026-12-08): the strength the player's file has (0: off), in place of input_rumble's on / off.
   add(T_RUMBLE, "input_rumble_strength", false,
       {C(Tr(C_OFF), "0", "0"), C("15 %", "15", "15"), C("30 %", "30", "30"), C("45 %", "45", "45"),
@@ -585,12 +587,16 @@ MenuLook GetMenuLook(const ImGuiIO& io) {
   SetTheme(REXCVAR_GET(menu_color), ImGui::GetTime());
   PickTextFont(io);
   ImFont* font = MenuFont(io);
-  return {font,        font ? MenuFontSize(io) : ImGui::GetFontSize() * 1.55f,
-          g_text_font, g_text_size,
-          kAccent,     kAccentDim,
-          kAccentDark, kPanel,
-          kText,       kTextDim,
-          kWarn,       RowOfXLanguage(rex::system::EffectiveLanguage())};
+  MenuLook look{font,        font ? MenuFontSize(io) : ImGui::GetFontSize() * 1.55f,
+                g_text_font, g_text_size,
+                kAccent,     kAccentDim,
+                kAccentDark, kPanel,
+                kText,       kTextDim,
+                kWarn,       RowOfXLanguage(rex::system::EffectiveLanguage())};
+  const int large = io.DisplaySize.y > 900.0f ? 1 : 0;
+  look.title_font = InAtlas(io, g_font_title[large]);
+  look.title_size = large ? 48.0f : 32.0f;
+  return look;
 }
 
 const char* GameMenuText(int id) { return Tr(id); }  // banjo-nx (2026-11-19): game_menu.h
@@ -699,6 +705,14 @@ void AddGameMenuFonts(ImFontAtlas* atlas) {
   g_font_small_text = add(sizes[2]);
   g_font_large = g_cjk_sizes_once ? g_font_small : add(sizes[1]);
   g_font_large_text = g_cjk_sizes_once ? g_font_small_text : add(sizes[3]);
+  // tasm-nx (2026-12-14): the start menu's title in Syncopate Bold (Latin only; the title is English in every language).
+  ImFontConfig title;
+  title.FontDataOwnedByAtlas = false;
+  title.OversampleH = 2;
+  title.OversampleV = 1;
+  void* syncopate = const_cast<unsigned char*>(kMenuFontSyncopateBold);
+  g_font_title[0] = atlas->AddFontFromMemoryTTF(syncopate, int(sizeof(kMenuFontSyncopateBold)), 32.0f, &title);
+  g_font_title[1] = atlas->AddFontFromMemoryTTF(syncopate, int(sizeof(kMenuFontSyncopateBold)), 48.0f, &title);
 }
 
 // ---- The dialog -----------------------------------------------------------------------------------------------------
@@ -832,6 +846,14 @@ void GameMenuDialog::Apply(Setting& s) {
   if (s.key == "language" && s.value >= 0 && !(runtime_ && runtime_())) {
     rex::cvar::SetFlagByName(s.key, s.choices[size_t(s.value)].raw);
     rex::system::ReloadLanguage();
+    s.running = s.value;
+    return;
+  }
+  // tasm-nx (2026-12-14, the user asked whether a * setting changed in the start menu counts for this start): yes. The
+  // game has not started, and the * settings left (the anisotropy cap: read at the game's first sampler) are read
+  // after Start, so the value is set now and counts for this start too.
+  if (s.restart && s.value >= 0 && !(runtime_ && runtime_())) {
+    rex::cvar::SetFlagByName(s.key, s.choices[size_t(s.value)].raw);
     s.running = s.value;
     return;
   }

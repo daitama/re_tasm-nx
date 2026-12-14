@@ -134,6 +134,8 @@ struct MenuLook {
   float text_size;
   ImVec4 accent, accent_dim, accent_dark, panel, text, text_dim, warn;
   int language;
+  ImFont* title_font = nullptr;  // tasm-nx (2026-12-14): Syncopate Bold (Latin only), the start menu's title
+  float title_size = 0.0f;
 };
 MenuLook GetMenuLook(const ImGuiIO& io);
 // The menu's own text (game_menu_text.h's MenuText ids: On, Off, System ...) in the menu's language.
