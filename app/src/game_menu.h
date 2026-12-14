@@ -140,6 +140,7 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   bool ach_cache_read_ = false, ach_written_ = false, ach_listener_ = false;
   int ach_filter_ = 0;      // 0 all, 1 unlocked, 2 locked
   int ach_first_line_ = 0;  // the first line of cards shown
+  uint32_t draws_since_open_ = 0;  // port 436: the frames drawn since Open (the log's first and 120th)
 };
 
 // banjo-nx (2026-11-19, the user: "the menu ... to have all the current items in the toml exposed to the user from

@@ -28,9 +28,13 @@ REXCVAR_DEFINE_BOOL(ssasr_renut_host50, true, "Banjo/Enhancements",
 // waits for the stores before either. And N23 (323, the capture pool's big captures apart): _malloc_r the same (0.24-0.25
 // ms a frame against 0.19) and three races of it 31.7-32.6 ms a frame at 1,200 draws against 5E/5F's 30.5-31.1 (its big
 // takes lock the pool's mutex one at a time, against the render thread's returns).
-REXCVAR_DEFINE_STRING(ssasr_renut_host50_off, "45,320,323", "Banjo/Enhancements",
+// ssasr-nx (2026-11-28, loadsK's console A/B, 3 and 3 at Seaside Hill): N60 (360, the next capture's state buffer
+// prefetched for write) and N61 (361, SsFilter's memo) off too: on 31.2-31.5 ms a frame at 1,200 draws against off
+// 30.3-31.1, and the heavy windows 38.9 ms against 37.1 (host code 7.24 against 6.06).
+REXCVAR_DEFINE_STRING(ssasr_renut_host50_off, "45,320,323,360,361", "Banjo/Enhancements",
                       "ssasr_renut_host50: the ideas left as before (their numbers, comma separated: \"2,5\"; by default "
-                      "45, measured worse, 320 (N20), measured no better, and 323 (N23), no better and maybe worse)")
+                      "45, measured worse, 320 (N20), measured no better, 323 (N23), no better and maybe worse, and 360 "
+                      "and 361 (N60, N61), measured worse)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(ssasr_renut_host50_verify, false, "Banjo/Tests",
                     "ssasr_renut_host50's checked forms: #2's marked compare also compares every chunk and counts the "
@@ -61,7 +65,6 @@ Switches g_switches;
 std::atomic<bool> g_ready{false};
 std::atomic<uint64_t> g_count[kCountCount];
 std::atomic<bool> g_marks_failed{false};
-std::atomic<uint64_t> g_marks_learned{0};
 
 void LatchSwitches() {
   Switches s;
@@ -110,28 +113,18 @@ double TickUs() {
 }
 }  // namespace
 
-// tasm-nx (2026-12-08): a missed chunk is learned (compared at every delta from then on) instead of the marked compare
-// going off for the whole run at the first one; it goes off only if many different chunks are missed. Each chunk is
-// logged twice at most, so that one run names them all.
-void MarksMissed(uint32_t chunk_offset, uint64_t marks, uint64_t bit) {
+void MarksMissed(uint32_t chunk_offset, uint64_t marks, bool learned) {
   Add(kMarkMisses);
-  static std::atomic<uint8_t> logged[512];
-  const uint32_t slot = (chunk_offset / 64) & 511;
-  const bool log = logged[slot].load(std::memory_order_relaxed) < 2;
-  if (log)
-    logged[slot].fetch_add(1, std::memory_order_relaxed);
-  bool off = false;
-  if (!VerifyOn()) {
-    const uint64_t learned = g_marks_learned.fetch_or(bit, std::memory_order_relaxed) | bit;
-    off = std::popcount(learned) > 10;
-    if (off)
-      g_marks_failed.store(true, std::memory_order_relaxed);
-  }
-  if (log)
+  static std::atomic<uint32_t> logged{0};
+  if (logged.fetch_add(1, std::memory_order_relaxed) < 24)
     REXLOG_WARN("[renut] ssasr_renut_host50 #2: device chunk +{} (0x{:X}) changed with no mark (marks {:016X}){}",
                 chunk_offset, chunk_offset, marks,
-                VerifyOn() ? "" : off ? ": the marked compare is off for the rest of the run"
-                                      : ": compared at every delta from here");
+                learned      ? ": compared at every delta from now on (ssasr_renut_host50_learn_chunks; "
+                               "ssasr_renut_host50_always_compare takes it from the start)"
+                : VerifyOn() ? ""
+                             : ": the marked compare is off for the rest of the run");
+  if (!VerifyOn() && !learned)
+    g_marks_failed.store(true, std::memory_order_relaxed);
 }
 
 namespace {

@@ -62,6 +62,10 @@ struct HeapUse {
 };
 HeapUse Use();
 u32 AllocPhysicalBlock(u32 size, bool quiet = false);  // quiet: no error logged on failure (port 161)
+// Port 679 (prototype-nx; renut_early_physical_mb): reserves `size` bytes before the game starts, from which
+// AllocPhysicalBlock serves the renderer's blocks once the heap has no room. PrepareBeforeGame does nothing with the key at 0.
+bool ReserveEarlyBlocks(u32 size);
+void PrepareBeforeGame();
 
 } // namespace records
 

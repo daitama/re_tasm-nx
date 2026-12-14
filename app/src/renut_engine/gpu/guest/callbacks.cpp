@@ -11,6 +11,7 @@
 #include <rex/cvar.h>
 #include <rex/hook.h>
 #include <rex/ppc.h>
+#include <rex/kernel/guest_block_hook.h>  // game-code batch 4, idea 256
 #include <rex/system/xthread.h>  // culdcept-nx: SetGuestWaitHook
 
 #include "renut_engine/gpu/log.h"
@@ -62,6 +63,15 @@ bool g_running = false;
 std::atomic<size_t> g_callbacks_waiting{0};
 std::atomic<uint64_t> g_callbacks_first{0};
 
+// Under g_mutex, after g_callbacks changed: tasm-nx's counts, and port 765's wait gate (game-code batch 4, idea 256:
+// while one waits, a thread's kernel waits are full ones, which run the callbacks, SetGuestWaitHook).
+static void SetWaitingLocked() {
+  if (!g_callbacks.empty())
+    g_callbacks_first.store(g_callbacks.front().seq, std::memory_order_relaxed);
+  g_callbacks_waiting.store(g_callbacks.size(), std::memory_order_release);
+  rex::kernel::SetWaitGate(rex::kernel::kWaitGateCallbacks, !g_callbacks.empty());
+}
+
 void InsertCallback(u32 function, u32 context) {
   // culdcept-nx (banjo_renut_callbacks_at_waits): set once, at the game's first callback.
   static std::once_flag wait_hook_once;
@@ -74,8 +84,7 @@ void InsertCallback(u32 function, u32 context) {
     std::lock_guard lock(g_mutex);
     seq = ++g_last_seq;
     g_callbacks.push_back({seq, function, context});
-    g_callbacks_first.store(g_callbacks.front().seq, std::memory_order_relaxed);
-    g_callbacks_waiting.store(g_callbacks.size(), std::memory_order_release);
+    SetWaitingLocked();
   }
   // The linear textures of the work before it are read now, not when the
   // command list is submitted: after the callback the game may rewrite them
@@ -114,9 +123,7 @@ void RunReachedCallbacks() {
       ready.push_back(g_callbacks.front());
       g_callbacks.pop_front();
     }
-    if (!g_callbacks.empty())
-      g_callbacks_first.store(g_callbacks.front().seq, std::memory_order_relaxed);
-    g_callbacks_waiting.store(g_callbacks.size(), std::memory_order_release);
+    SetWaitingLocked();
     g_running = true;
   }
   for (const Callback &callback : ready) {
