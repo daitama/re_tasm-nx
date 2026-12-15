@@ -81,7 +81,7 @@
 8285ACA0 6 console samples, 66 instructions, 1 direct callees
 8284D3A0 6 console samples, 256 instructions, 15 direct callees
 82987708 6 console samples, 146 instructions, 5 direct callees
-82731F40 6 console samples, 80 instructions, 1 direct callees
+# 82731F40 6 console samples, 80 instructions, 1 direct callees  -- out (2026-12-16): the PC verify run in the city (verify_city) found a difference 3 passes in a row
 82807B98 6 console samples, 1110 instructions, 16 direct callees
 824B4510 6 console samples, 86 instructions, 0 direct callees
 8284E938 6 console samples, 56 instructions, 3 direct callees
@@ -275,7 +275,7 @@
 82A2D510 15 console samples, 194 instructions, 4 direct callees
 82A26620 14 console samples, 70 instructions, 2 direct callees
 82ACC1C8 14 console samples, 222 instructions, 10 direct callees
-827A6A20 14 console samples, 112 instructions, 2 direct callees
+# 827A6A20 14 console samples, 112 instructions, 2 direct callees  -- out (2026-12-16): the PC verify run in the city (verify_city) found a difference 3 passes in a row
 82AF2028 14 console samples, 92 instructions, 8 direct callees
 82B15560 13 console samples, 216 instructions, 1 direct callees
 8288B078 13 console samples, 216 instructions, 2 direct callees
@@ -563,7 +563,7 @@
 829DF560 2 console samples, 64 instructions, 6 direct callees
 829E0010 2 console samples, 288 instructions, 9 direct callees
 8290F2B8 2 console samples, 398 instructions, 3 direct callees
-824DCDA8 2 console samples, 60 instructions, 1 direct callees
+# 824DCDA8 2 console samples, 60 instructions, 1 direct callees  -- out (2026-12-16): the PC verify run in the city (verify_city) found a difference 3 passes in a row
 8273EE90 2 console samples, 70 instructions, 4 direct callees
 8289F9B8 2 console samples, 72 instructions, 2 direct callees
 82A23E90 2 console samples, 168 instructions, 6 direct callees
@@ -583,7 +583,7 @@
 82C43818 2 console samples, 268 instructions, 11 direct callees
 82730248 2 console samples, 40 instructions, 3 direct callees
 82A01F80 2 console samples, 416 instructions, 8 direct callees
-829619D0 2 console samples, 122 instructions, 7 direct callees
+# 829619D0 2 console samples, 122 instructions, 7 direct callees  -- out (2026-12-16): the PC verify run in the city (verify_city) found a difference 3 passes in a row
 8273DDB8 2 console samples, 48 instructions, 3 direct callees
 829909B8 2 console samples, 270 instructions, 10 direct callees
 828B4A00 2 console samples, 78 instructions, 0 direct callees
@@ -707,7 +707,7 @@
 829FCB38 1 console samples, 492 instructions, 0 direct callees
 82369100 1 console samples, 106 instructions, 0 direct callees
 82368DB8 1 console samples, 80 instructions, 0 direct callees
-82928450 1 console samples, 114 instructions, 1 direct callees
+# 82928450 1 console samples, 114 instructions, 1 direct callees  -- out (2026-12-16): the PC verify run in the city (verify_city) found a difference 3 passes in a row
 823DCA60 1 console samples, 45 instructions, 0 direct callees
 8284D8B8 1 console samples, 392 instructions, 25 direct callees
 829D51E0 1 console samples, 68 instructions, 1 direct callees
