@@ -811,9 +811,14 @@ def unleaf_numbered(pairs):
         if re.match(r'\tREX_LEAF_LOCAL\(', l) or re.match(r'\t(?:REX_LEAF_(?:STORE|DEAD_R|DEAD_F)\(l_\w+, \w+\);\s?)+$', l):
             continue
         l = re.sub(r'\{ (?:REX_LEAF_(?:STORE|DEAD_R|DEAD_F)\(l_\w+, \w+\); )+return; \}', 'return;', l)
+        # tasm-nx (2026-12-15, the rebase on port 766): the base's card flush before a leaf's return.
+        l = re.sub(r'\{ (?:REX_LEAF_(?:STORE|DEAD_R|DEAD_F)\(l_\w+, \w+\); )+(\{ REX_CARD_FLUSH_G\(\); return; \}) \}',
+                   r'\1', l)
         out.append((n, names.sub(lambda m: 'ctx.' + m.group(1), l)))
-    if 'REX_LEAF_' in '\n'.join(l for _, l in out):
-        sys.exit('localize_native: a leaf-local form this tool does not know (tools/leaf_locals.py changed?)')
+    unknown = [l for _, l in out if 'REX_LEAF_' in l]
+    if unknown:  # tasm-nx (2026-12-15): the line, so the form can be added
+        sys.exit('localize_native: a leaf-local form this tool does not know (tools/leaf_locals.py changed?): '
+                 + unknown[0].strip()[:200])
     return out
 
 
