@@ -2,3 +2,8 @@
 # Only from a console profile past the guide's gate (optimising-functions.md, "The hand track").
 #
 #   <address or generated name> [id=<namespace suffix>] [exact=<registers>]
+# tasm-nx (2026-12-16, the rebase on port 766): the library's natives whose code the base's header already holds
+# (tools/natives_find.py out/renut_image.bin, natives/README.md "Put one in" steps 2 and 4: the keys are the base's).
+sub_82C0A950 id=82C111C0 exact=r3      # memcpy, Banjo-Kazooie: Nuts & Bolts' (banjo_hand_memcpy); console test 26: 0.1-1.5 % of five threads
+sub_82C09E60 id=827E7A40               # memset, Beautiful Katamari's (banjo_hand_memset)
+sub_829A7B50 id=821FBC70 exact=r1,r3   # Direct3D's state flush, dirty register words (banjo_hand_state_flush)
