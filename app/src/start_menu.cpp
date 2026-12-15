@@ -403,7 +403,8 @@ void StartMenuDialog::LoadWallpaper() {
   // The fill behind it: the art cut to 16:9, averaged down to 32x18 and drawn stretched (a blur, for free).
   const Picture& fill = art;  // (the fade above touched the alpha only)
   const int cw = 32, ch = 18, crop_h = std::min(h, w * 9 / 16), top = (h - crop_h) / 2;
-  std::vector<uint8_t> small(size_t(cw) * ch * 4);
+  // tasm-nx (2026-12-15): not "small", a macro of the Windows headers (rpcndr.h) in the PC build
+  std::vector<uint8_t> cells(size_t(cw) * ch * 4);
   for (int y = 0; y < ch; ++y)
     for (int x = 0; x < cw; ++x) {
       const int x0 = x * w / cw, x1 = std::max(x0 + 1, (x + 1) * w / cw);
@@ -414,10 +415,10 @@ void StartMenuDialog::LoadWallpaper() {
           for (int c = 0; c < 3; ++c)
             sum[c] += fill.rgba[(size_t(sy) * w + sx) * 4 + c];
       for (int c = 0; c < 3; ++c)
-        small[(size_t(y) * cw + x) * 4 + c] = uint8_t(sum[c] / std::max(1u, n));
-      small[(size_t(y) * cw + x) * 4 + 3] = 255;
+        cells[(size_t(y) * cw + x) * 4 + c] = uint8_t(sum[c] / std::max(1u, n));
+      cells[(size_t(y) * cw + x) * 4 + 3] = 255;
     }
-  fill_ = drawer->CreateTexture(cw, ch, rex::ui::ImmediateTextureFilter::kLinear, false, small.data());
+  fill_ = drawer->CreateTexture(cw, ch, rex::ui::ImmediateTextureFilter::kLinear, false, cells.data());
   // The Settings' background (board E): nxebg, the web over the buildings (1920x1080), halved.
   Picture web = LoadNxeartPicture(root_, cache.string(), "nxebg.jpg");
   if (!web.empty()) {
@@ -558,7 +559,7 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
   ImDrawList* back = ImGui::GetBackgroundDrawList();
   DrawBack(look, back, w, h, state_ == State::kMenu && settings_->WantsFrame());
   ImFont* font = look.font ? look.font : ImGui::GetFont();
-  ImFont* small = look.text_font;
+  ImFont* small_font = look.text_font;
   const float px = look.size;
 
   if (state_ == State::kLoading) {
@@ -631,8 +632,8 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
     {
       const float cx = 984.0f * s;
       const char* port = "RECOMPILED SWITCH PORT";
-      const float pw = SpacedWidth(small, 13.0f * s, port, 0.28f);
-      SpacedText(dl, small, 13.0f * s, {cx - pw * 0.5f, 60.0f * s}, pink, port, 0.28f);
+      const float pw = SpacedWidth(small_font, 13.0f * s, port, 0.28f);
+      SpacedText(dl, small_font, 13.0f * s, {cx - pw * 0.5f, 60.0f * s}, pink, port, 0.28f);
       ImFont* tf = look.title_font ? look.title_font : font;
       const float ts = 56.0f * s, line = ts * 1.05f;
       float y = 86.0f * s;
@@ -680,8 +681,8 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
       else if (off)
         std::snprintf(note, sizeof(note), "%s", Tr2(look, kFilesMissing));
       if (note[0]) {
-        const float ns = 12.0f * s, nw = small->CalcTextSizeA(ns, FLT_MAX, 0.0f, note).x;
-        dl->AddText(small, ns, {b.x - 20.0f * s - nw, a.y + (62.0f * s - ns) * 0.5f},
+        const float ns = 12.0f * s, nw = small_font->CalcTextSizeA(ns, FLT_MAX, 0.0f, note).x;
+        dl->AddText(small_font, ns, {b.x - 20.0f * s - nw, a.y + (62.0f * s - ns) * 0.5f},
                     on ? Rgba(0x4b, 0x55, 0x63) : Rgba(0xc3, 0xcf, 0xe4, 0.85f), note);
       }
     }
@@ -710,7 +711,7 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
         const FileGroup& other = files_.data.other_size ? files_.data : files_.video;
         note = std::string(Tr(look, kHelpOther)) + "\n" + other.first_other;
       }
-      const float note_h = note.empty() ? 0.0f : small->CalcTextSizeA(12.0f * s, FLT_MAX, inner, note.c_str()).y;
+      const float note_h = note.empty() ? 0.0f : small_font->CalcTextSizeA(12.0f * s, FLT_MAX, inner, note.c_str()).y;
       const int rows = (int(dlc_.size()) + 1) / 2;
       const float height = pad + 26.0f * s + (note.empty() ? 0.0f : 10.0f * s + note_h) + 10.0f * s + 1.0f + 10.0f * s +
                            11.0f * s * 1.3f + 10.0f * s + rows * 16.0f * s + std::max(0, rows - 1) * 6.0f * s + pad;
@@ -723,18 +724,18 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
       const float bs = 17.0f * s;
       dl->AddText(font, bs, {bx + box + 12.0f * s, y + (box - bs) * 0.5f}, white, Tr2(look, kBaseGame));
       const char* state = !base ? Tr2(look, kNotFound) : files_.image.empty() ? Tr2(look, kReadyFiles) : Tr2(look, kReadyIso);
-      const float ss = 13.0f * s, sw = small->CalcTextSizeA(ss, FLT_MAX, 0.0f, state).x;
-      dl->AddText(small, ss, {x + width - pad - sw, y + (box - ss) * 0.5f}, base ? white : yellow, state);
+      const float ss = 13.0f * s, sw = small_font->CalcTextSizeA(ss, FLT_MAX, 0.0f, state).x;
+      dl->AddText(small_font, ss, {x + width - pad - sw, y + (box - ss) * 0.5f}, base ? white : yellow, state);
       y += box;
       if (!note.empty()) {
         y += 10.0f * s;
-        dl->AddText(small, 12.0f * s, {bx, y}, yellow, note.c_str(), nullptr, inner);
+        dl->AddText(small_font, 12.0f * s, {bx, y}, yellow, note.c_str(), nullptr, inner);
         y += note_h;
       }
       y += 10.0f * s;
       dl->AddLine({bx, y}, {bx + inner, y}, Rgba(255, 255, 255, 0.25f), 1.0f);
       y += 1.0f + 10.0f * s;
-      SpacedText(dl, small, 11.0f * s, {bx, y}, pink, "DLC", 0.18f);
+      SpacedText(dl, small_font, 11.0f * s, {bx, y}, pink, "DLC", 0.18f);
       y += 11.0f * s * 1.3f + 10.0f * s;
       const float col_w = (inner - 12.0f * s) * 0.5f, dbox = 16.0f * s;
       for (size_t i = 0; i < dlc_.size(); ++i) {
@@ -748,7 +749,7 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
         }
         const float ds = 13.0f * s;
         const ImU32 dc = !d.found ? Rgba(255, 255, 255, 0.6f) : (d.other_size || d.unplayable) ? yellow : white;
-        dl->AddText(small, ds, {a.x + dbox + 8.0f * s, a.y + (dbox - ds) * 0.5f}, dc,
+        dl->AddText(small_font, ds, {a.x + dbox + 8.0f * s, a.y + (dbox - ds) * 0.5f}, dc,
                     i < std::size(kDlcShort) ? kDlcShort[i] : d.name);
       }
     }
@@ -756,17 +757,17 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
     // The bottom line: the disclaimer and the build on the left, the buttons on the right.
     {
       const float y = 656.0f * s, fs = 12.0f * s;
-      dl->AddText(small, fs, at(40.0f, 659.0f), soft, Tr2(look, kDisclaimer));
-      dl->AddText(small, fs, at(40.0f, 676.0f), Rgba(0xc3, 0xcf, 0xe4), RexAppBuildShort());
+      dl->AddText(small_font, fs, at(40.0f, 659.0f), soft, Tr2(look, kDisclaimer));
+      dl->AddText(small_font, fs, at(40.0f, 676.0f), Rgba(0xc3, 0xcf, 0xe4), RexAppBuildShort());
       float rx = 1240.0f * s;
       const char* accept_glyph = io.ConfigNavSwapGamepadButtons ? "A" : "B";  // the button ImGui takes as accept
       const struct { const char* glyph; Text2 label; } keys[] = {{"-", kCheckFiles}, {accept_glyph, kSelect}};
       for (const auto& k : keys) {
         const float ts = 13.0f * s, g = 24.0f * s;
         const char* label = Tr2(look, k.label);
-        const float lw = small->CalcTextSizeA(ts, FLT_MAX, 0.0f, label).x;
+        const float lw = small_font->CalcTextSizeA(ts, FLT_MAX, 0.0f, label).x;
         const float cy = y + 20.0f * s;
-        dl->AddText(small, ts, {rx - lw, cy - ts * 0.55f}, soft, label);
+        dl->AddText(small_font, ts, {rx - lw, cy - ts * 0.55f}, soft, label);
         const float gx = rx - lw - 8.0f * s - g;
         dl->AddCircleFilled({gx + g * 0.5f, cy}, g * 0.5f, white);
         const float gs = 12.0f * s;

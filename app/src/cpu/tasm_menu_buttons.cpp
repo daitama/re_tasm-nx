@@ -24,10 +24,13 @@
 #include <unordered_set>
 
 #include <rex/cvar.h>
+#include <rex/platform.h>  // REX_PLATFORM_SWITCH (tasm-nx, 2026-12-15)
 #include <rex/logging.h>
 
+#if REX_PLATFORM_SWITCH
 REXCVAR_DECLARE(bool, input_xbox_layout);     // sdk/src/input/switch/switch_input_driver.cpp
 REXCVAR_DECLARE(bool, input_nintendo_menus);  // sdk/src/ui/window_switch.cpp (the port's own menus there)
+#endif
 REXCVAR_DEFINE_STRING(tasm_menu_swap_inputs, "16:18,17:16,18:16", "TASM",
                       "Diagnostics: the menu inputs (below 44) read in place of others for the Nintendo menu buttons, "
                       "as input:read_instead");
@@ -73,7 +76,11 @@ const Map &Inputs() {
 }  // namespace
 
 extern "C" uint32_t TasmMenuInput(uint32_t input) {
+#if REX_PLATFORM_SWITCH
   if (input >= 44 || !REXCVAR_GET(input_nintendo_menus) || !REXCVAR_GET(input_xbox_layout)) return input;
+#else  // tasm-nx (2026-12-15): the PC build has neither key (both live in the Switch's input and window code)
+  return input;
+#endif
   return Inputs().to[input];
 }
 

@@ -47,6 +47,9 @@ std::string OverlayDiag();  // port 436 (Theft4-NX's U21): overlay/overlay_drawe
 
 #include <rex/system/flags.h>              // rex::system::EffectiveLanguage
 #include <rex/system/util/xdbf_utils.h>    // the game's own languages (its XDBF)  // blur-nx (2026-11-18): Dear ImGui's misc/fonts, embedded by CMake (app/CMakeLists.txt)
+#if defined(_WIN32)  // tasm-nx (2026-12-15): the Windows headers (rpcndr.h) define "small" as char; the PC build
+#undef small
+#endif
 
 #if REX_PLATFORM_SWITCH
 #include <rex/input/switch/switch_input_driver.h>  // rex::input::nx::RebuildButtonMaps
@@ -1572,8 +1575,13 @@ std::string AchDate(uint64_t filetime) {
     return {};
   const std::time_t t = std::time_t(filetime / 10000000ULL - 11644473600ULL);
   std::tm tm{};
+#if defined(_WIN32)  // tasm-nx (2026-12-15): the PC build (MSVC's CRT has gmtime_s, arguments swapped)
+  if (gmtime_s(&tm, &t) != 0)
+    return {};
+#else
   if (!gmtime_r(&t, &tm))
     return {};
+#endif
   char out[16];
   std::strftime(out, sizeof(out), "%Y-%m-%d", &tm);
   return out;
