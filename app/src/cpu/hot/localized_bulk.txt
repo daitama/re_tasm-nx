@@ -23,7 +23,7 @@
 829EF678 65 console samples, 276 instructions, 2 direct callees
 829DB2A0 64 console samples, 1840 instructions, 10 direct callees
 82738AC0 59 console samples, 392 instructions, 0 direct callees
-82721B60 58 console samples, 50 instructions, 2 direct callees
+# 82721B60 58 console samples, 50 instructions, 2 direct callees -- out (2026-12-16): the Ryujinx guard run (guard4) found its stores before the stop differ 3 passes in a row (a guest stack byte 0x70 against 0x00)
 82AF0888 58 console samples, 42 instructions, 0 direct callees
 828734D8 52 console samples, 94 instructions, 0 direct callees
 82AB6B48 46 console samples, 334 instructions, 0 direct callees
@@ -159,7 +159,7 @@
 828073E8 2 console samples, 286 instructions, 2 direct callees
 827F81A0 2 console samples, 186 instructions, 1 direct callees
 82816AC8 2 console samples, 430 instructions, 15 direct callees
-82985FE0 2 console samples, 180 instructions, 0 direct callees
+# 82985FE0 2 console samples, 180 instructions, 0 direct callees -- out (2026-12-16): the Ryujinx guard run (guard4) found r10 differ 3 passes in a row
 82855ED0 2 console samples, 582 instructions, 13 direct callees
 828B0A18 2 console samples, 46 instructions, 2 direct callees
 8297F8E0 2 console samples, 382 instructions, 0 direct callees
