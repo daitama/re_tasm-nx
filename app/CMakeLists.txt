@@ -303,6 +303,12 @@ option(RENUT_SILENT_STORES "Stores that mostly change nothing: compared first (e
 if(NOT RENUT_SILENT_STORES)
     add_compile_definitions(REX_SILENT_STORES_OFF)
 endif()
+#   - RENUT_PREFETCH_PEEK_ZERO (tasm-nx, 2026-12-16): an emulator build (Ryujinx ends the program at a look-ahead's fault): every
+#     guess reads as 0, the code keeps its shape (the PGO training build, out/build_pgo_gen.bat, and the guard build).
+option(RENUT_PREFETCH_PEEK_ZERO "The prefetch rules' look-ahead reads give 0 (an emulator run; same code shape)" OFF)
+if(RENUT_PREFETCH_PEEK_ZERO)
+    add_compile_definitions(REX_PF_PEEK_ZERO)
+endif()
 option(RENUT_PREFETCH_AHEAD_L2 "RENUT_PREFETCH_AHEAD's lines into the L2 cache only" OFF)
 if(RENUT_PREFETCH_AHEAD_L2)
     add_compile_definitions(RENUT_PREFETCH_AHEAD_L2)

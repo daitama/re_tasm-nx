@@ -109,9 +109,16 @@ template <class... O>
 [[gnu::always_inline]] static inline u32 rex_pf_peek_(const uint8_t* base, u32 ea) {
 #if defined(__SWITCH__) && defined(__aarch64__) && !defined(RENUT_MISS_CENSUS)
   u32 v;
+#if defined(REX_PF_PEEK_ZERO)
+  // tasm-nx (2026-12-16): an emulator build (Ryujinx hands no fault to the program: a guess at guest DFE00000 ended a PGO
+  // training run). Every guess reads as 0, through one asm statement with the same operands, so the code has the same shape
+  // as the console's (the PGO profile's checksums match the release build's).
+  __asm__("mov %w0, wzr // %1" : "=r"(v) : "m"(*(const u32*)REX_RAW_ADDR(ea)));
+#else
   __asm__("1:\\tldr %w0, %1\\n\\t.pushsection rex_spec_load, \\"a\\", %%progbits\\n\\t.balign 4\\n\\t.word 1b - .\\n\\t.popsection"
           : "=r"(v)
           : "m"(*(const u32*)REX_RAW_ADDR(ea)));
+#endif
   return __builtin_bswap32(v);
 #elif defined(REX_PF_PEEK_PLAIN)  // the test's
   return __builtin_bswap32(*(const volatile u32*)REX_RAW_ADDR(ea));
