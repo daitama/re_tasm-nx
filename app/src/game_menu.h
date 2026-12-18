@@ -20,6 +20,7 @@
 #include <atomic>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -40,6 +41,7 @@ class AchievementManager;
 namespace ui {
 class AchievementIconCache;
 class ImmediateDrawer;
+class ImmediateTexture;
 }  // namespace ui
 }  // namespace rex
 
@@ -66,7 +68,8 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
     tab_ = tab == 1 ? kAchievements : tab == 2 ? kP1 : kSettings;
   }
   void DiagOpenCategory(int c) {  // 0-3: a category of Settings; 4: Achievements
-    if (c == 4) tab_ = 1; else cat_ = c < 0 || c > 3 ? 0 : c;
+    // tasm-nx (2026-12-18): the board's pages (Graphics with Performance, Controls, Interface, Achievements)
+    page_ = c == 4 ? 3 : c == 3 ? 2 : c == 2 ? 1 : 0;
   }  // tasm-nx: tasm_diag_open_settings
   bool WantsFrame() const override { return state_ != State::kClosed; }
 
@@ -92,6 +95,20 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
     bool dirty = false;
     bool per_mode = false;   // tasm-nx (2026-12-14): a value per mode (tasm_mode_profile.h); dirty: handheld's
     bool dirty_dk = false;   // the docked value changed
+    // tasm-nx (2026-12-18, the user's menu design): a row of each profile's own key (key handheld's, key_dk docked's),
+    // each profile's choice in pair; value shows the edited profile's. Written to its key when the menu closes.
+    std::string key_dk;
+    int pair[2] = {-1, -1};
+    // Shown only while the row show_key (a pair row) has the choice raw show_raw in the edited profile (Resolution:
+    // Dynamic shows the lowest and highest, Static the fixed size); drawn indented under it.
+    std::string show_key, show_raw;
+    bool preset = false;  // the Preset row (Default, Xbox 360, Custom): each profile's, from its rows' values
+  };
+  // tasm-nx (2026-12-18): a page's entry: a section's head or a row.
+  struct Entry {
+    int head = -1;          // a section's head (MenuText2), or
+    Setting* row = nullptr;
+    size_t index = 0;       // a button mapping row's place in kXboxButtons
   };
 
  protected:
@@ -118,6 +135,22 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   void DrawAchievements();
   void DrawFooter(float height);
   void DrawPanel(ImGuiIO& io);  // tasm-nx (2026-12-14): board E's in-game panel (right side, the game behind)
+  // tasm-nx (2026-12-18, the user's menu design): a page's list, its section heads between the rows. Pages: 0 Graphics
+  // (the Preset, Resolution, Image, City, Both modes), 1 Controls (with player 1's button mapping), 2 Interface; the
+  // in-game panel's Settings tab is 0 and 2 together (with_ui).
+  std::vector<Entry> PageEntries(int page, bool with_ui);
+  bool Shown(const Setting& s);
+  Setting* Row(const std::string& key);
+  std::string RowRaw(Setting& s, bool docked);
+  void SetRowRaw(Setting& s, bool docked, const std::string& raw);
+  int PresetOf(bool docked);
+  void RefreshPreset();
+  void KeepCustomPreset(bool docked);
+  void ResetRow(Setting& s);  // X: the row's default (the Preset row: Default)
+  void UsePreset(int preset);  // the edited profile's rows set to Default (0), Xbox 360 (1) or its kept Custom set (2)
+  void SyncFaceDefaults();     // the face buttons' defaults after the Xbox button layout changed
+  int page_ = 0;              // DrawFull's page (0-3)
+  bool custom_dirty_[2] = {false, false};
   int panel_first_ = 0;
   bool prof_docked_ = false;     // the profile the menu edits (tasm-nx 2026-12-14)
   void SetProfile(bool docked);  // the per-mode rows show that mode's values
@@ -148,7 +181,13 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
     uint32_t id = 0, score = 0;
     uint64_t unlocked = 0;  // its FILETIME; 0: locked
     std::string label, description, locked_description;
+    uint32_t image_id = 0;  // tasm-nx (2026-12-18): its icon in the game's data (0: from the cache's file)
   };
+  // tasm-nx (2026-12-18): the achievements' own icons, for both menus: the game's data while it runs, else
+  // cache/achievement_icons/<id>.png (kept on the player's card by KeepAchievementCache).
+  rex::ui::ImmediateTexture* AchIcon(const AchRow& r);
+  std::map<uint32_t, std::unique_ptr<rex::ui::ImmediateTexture>> ach_icons_;
+  bool ach_icons_written_ = false;
   std::filesystem::path AchievementCacheFile() const;
   void WriteAchievementCache(rex::system::AchievementManager* manager);
   const std::vector<AchRow>& AchievementRows();

@@ -646,6 +646,38 @@ REXCVAR_DEFINE_BOOL(asura_renut_scale_without_composite_list, false, "Banjo/Renu
                     "(menus included). false: such a game draws at the display scale, as before. Read at start")
     .lifecycle(::rex::cvar::Lifecycle::kInitOnly);
 
+// tasm-nx (2026-12-18, the user: the dynamic range's ends in the game menu, "Langsung berlaku"): one mode's steps
+// from its range (low and high already rounded to a multiple of 9): the ends and banjo_renut_dynamic_steps heights
+// between them on the mode's grid (deko3d; the ends alone elsewhere). False when it is no range (low >= high): the
+// mode keeps its fixed height. Made at the first latch and, on deko3d, again whenever the range changes.
+bool BuildDynamicSteps(int m, int32_t low, int32_t high) {
+  const bool docked_mode = m == 1;
+  if (low >= high)
+    return false;
+  int n = 0;
+  g_dynamic_steps[m][n++] = low;
+#if defined(PLUME_DEKO3D)
+  const int between = DynamicSteps();
+  const int32_t grid = DynamicStepLines(docked_mode);  // sasrt-nx (2026-11-09): each mode's grid, 36 before
+  for (int i = 1; i <= between && n < kMaxDynamicSteps - 1; ++i) {
+    const int32_t h = (low + (high - low) * i / (between + 1) + grid / 2) / grid * grid;
+    if (h > g_dynamic_steps[m][n - 1] && h < high)
+      g_dynamic_steps[m][n++] = h;
+  }
+#endif
+  g_dynamic_steps[m][n++] = high;
+  g_dynamic_count[m] = n;
+  std::string list;
+  for (int i = 0; i < n; ++i)
+    list += fmt::format("{}{}", i ? " " : "", g_dynamic_steps[m][i]);
+  RGPU_INFO("[renut] dynamic resolution, {} mode: 3D at {} lines, by the GPU's time a frame against {} ms "
+            "(banjo_renut_dynamic_resolution_{}: {}){}",
+            docked_mode ? "docked" : "handheld", list, DynamicGpuMs(), docked_mode ? "docked" : "handheld",
+            DynamicModeOn(docked_mode) ? "on" : "off",
+            DynamicTestSeconds() > 0 ? fmt::format("; test: a step every {} s", DynamicTestSeconds()) : std::string());
+  return true;
+}
+
 void LatchResolutionScaleLocked() {
   // Port 458 (2026-11-30; the cache-key audit): options the game menu changes while the game runs (the anisotropy, the
   // post-process precision): the surface memo's and the texture slots' kept answers (a target's format, a sampler
@@ -750,32 +782,7 @@ void LatchResolutionScaleLocked() {
           }
           if (on_now)
             (docked_mode ? dh : hh) = low == 720 ? high : low;
-          dynamic[m] = true;
-          // banjo-nx (2026-10-28, night_gpu5, banjo_renut_dynamic_steps): the ends and the heights between them, evenly
-          // spaced and rounded to a multiple of 36 (whole host pixels at 320x180 too). Deko3d only: the other back ends'
-          // codes 4 and 6 are fixed factors (the ends alone there).
-          int n = 0;
-          g_dynamic_steps[m][n++] = low;
-#if defined(PLUME_DEKO3D)
-          const int between = DynamicSteps();
-          const int32_t grid = DynamicStepLines(docked_mode);  // sasrt-nx (2026-11-09): each mode's grid, 36 before
-          for (int i = 1; i <= between && n < kMaxDynamicSteps - 1; ++i) {
-            const int32_t h = (low + (high - low) * i / (between + 1) + grid / 2) / grid * grid;
-            if (h > g_dynamic_steps[m][n - 1] && h < high)
-              g_dynamic_steps[m][n++] = h;
-          }
-#endif
-          g_dynamic_steps[m][n++] = high;
-          g_dynamic_count[m] = n;
-          std::string list;
-          for (int i = 0; i < n; ++i)
-            list += fmt::format("{}{}", i ? " " : "", g_dynamic_steps[m][i]);
-          RGPU_INFO("[renut] dynamic resolution, {} mode: 3D at {} lines, by the GPU's time a frame against {} ms "
-                    "({} now: banjo_renut_dynamic_resolution_{}){}",
-                    docked_mode ? "docked" : "handheld", list, DynamicGpuMs(), on_now ? "on" : "off",
-                    docked_mode ? "docked" : "handheld",
-                    DynamicTestSeconds() > 0 ? fmt::format("; test: a step every {} s", DynamicTestSeconds())
-                                             : std::string());
+          dynamic[m] = BuildDynamicSteps(m, low, high);
         }
       }
 #if defined(PLUME_DEKO3D)
@@ -798,22 +805,44 @@ void LatchResolutionScaleLocked() {
     // at its end; 720 is the smaller set, at the 1x code both modes use).
     const int mode = docked ? 1 : 0;
 #if defined(PLUME_DEKO3D)
-    const bool mode_on = heights.dynamic[mode] && DynamicModeOn(docked);  // rr6-nx (2026-11-22): the mode's switch, now
+    // tasm-nx (2026-12-18): each mode's range as set now (the game menu's Lowest / Highest resolution rows): a changed
+    // range is made again and its mode starts again on it (below).
+    static bool range_ok[2] = {heights.dynamic[0], heights.dynamic[1]};
+    static int32_t range_set[2][2] = {{DynamicHeight(false, false), DynamicHeight(false, true)},
+                                      {DynamicHeight(true, false), DynamicHeight(true, true)}};
+    bool range_changed = false;
+    for (int m = 0; m < 2; ++m) {
+      const int32_t lo = DynamicHeight(m == 1, false), hi = DynamicHeight(m == 1, true);
+      if (lo == range_set[m][0] && hi == range_set[m][1])
+        continue;
+      range_set[m][0] = lo;
+      range_set[m][1] = hi;
+      auto round9 = [](int32_t want) { return std::clamp((std::clamp(want, 360, 1080) + 4) / 9 * 9, 360, 1080); };
+      if (m == mode)
+        g_dynamic_active.store(0, std::memory_order_relaxed);  // no frame's choice while its steps are made
+      range_ok[m] = BuildDynamicSteps(m, round9(lo), round9(hi));
+      if (!range_ok[m])
+        RGPU_WARN("[renut] dynamic resolution, {} mode: {} to {} lines is no range: the fixed height",
+                  m ? "docked" : "handheld", lo, hi);
+      range_changed |= m == mode;
+    }
+    const bool mode_on = range_ok[mode] && DynamicModeOn(docked);  // rr6-nx (2026-11-22): the mode's switch, now
 #else
     const bool mode_on = heights.dynamic[mode];
+    const bool range_changed = false;
 #endif
     const int count = mode_on ? g_dynamic_count[mode] : 0;
     static bool dynamic_started = false;
     static bool was_on[2] = {false, false}, seen[2] = {false, false};
     const bool mode_changed = g_dynamic_docked.exchange(docked) != docked;
     const bool switched_on = mode_on && !was_on[mode];
-    if (heights.dynamic[mode] && seen[mode] && mode_on != was_on[mode])
+    if (seen[mode] && mode_on != was_on[mode])
       RGPU_INFO("[renut] dynamic resolution, {} mode: {}", docked ? "docked" : "handheld",
                 mode_on ? "on" : "off: the fixed resolution");
     seen[mode] = true;
     was_on[mode] = mode_on;
     g_dynamic_active.store(count, std::memory_order_relaxed);
-    if ((mode_changed || !dynamic_started || switched_on) && count) {
+    if ((mode_changed || !dynamic_started || switched_on || range_changed) && count) {
       const bool first_start = !dynamic_started;
       dynamic_started = true;
       // the 720 end, or (sasrt-nx, 2026-11-09; port 52) the step nearest below 720 for a range without it

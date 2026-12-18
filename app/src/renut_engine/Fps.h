@@ -8,6 +8,8 @@ REXCVAR_DECLARE(bool, banjo_show_fps);  // profiler.cpp  // renut_engine/FPS.cpp
 #include "imgui.h"
 #include "renut_engine/overlays/app_imgui.h"  // renut-ultimate (port 66)
 #include <chrono>
+#include <cfloat>
+#include <cstdio>
 #include <memory>
 #include <vector>
 #include <string>
@@ -86,36 +88,26 @@ public:
             generatedFps <= 0.5f)
             return;
 
-        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDecoration;
-
-        ImGui::SetNextWindowPos(ImVec2(10.0f, 10.0f), ImGuiCond_Always);
-        ImGui::SetNextWindowBgAlpha(0.55f);
-        ImGui::Begin("##FPSOverlay", nullptr, flags);
-
-        for (auto& counter : fpsManager->counters) {
-            float fps = counter->averageFps;
-            ImVec4 color;
-            if (fps < 30.0f) color = ImVec4(1.0f, 0.15f, 0.15f, 1.0f);
-            else if (fps < 60.0f) color = ImVec4(1.0f, 0.9f, 0.0f, 1.0f);
-            else if (fps <= 70.0f) color = ImVec4(0.2f, 1.0f, 0.2f, 1.0f);
-            else color = ImVec4(0.2f, 0.6f, 1.0f, 1.0f);
-
-            // Port 196 (S4ep1-nx's): "Shown" counts new images on the display; cpu and gpu only where a game hook
-            // sets them.
-            ImGui::TextColored(color, "%.0f FPS", fps);
-            if (cpuMS > 0.0) ImGui::TextColored(color,"cpu: %.1fms", cpuMS);
-            if (gpuMS > 0.0) ImGui::TextColored(color,"gpu: %.1fms", gpuMS);
-        }
-
-        if (hostFps > 0.5f) {
-            ImGui::TextColored(ImVec4(0.65f, 0.4f, 1.0f, 1.0f), "%.0f FPS (host)", hostFps);
-        }
-
-        if (generatedFps > 0.5f) {
-            ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.85f, 1.0f), "%.0f FPS (generated)",
-                               generatedFps);
-        }
-
-        ImGui::End();
+        // tasm-nx (2026-12-18, the user: "buat sederhana saja agar tidak mengganggu pengalaman bermain"): board H's
+        // counter: one small line top left ("29 FPS", " · 59 LSFG" with frame generation), green at 29.5 and up, yellow
+        // at 26, red below, on a light shade. Was a window with each counter, cpu / gpu ms and the host's rate.
+        const float fps = !fpsManager->counters.empty() ? fpsManager->counters.front()->averageFps : hostFps;
+        char text[48];
+        if (generatedFps > 0.5f)
+            std::snprintf(text, sizeof(text), "%.0f FPS \xC2\xB7 %.0f LSFG", double(fps), double(generatedFps));
+        else
+            std::snprintf(text, sizeof(text), "%.0f FPS", double(fps));
+        const float sc = io.DisplaySize.y / 720.0f, size = 12.0f * sc;
+        ImFont* font = ImGui::GetFont();
+        const ImVec2 tz = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+        const ImVec2 a(10.0f * sc, 10.0f * sc), b(a.x + tz.x + 12.0f * sc, a.y + tz.y + 6.0f * sc);
+        ImDrawList* dl = ImGui::GetForegroundDrawList();
+        dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 89), 4.0f * sc);
+        const ImU32 c = fps >= 29.5f ? IM_COL32(0x7e, 0xe2, 0xa0, 255)
+                        : fps >= 26.0f ? IM_COL32(0xff, 0xd2, 0x3f, 255)
+                                       : IM_COL32(0xff, 0x8a, 0x8a, 255);
+        // A bold look: the line drawn twice, a pixel apart.
+        dl->AddText(font, size, {a.x + 6.0f * sc, a.y + 3.0f * sc}, c, text);
+        dl->AddText(font, size, {a.x + 6.0f * sc + 1.0f, a.y + 3.0f * sc}, c, text);
     }
 };

@@ -46,22 +46,18 @@ REXCVAR_DEFINE_BOOL(banjo_renut_dynamic_resolution_docked, true, "Nuts&Bolts/Gra
                     "banjo_renut_dynamic_resolution_handheld does in handheld mode");
 REXCVAR_DEFINE_INT32(banjo_renut_dynamic_handheld_low, 540, "Nuts&Bolts/Graphics",
                      "banjo_renut_dynamic_resolution_handheld: the handheld range's low height (a multiple of 9)")
-    .range(360, 1080)
-    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+    .range(360, 1080);  // tasm-nx (2026-12-18): live (the game menu's rows; surfaces.cpp makes the steps again)
 REXCVAR_DEFINE_INT32(banjo_renut_dynamic_handheld_high, 720, "Nuts&Bolts/Graphics",
                      "banjo_renut_dynamic_resolution_handheld: the handheld range's high height")
-    .range(360, 1080)
-    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+    .range(360, 1080);  // tasm-nx (2026-12-18): live (the game menu's rows; surfaces.cpp makes the steps again)
 REXCVAR_DEFINE_INT32(banjo_renut_dynamic_docked_low, 972, "Nuts&Bolts/Graphics",
                      "banjo_renut_dynamic_resolution_docked: the docked range's low height (972 = 1728x972 by default, "
                      "the user's choice of 2026-11-22; 720 before)")
-    .range(360, 1080)
-    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+    .range(360, 1080);  // tasm-nx (2026-12-18): live (the game menu's rows; surfaces.cpp makes the steps again)
 REXCVAR_DEFINE_INT32(banjo_renut_dynamic_docked_high, 1080, "Nuts&Bolts/Graphics",
                      "banjo_renut_dynamic_resolution_docked: the docked range's high height (a multiple of 9; 1080 is the "
                      "docked display's own size, 900 before night_gpu5)")
-    .range(360, 1080)
-    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+    .range(360, 1080);  // tasm-nx (2026-12-18): live (the game menu's rows; surfaces.cpp makes the steps again)
 REXCVAR_DEFINE_INT32(banjo_renut_dynamic_steps, 4, "Nuts&Bolts/Graphics",
                      "banjo_renut_dynamic_resolution (night_gpu5, the user's request): heights between each range's low "
                      "and high, evenly spaced (multiples of 36: 576 612 648 684 handheld 540-720; 1008 1044 docked "
@@ -280,12 +276,10 @@ bool DynamicModeOn(bool docked) {
                 : REXCVAR_GET(banjo_renut_dynamic_resolution_handheld);
 }
 bool DynamicResolutionOn() { return DynamicModeOn(false) || DynamicModeOn(true); }
-int32_t DynamicHeight(bool docked, bool high) {
-  static const int32_t v[4] = {int32_t(REXCVAR_GET(banjo_renut_dynamic_handheld_low)),
-                               int32_t(REXCVAR_GET(banjo_renut_dynamic_handheld_high)),
-                               int32_t(REXCVAR_GET(banjo_renut_dynamic_docked_low)),
-                               int32_t(REXCVAR_GET(banjo_renut_dynamic_docked_high))};
-  return v[(docked ? 2 : 0) + (high ? 1 : 0)];
+int32_t DynamicHeight(bool docked, bool high) {  // tasm-nx (2026-12-18): as set now (was read once)
+  return docked ? int32_t(high ? REXCVAR_GET(banjo_renut_dynamic_docked_high) : REXCVAR_GET(banjo_renut_dynamic_docked_low))
+                : int32_t(high ? REXCVAR_GET(banjo_renut_dynamic_handheld_high)
+                               : REXCVAR_GET(banjo_renut_dynamic_handheld_low));
 }
 double DynamicUpSeconds() {
   static const double set = double(REXCVAR_GET(banjo_renut_dynamic_up_s));

@@ -28,6 +28,8 @@
 #include <rex/ui/immediate_drawer.h>
 #include <rex/ui/keybinds.h>
 #include <rex/ui/overlay/achievement_icon_cache.h>
+#include <rex/ui/image_decode.h>
+#include <rex/system/util/xdbf_utils.h>
 
 #include "game_menu_fonts.h"
 #include "renut_engine/gpu/banjo_renut_tuning.h"  // port 540: MsaaPerMode / SmaaPerMode
@@ -439,6 +441,132 @@ inline const ThrottleText kThrottleText[blur::kMenuLanguages] = {
     {"右搖桿油門", "向右推右搖桿加速：推到底為全油門，推一半為一半油門。右搖桿不再控制鏡頭；ZR 仍為全油門。"},
 };
 
+// tasm-nx (2026-12-18, the user's menu design, board E): the new rows' and heads' words (the disc's five languages; the
+// others take English).
+enum MenuText2 {
+  M_PRESET, M_P_DEFAULT, M_P_XBOX, M_P_CUSTOM, H_PRESET, M_RESOLUTION, M_DYNAMIC, M_STATIC, H_RESOLUTION, M_LOWEST,
+  H_LOWEST, M_HIGHEST, H_HIGHEST, M_STATICRES, H_STATICRES, M_HEAD_RES, M_HEAD_IMAGE, M_HEAD_CITY, M_HEAD_BOTH,
+  M_HEAD_MAPPING, M_HEAD_UI, M_BOTTOM, M_RIGHT, M_LEFT, M_TOP, M2_COUNT
+};
+const char* const kMenuText2[5][M2_COUNT] = {
+    {"Preset", "Default", "Xbox 360", "Custom",
+     "Default: this port's settings for a steady 30 fps. Xbox 360: the console's own look (720p, every effect on), slower "
+     "here. Changing a row below makes it Custom, and your Custom set is kept when you pick another preset.",
+     "Resolution", "Dynamic", "Static",
+     "Dynamic: the resolution moves between its lowest and highest to keep 30 fps. Static: always one size. Takes effect "
+     "when the menu closes.",
+     "Lowest resolution",
+     "How far Dynamic may go down in busy places. Lower keeps 30 fps more often; higher stays sharper. Always below the "
+     "highest.",
+     "Highest resolution", "The size Dynamic goes back up to when the GPU has room. Always above the lowest.",
+     "Static resolution", "The one size used while Resolution is Static. Lower is smoother in busy places.",
+     "RESOLUTION", "IMAGE", "CITY", "BOTH MODES", "BUTTON MAPPING \xC2\xB7 P1", "INTERFACE", "bottom", "right", "left",
+     "top"},
+    {"Préréglage", "Par défaut", "Xbox 360", "Personnalisé",
+     "Par défaut : les réglages de ce portage pour un 30 i/s stable. Xbox 360 : le rendu de la console (720p, tous les "
+     "effets), plus lent ici. Modifier une ligne ci-dessous passe en Personnalisé, conservé si vous changez de préréglage.",
+     "Résolution", "Dynamique", "Fixe",
+     "Dynamique : la résolution varie entre son minimum et son maximum pour garder 30 i/s. Fixe : toujours la même "
+     "taille. Prend effet à la fermeture du menu.",
+     "Résolution minimale",
+     "Jusqu'où Dynamique peut descendre dans les scènes chargées. Plus bas : 30 i/s plus souvent ; plus haut : plus net. "
+     "Toujours sous le maximum.",
+     "Résolution maximale",
+     "La taille à laquelle Dynamique remonte quand le GPU a de la marge. Toujours au-dessus du minimum.",
+     "Résolution fixe", "La taille unique utilisée quand la résolution est Fixe. Plus bas : plus fluide dans les scènes "
+     "chargées.",
+     "RÉSOLUTION", "IMAGE", "VILLE", "LES DEUX MODES", "ATTRIBUTION DES BOUTONS \xC2\xB7 J1", "INTERFACE", "bas",
+     "droite", "gauche", "haut"},
+    {"Voreinstellung", "Standard", "Xbox 360", "Eigene",
+     "Standard: die Einstellungen dieser Portierung für stabile 30 fps. Xbox 360: das Bild der Konsole (720p, alle "
+     "Effekte), hier langsamer. Eine Änderung unten macht daraus Eigene; sie bleiben erhalten, wenn du eine andere "
+     "Voreinstellung wählst.",
+     "Auflösung", "Dynamisch", "Fest",
+     "Dynamisch: die Auflösung bewegt sich zwischen Minimum und Maximum, um 30 fps zu halten. Fest: immer eine Größe. "
+     "Gilt beim Schließen des Menüs.",
+     "Niedrigste Auflösung",
+     "Wie weit Dynamisch an vollen Orten heruntergehen darf. Niedriger hält öfter 30 fps, höher bleibt schärfer. Immer "
+     "unter dem Maximum.",
+     "Höchste Auflösung", "Die Größe, zu der Dynamisch zurückkehrt, wenn die GPU Luft hat. Immer über dem Minimum.",
+     "Feste Auflösung", "Die eine Größe bei fester Auflösung. Niedriger läuft an vollen Orten flüssiger.",
+     "AUFLÖSUNG", "BILD", "STADT", "BEIDE MODI", "TASTENBELEGUNG \xC2\xB7 S1", "OBERFLÄCHE", "unten", "rechts", "links",
+     "oben"},
+    {"Preimpostazione", "Predefinito", "Xbox 360", "Personalizzato",
+     "Predefinito: le impostazioni di questo port per 30 fps stabili. Xbox 360: l'aspetto della console (720p, tutti gli "
+     "effetti), qui più lento. Cambiare una riga qui sotto passa a Personalizzato, che resta salvato se scegli un'altra "
+     "preimpostazione.",
+     "Risoluzione", "Dinamica", "Fissa",
+     "Dinamica: la risoluzione varia tra minima e massima per mantenere 30 fps. Fissa: sempre la stessa. Si applica alla "
+     "chiusura del menu.",
+     "Risoluzione minima",
+     "Quanto può scendere Dinamica nelle scene affollate. Più bassa: 30 fps più spesso; più alta: più nitida. Sempre "
+     "sotto la massima.",
+     "Risoluzione massima", "La dimensione a cui Dinamica risale quando la GPU ha margine. Sempre sopra la minima.",
+     "Risoluzione fissa", "L'unica dimensione usata con risoluzione Fissa. Più bassa è più fluida nelle scene affollate.",
+     "RISOLUZIONE", "IMMAGINE", "CITTÀ", "ENTRAMBE LE MODALITÀ", "MAPPATURA TASTI \xC2\xB7 G1", "INTERFACCIA", "basso",
+     "destra", "sinistra", "alto"},
+    {"Preajuste", "Predeterminado", "Xbox 360", "Personalizado",
+     "Predeterminado: los ajustes de este port para 30 fps estables. Xbox 360: el aspecto de la consola (720p, todos los "
+     "efectos), aquí más lento. Cambiar una fila de abajo pasa a Personalizado, que se guarda si eliges otro preajuste.",
+     "Resolución", "Dinámica", "Fija",
+     "Dinámica: la resolución varía entre su mínimo y su máximo para mantener 30 fps. Fija: siempre el mismo tamaño. Se "
+     "aplica al cerrar el menú.",
+     "Resolución mínima",
+     "Cuánto puede bajar Dinámica en zonas cargadas. Más baja: 30 fps más a menudo; más alta: más nítida. Siempre por "
+     "debajo de la máxima.",
+     "Resolución máxima", "El tamaño al que Dinámica vuelve cuando la GPU tiene margen. Siempre por encima de la mínima.",
+     "Resolución fija", "El único tamaño usado con resolución Fija. Más baja va más fluida en zonas cargadas.",
+     "RESOLUCIÓN", "IMAGEN", "CIUDAD", "AMBOS MODOS", "ASIGNACIÓN DE BOTONES \xC2\xB7 J1", "INTERFAZ", "abajo",
+     "derecha", "izquierda", "arriba"},
+};
+const char* M2(int id) { return kMenuText2[g_lang >= 0 && g_lang < 5 ? g_lang : 0][id]; }
+
+// The Preset row's rows (each profile's): their values in Default and in Xbox 360 (the row's key: the handheld one).
+constexpr const char* kPresetKey = "#preset";
+struct PresetValue {
+  const char* key;
+  const char* def;
+  const char* xbox;
+};
+const PresetValue kPresetValues[] = {
+    {"banjo_renut_dynamic_resolution_handheld", "true", "false"},
+    {"banjo_renut_dynamic_handheld_low", "432", "432"},
+    {"banjo_renut_dynamic_handheld_high", "720", "720"},
+    {"banjo_renut_render_height_handheld", "720", "720"},
+    {"banjo_renut_upscale_filter", "0", "0"},
+    {"banjo_renut_smaa", "true", "false"},
+    {"tasm_dof", "false", "true"},
+    {"tasm_motion_blur", "false", "true"},
+    {"tasm_ssao", "false", "true"},
+    {"tasm_city_density", "50", "100"},
+    {"tasm_city_detail", "0", "100"},
+    {"tasm_shadow_far_alternate", "true", "false"},
+};
+bool IsPresetKey(const std::string& key) {
+  for (const PresetValue& p : kPresetValues)
+    if (key == p.key)
+      return true;
+  return false;
+}
+// The board's sections: where a key's row goes (the Graphics page's heads, Controls, Interface).
+enum Section { SEC_TOP, SEC_RES, SEC_IMAGE, SEC_CITY, SEC_BOTH, SEC_CONTROLS, SEC_UI };
+int SectionOf(const std::string& key) {
+  if (key == kPresetKey)
+    return SEC_TOP;
+  if (key.rfind("banjo_renut_dynamic", 0) == 0 || key.rfind("banjo_renut_render_height", 0) == 0 ||
+      key == "banjo_renut_upscale_filter")
+    return SEC_RES;
+  if (key == "banjo_renut_smaa" || key == "tasm_dof" || key == "tasm_motion_blur" || key == "tasm_ssao")
+    return SEC_IMAGE;
+  if (key == "tasm_city_density" || key == "tasm_city_detail" || key == "tasm_shadow_far_alternate")
+    return SEC_CITY;
+  if (key.rfind("input_", 0) == 0)
+    return SEC_CONTROLS;
+  if (key == "language" || key.rfind("menu_", 0) == 0)
+    return SEC_UI;
+  return SEC_BOTH;
+}
+
 // A row as two, one per console mode (the keys msaa_level_handheld / _docked, banjo_renut_smaa_handheld / _docked): each
 // its own value, both with the single row's default (the per-mode keys' defaults are the single keys'). Only when the
 // per-mode keys rule (banjo_renut_tuning.cpp: not for a config that sets only the single key, where the single row
@@ -490,27 +618,59 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // tasm-nx (2026-12-08): no 60 fps (the game is a 30 fps one and untested above).
   add(T_FRAMERATE, "frame_cap", false, {Q("30 fps", "30"), Q(Tr(C_OFF), "Off")}, 0,
       "30 fps keeps a steady pace. Off: the game's own pace, as on the Xbox 360.");
-  // tasm-nx (2026-12-18, the user: "Gabung jadi 2 baris"): each mode's resolution as one row, Dynamic (the range
-  // banjo_renut_dynamic_*_low / _high, as set) or a fixed size: the dynamic switch is the row's key, the fixed height its
-  // second (key2; Dynamic leaves it as it is). Was rr6-nx's four rows (a fixed size and a dynamic switch per mode).
-  const auto lines = [](const char *key) { return std::atoi(rex::cvar::GetFlagByName(key).c_str()); };
-  const auto resolution = [&](int label, const char* dyn_key, const char* height_key, std::string help) {
-    if (!rex::cvar::GetFlagInfo(dyn_key) || !rex::cvar::GetFlagInfo(height_key))
-      return;
-    std::vector<Choice> c = {C(Tr(C_DYNAMIC), "true", "true")};
-    for (const char* h : {"540", "576", "612", "648", "684", "720"}) {
-      const int v = std::atoi(h);
-      Choice x = C(std::to_string(v * 16 / 9) + "x" + h, "false", "false");
-      x.raw2 = x.toml2 = h;
-      c.push_back(std::move(x));
-    }
-    add(label, dyn_key, false, std::move(c), 0, std::move(help));
-    s.back().key2 = height_key;
+  // tasm-nx (2026-12-18, the user's menu design): the Preset row first (Default, Xbox 360, Custom: each profile's, from
+  // its rows), then each profile's Resolution (Dynamic or Static) with its own rows under it: Dynamic's lowest and
+  // highest (banjo_renut_dynamic_*_low / _high, live since 2026-12-18), Static's one size. All taken when the menu
+  // closes (the render targets). Was one row per mode with a second key (2026-12-18, "Gabung jadi 2 baris").
+  {
+    Setting x;
+    x.label = M2(M_PRESET);
+    x.key = kPresetKey;
+    x.preset = true;
+    x.choices = {Q(M2(M_P_DEFAULT), "Default"), Q(M2(M_P_XBOX), "Xbox 360"), Q(M2(M_P_CUSTOM), "Custom")};
+    x.default_choice = 0;
+    x.help = M2(H_PRESET);
+    x.always_in_file = false;
+    s.push_back(std::move(x));
+  }
+  const auto size_of = [](int h) {
+    return C(std::to_string(h * 16 / 9) + "x" + std::to_string(h), std::to_string(h), std::to_string(h));
   };
-  resolution(T_RES_HANDHELD, "banjo_renut_dynamic_resolution_handheld", "banjo_renut_render_height_handheld",
-             TrDD(H_RES_HANDHELD, lines("banjo_renut_dynamic_handheld_low"), lines("banjo_renut_dynamic_handheld_high")));
-  resolution(T_RES_DOCKED, "banjo_renut_dynamic_resolution_docked", "banjo_renut_render_height_docked",
-             TrDD(H_RES_DOCKED, lines("banjo_renut_dynamic_docked_low"), lines("banjo_renut_dynamic_docked_high")));
+  const auto pair_row = [&](int label, const char* hh, const char* dk, std::vector<Choice> c, int def, int help,
+                            const char* show_raw) {
+    if (!rex::cvar::GetFlagInfo(hh) || !rex::cvar::GetFlagInfo(dk))
+      return;
+    Setting x;
+    x.label = M2(label);
+    x.key = hh;
+    x.key_dk = dk;
+    x.choices = std::move(c);
+    x.default_choice = def;
+    x.help = M2(help);
+    x.apply_on_close = true;
+    if (show_raw) {
+      x.show_key = "banjo_renut_dynamic_resolution_handheld";
+      x.show_raw = show_raw;
+    }
+    s.push_back(std::move(x));
+  };
+  pair_row(M_RESOLUTION, "banjo_renut_dynamic_resolution_handheld", "banjo_renut_dynamic_resolution_docked",
+           {C(M2(M_DYNAMIC), "true", "true"), C(M2(M_STATIC), "false", "false")}, 0, H_RESOLUTION, nullptr);
+  {
+    std::vector<Choice> low, high, fixed;
+    for (int h : {360, 432, 486, 540, 594, 648})
+      low.push_back(size_of(h));
+    for (int h : {540, 576, 612, 648, 684, 720}) {
+      high.push_back(size_of(h));
+      fixed.push_back(size_of(h));
+    }
+    pair_row(M_LOWEST, "banjo_renut_dynamic_handheld_low", "banjo_renut_dynamic_docked_low", std::move(low), 1,
+             H_LOWEST, "true");  // 768x432
+    pair_row(M_HIGHEST, "banjo_renut_dynamic_handheld_high", "banjo_renut_dynamic_docked_high", std::move(high), 5,
+             H_HIGHEST, "true");  // 1280x720
+    pair_row(M_STATICRES, "banjo_renut_render_height_handheld", "banjo_renut_render_height_docked", std::move(fixed), 5,
+             H_STATICRES, "false");
+  }
   // ssasr-nx (2026-11-28, the user: "could we also add an option in the games config in game menu to adjust the gamma
   // or something like that because it's so bright"): ssasr_brightness (present.cpp), -5 darker to +3 brighter, live.
   // Only where the key is defined (the add above skips it elsewhere).
@@ -554,8 +714,6 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // tasm-nx (2026-12-09, Settings group 1): keys the port already had, now in the menu.
   add(T_ANISO, "banjo_renut_anisotropy_cap", true,  // read once (graphics_options.cpp AnisotropyCap)
       {C(Tr(C_OFF), "1", "1"), C("2x", "2", "2"), C("4x", "4", "4"), C("8x", "8", "8")}, 1, Tr(H_ANISO));
-  add(T_FARSHADOWS, "tasm_shadow_far_alternate", false,
-      {C(Tr(C_ALTERNATE), "true", "true"), C(Tr(C_EVERYFRAME), "false", "false")}, 0, Tr(H_FARSHADOWS));
   add(T_FPS, "banjo_show_fps", false, on_off(), 1, Tr(H_FPS));  // Fps.h follows the key
   // tasm-nx (2026-12-10, the user: "kurangi beban simulasi kota"): tasm_city_density (src/cpu/tasm_city_life.cpp), read
   // when the city's manager is made (an area's load), so no restart.
@@ -566,6 +724,8 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   add(T_CITYDETAIL, "tasm_city_detail", false,
       {C("100 %", "100", "100"), C("Auto", "0", "0"), C("75 %", "75", "75"), C("50 %", "50", "50")}, 1,
       Tr(H_CITYDETAIL));
+  add(T_FARSHADOWS, "tasm_shadow_far_alternate", false,
+      {C(Tr(C_ALTERNATE), "true", "true"), C(Tr(C_EVERYFRAME), "false", "false")}, 0, Tr(H_FARSHADOWS));
   // tasm-nx (2026-12-10, notes 66): the game's own post effect switches (src/cpu/tasm_gpu_test.cpp), at the next frame.
   // tasm-nx (2026-12-18, the user: "Samakan tanda Default"): Off by default, as tasm_switch_defaults.toml has them.
   add(T_DOF, "tasm_dof", false, on_off(), 1, Tr(H_DOF));
@@ -684,19 +844,30 @@ constexpr const char* kResetKey = "#reset";
 const char* XboxButtonName(const XboxButton& b) { return b.label ? b.label : Tr(b.label_id); }
 
 std::vector<Setting> MakeControls(int player) {
-  std::vector<Choice> buttons = {Q(Tr(C_DEFAULT), "")};
+  // tasm-nx (2026-12-18, the user: "button mapping tidak perlu ditunjukan default, langsung ke key bindingnya saja"):
+  // the Switch button itself, never "Default"; the default is the Xbox button layout's (by position or by letter), and a
+  // row on it stays out of the file (so it follows the layout).
+  std::vector<Choice> buttons;
   for (const char* raw : {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "LSTICK", "RSTICK", "UP", "DOWN",
                           "LEFT", "RIGHT", "SL", "SR", "NONE"})
     buttons.push_back(Q(ButtonName(raw), raw));
   std::vector<Setting> s;
+  const bool by_position = rex::cvar::GetFlagByName("input_xbox_layout") == "true";
+  static const int kSide[4] = {M_BOTTOM, M_RIGHT, M_LEFT, M_TOP};  // the Xbox pad's A, B, X, Y
   for (const XboxButton& b : kXboxButtons) {
     Setting x;
-    x.label = std::string("Xbox ") + XboxButtonName(b);
+    const size_t i = size_t(&b - kXboxButtons);
+    x.label = XboxButtonName(b);
+    if (i < 4)
+      x.label += std::string(" (") + M2(kSide[i]) + ")";
     x.key = "input_p" + std::to_string(player + 1) + "_" + b.suffix;
     x.restart = false;
     x.always_in_file = false;
     x.choices = buttons;
     x.default_choice = 0;
+    for (size_t c = 0; c < buttons.size(); ++c)
+      if (buttons[c].raw == (by_position ? b.by_position : b.by_letter))
+        x.default_choice = int(c);
     x.help = TrSD(H_CONTROL, XboxButtonName(b), player + 1);
     s.push_back(std::move(x));
   }
@@ -941,7 +1112,7 @@ void GameMenuDialog::Open() {
 void GameMenuDialog::BeginClose() {
   // The heavy live settings (the resolutions, MSAA) take their last choice now, once.
   for (Setting& s : settings_)
-    if (s.apply_on_close && s.dirty)
+    if (s.apply_on_close && (s.dirty || s.dirty_dk))  // tasm-nx (2026-12-18): a pair row's docked value too
       Apply(s);
   Save();
   state_ = State::kClosing;
@@ -981,13 +1152,24 @@ void GameMenuDialog::LoadValues() {
       controls_[p] = MakeControls(p);
   }
   auto load = [&](Setting& s) {
-    if (s.key == kResetKey)
+    if (s.key == kResetKey || s.preset)
       return;
+    if (!s.key_dk.empty()) {  // tasm-nx (2026-12-18): each profile's own key
+      for (int d = 0; d < 2; ++d)
+        s.pair[d] = FindChoice(s, rex::cvar::GetFlagByName(d ? s.key_dk : s.key));
+      s.value = s.pair[prof_docked_ ? 1 : 0];
+      if (s.value < 0)
+        s.custom = rex::cvar::GetFlagByName(prof_docked_ ? s.key_dk : s.key);
+      s.dirty = s.dirty_dk = false;
+      return;
+    }
     // A * setting keeps what was chosen for the next start; the others show what the game runs with now.
     if (loaded_ && !s.per_mode && (s.restart || s.dirty))
       return;
     const std::string raw = s.per_mode ? tasm::ModeRaw(s.key, prof_docked_) : CurrentRaw(s);
     s.value = FindChoice(s, raw);
+    if (s.value < 0 && raw.empty() && s.key.rfind("input_p", 0) == 0)
+      s.value = s.default_choice;  // tasm-nx (2026-12-18): a button not in the file: the layout's default
     if (s.value < 0)
       s.custom = raw;
     if (!loaded_)
@@ -999,6 +1181,182 @@ void GameMenuDialog::LoadValues() {
     for (Setting& s : player)
       load(s);
   loaded_ = true;
+  RefreshPreset();
+}
+
+// tasm-nx (2026-12-18, the user's menu design): the rows and sections of a page, the rows hidden by their Resolution
+// left out.
+std::vector<GameMenuDialog::Entry> GameMenuDialog::PageEntries(int page, bool with_ui) {
+  std::vector<Entry> v;
+  auto section = [&](int sec, int head) {
+    bool any = false;
+    for (size_t i = 0; i < settings_.size(); ++i) {
+      Setting& x = settings_[i];
+      if (SectionOf(x.key) != sec || !Shown(x))
+        continue;
+      if (!any && head >= 0)
+        v.push_back({head, nullptr, 0});
+      any = true;
+      v.push_back({-1, &x, i});
+    }
+  };
+  if (page == 0) {
+    section(SEC_TOP, -1);
+    section(SEC_RES, M_HEAD_RES);
+    section(SEC_IMAGE, M_HEAD_IMAGE);
+    section(SEC_CITY, M_HEAD_CITY);
+    section(SEC_BOTH, M_HEAD_BOTH);
+    if (with_ui)
+      section(SEC_UI, M_HEAD_UI);
+  } else if (page == 1) {
+    section(SEC_CONTROLS, -1);
+    v.push_back({M_HEAD_MAPPING, nullptr, 0});
+    for (size_t i = 0; i < controls_[0].size(); ++i)
+      v.push_back({-1, &controls_[0][i], i});
+  } else if (page == 2) {
+    section(SEC_UI, -1);
+  }
+  return v;
+}
+
+bool GameMenuDialog::Shown(const Setting& s) {
+  if (s.show_key.empty())
+    return true;
+  const Setting* r = Row(s.show_key);
+  if (!r || r->value < 0 || size_t(r->value) >= r->choices.size())
+    return true;
+  return rex::string::compare_case(r->choices[size_t(r->value)].raw.c_str(), s.show_raw.c_str()) == 0;
+}
+
+GameMenuDialog::Setting* GameMenuDialog::Row(const std::string& key) {
+  for (Setting& s : settings_)
+    if (s.key == key)
+      return &s;
+  return nullptr;
+}
+
+std::string GameMenuDialog::RowRaw(Setting& s, bool docked) {
+  if (s.per_mode)
+    return tasm::ModeRaw(s.key, docked);
+  if (!s.key_dk.empty()) {
+    const int v = s.pair[docked ? 1 : 0];
+    return v >= 0 ? s.choices[size_t(v)].raw : rex::cvar::GetFlagByName(docked ? s.key_dk : s.key);
+  }
+  return CurrentRaw(s);
+}
+
+void GameMenuDialog::SetRowRaw(Setting& s, bool docked, const std::string& raw) {
+  const int v = FindChoice(s, raw);
+  if (v < 0)
+    return;
+  if (s.per_mode) {
+    tasm::ModeSet(s.key, docked, raw);  // the key itself too when it is the console's mode
+    (docked ? s.dirty_dk : s.dirty) = true;
+    s.dirty_dk = true;  // (a handheld change keeps docked's value: tasm_mode_profile.cpp ModeSet)
+  } else if (!s.key_dk.empty()) {
+    s.pair[docked ? 1 : 0] = v;  // its key when the menu closes
+    (docked ? s.dirty_dk : s.dirty) = true;
+  } else {
+    return;
+  }
+  if (docked == prof_docked_)
+    s.value = v;
+}
+
+int GameMenuDialog::PresetOf(bool docked) {
+  bool def = true, xbox = true;
+  for (const PresetValue& p : kPresetValues) {
+    Setting* r = Row(p.key);
+    if (!r)
+      continue;
+    const std::string raw = RowRaw(*r, docked);
+    def = def && rex::string::compare_case(raw.c_str(), p.def) == 0;
+    xbox = xbox && rex::string::compare_case(raw.c_str(), p.xbox) == 0;
+  }
+  return def ? 0 : xbox ? 1 : 2;
+}
+
+void GameMenuDialog::RefreshPreset() {
+  if (Setting* p = Row(kPresetKey))
+    p->value = PresetOf(prof_docked_);
+}
+
+// The profile's values kept as its Custom set (the user: "jika setting custom lalu berpindah ke default maka setting
+// custom tersebut tidak hilang"): each change that leaves Default and Xbox 360 keeps it, so picking Custom again brings
+// it back.
+void GameMenuDialog::KeepCustomPreset(bool docked) {
+  if (PresetOf(docked) != 2)
+    return;
+  std::string text;
+  for (const PresetValue& p : kPresetValues)
+    if (Setting* r = Row(p.key))
+      text += std::string(p.key) + "=" + RowRaw(*r, docked) + ";";
+  rex::cvar::SetFlagByName(docked ? "tasm_custom_docked" : "tasm_custom_handheld", text);
+  custom_dirty_[docked ? 1 : 0] = true;
+}
+
+void GameMenuDialog::UsePreset(int preset) {
+  const bool docked = prof_docked_;
+  const std::string custom = ";" + rex::cvar::GetFlagByName(docked ? "tasm_custom_docked" : "tasm_custom_handheld");
+  for (const PresetValue& p : kPresetValues) {
+    Setting* r = Row(p.key);
+    if (!r)
+      continue;
+    std::string raw = preset == 0 ? p.def : preset == 1 ? p.xbox : "";
+    if (preset == 2) {
+      const std::string tag = ";" + std::string(p.key) + "=";
+      const size_t at = custom.find(tag);
+      if (at == std::string::npos)
+        continue;
+      const size_t from = at + tag.size(), end = custom.find(';', from);
+      raw = custom.substr(from, end == std::string::npos ? std::string::npos : end - from);
+    }
+    if (rex::string::compare_case(RowRaw(*r, docked).c_str(), raw.c_str()) != 0)
+      SetRowRaw(*r, docked, raw);
+  }
+  RefreshPreset();
+}
+
+void GameMenuDialog::ResetRow(Setting& s) {
+  if (s.key == kResetKey)
+    return;
+  if (s.preset) {
+    if (s.value != 0)
+      UsePreset(0);
+    return;
+  }
+  if (s.value == s.default_choice)
+    return;
+  s.value = s.default_choice;
+  if (!s.key_dk.empty())
+    s.pair[prof_docked_ ? 1 : 0] = s.value;
+  MarkDirty(s);
+  if (!s.apply_on_close)
+    Apply(s);
+  if (IsPresetKey(s.key))
+    KeepCustomPreset(prof_docked_);
+  RefreshPreset();
+}
+
+// The face buttons on the old layout's default take the new one's (they stay out of the file, as the layout's).
+void GameMenuDialog::SyncFaceDefaults() {
+  const bool by_position = rex::cvar::GetFlagByName("input_xbox_layout") == "true";
+  for (auto& player : controls_)
+    for (size_t i = 0; i < player.size() && i < std::size(kXboxButtons); ++i) {
+      Setting& b = player[i];
+      const int def = FindChoice(b, by_position ? kXboxButtons[i].by_position : kXboxButtons[i].by_letter);
+      if (def < 0 || def == b.default_choice)
+        continue;
+      if (b.value == b.default_choice) {
+        b.value = def;
+        rex::cvar::SetFlagByName(b.key, "");
+        b.dirty = true;
+      }
+      b.default_choice = def;
+    }
+#if REX_PLATFORM_SWITCH
+  rex::input::nx::RebuildButtonMaps();
+#endif
 }
 
 void GameMenuDialog::Change(Setting& s, int step) {
@@ -1013,32 +1371,76 @@ void GameMenuDialog::Change(Setting& s, int step) {
           }
     return;
   }
+  if (s.preset) {  // tasm-nx (2026-12-18): Default, Xbox 360, Custom (only once a Custom set is kept)
+    const bool has_custom =
+        !rex::cvar::GetFlagByName(prof_docked_ ? "tasm_custom_docked" : "tasm_custom_handheld").empty();
+    int v = s.value < 0 ? 0 : s.value;
+    for (int k = 0; k < 3; ++k) {
+      v = (v + step % 3 + 3) % 3;
+      if (v != 2 || has_custom)
+        break;
+    }
+    if (v != s.value)
+      UsePreset(v);
+    return;
+  }
   const int n = int(s.choices.size());
   if (n == 0)
     return;
-  s.value = s.value < 0 ? (step > 0 ? 0 : n - 1) : (s.value + step % n + n) % n;
+  // tasm-nx (2026-12-18): a Dynamic lowest stays below its highest (and the highest above it): the choices that would
+  // not are skipped.
+  auto fits = [&](int v) {
+    const bool low = s.key.size() > 4 && s.key.compare(s.key.size() - 4, 4, "_low") == 0;
+    const bool high = s.key.size() > 5 && s.key.compare(s.key.size() - 5, 5, "_high") == 0;
+    if (s.key_dk.empty() || (!low && !high))
+      return true;
+    const std::string other_key = low ? s.key.substr(0, s.key.size() - 4) + "_high" : s.key.substr(0, s.key.size() - 5) + "_low";
+    Setting* o = Row(other_key);
+    if (!o)
+      return true;
+    const int mine = std::atoi(s.choices[size_t(v)].raw.c_str());
+    const int other = std::atoi(RowRaw(*o, prof_docked_).c_str());
+    return low ? mine < other : mine > other;
+  };
+  int v = s.value;
+  for (int k = 0; k < n; ++k) {
+    v = v < 0 ? (step > 0 ? 0 : n - 1) : (v + step % n + n) % n;
+    if (fits(v))
+      break;
+  }
+  if (!fits(v) || v == s.value)
+    return;
+  s.value = v;
+  if (!s.key_dk.empty())
+    s.pair[prof_docked_ ? 1 : 0] = v;
   MarkDirty(s);
   if (!s.apply_on_close)
     Apply(s);
+  if (IsPresetKey(s.key))
+    KeepCustomPreset(prof_docked_);
+  RefreshPreset();
 }
 
 void GameMenuDialog::MarkDirty(Setting& s) {
-  if (s.per_mode && prof_docked_)
+  if ((s.per_mode || !s.key_dk.empty()) && prof_docked_)
     s.dirty_dk = true;
   else
     s.dirty = true;
+  if (s.per_mode)  // tasm-nx (2026-12-19): a handheld change keeps docked's value in tasm_docked_profile
+    s.dirty_dk = true;
 }
 
 void GameMenuDialog::SetProfile(bool docked) {
   prof_docked_ = docked;
   for (Setting& s : settings_) {
-    if (!s.per_mode)
+    if (!s.per_mode && s.key_dk.empty())
       continue;
-    const std::string raw = tasm::ModeRaw(s.key, docked);
+    const std::string raw = RowRaw(s, docked);
     s.value = FindChoice(s, raw);
     if (s.value < 0)
       s.custom = raw;
   }
+  RefreshPreset();
 }
 
 void GameMenuDialog::Apply(Setting& s) {
@@ -1047,6 +1449,14 @@ void GameMenuDialog::Apply(Setting& s) {
   if (s.per_mode) {
     if (s.value >= 0)
       tasm::ModeSet(s.key, prof_docked_, s.choices[size_t(s.value)].raw);
+    return;
+  }
+  if (s.preset)
+    return;
+  if (!s.key_dk.empty()) {  // tasm-nx (2026-12-18): both profiles' keys (the renderer takes the console's mode's)
+    for (int d = 0; d < 2; ++d)
+      if (s.pair[d] >= 0 && !rex::cvar::SetFlagByName(d ? s.key_dk : s.key, s.choices[size_t(s.pair[d])].raw))
+        REXLOG_WARN("game menu: {} = {} not taken", d ? s.key_dk : s.key, s.choices[size_t(s.pair[d])].raw);
     return;
   }
   // tasm-nx (2026-12-08): from the start menu the game has not started: the language counts for this start.
@@ -1083,8 +1493,17 @@ void GameMenuDialog::Apply(Setting& s) {
 #endif
     return;
   }
+#if REX_PLATFORM_SWITCH
+  if (s.key.rfind("input_p", 0) == 0 && s.value == s.default_choice) {  // tasm-nx (2026-12-18): the layout's default
+    rex::cvar::SetFlagByName(s.key, "");
+    rex::input::nx::RebuildButtonMaps();
+    return;
+  }
+#endif
   if (!rex::cvar::SetFlagByName(s.key, c.raw))
     REXLOG_WARN("game menu: {} = {} not taken", s.key, c.raw);
+  if (s.key == "input_xbox_layout")
+    SyncFaceDefaults();
   if (!s.key2.empty() && !c.raw2.empty() && !rex::cvar::SetFlagByName(s.key2, c.raw2))  // tasm-nx (2026-12-18)
     REXLOG_WARN("game menu: {} = {} not taken", s.key2, c.raw2);
 #if REX_PLATFORM_SWITCH
@@ -1097,6 +1516,20 @@ void GameMenuDialog::Save() {
   std::vector<FileEdit> edits;
   bool docked_changed = false;
   auto collect = [&](Setting& s) {
+    if (s.preset)
+      return;
+    if (!s.key_dk.empty()) {  // tasm-nx (2026-12-18): each profile's own key
+      for (int d = 0; d < 2; ++d) {
+        if (!(d ? s.dirty_dk : s.dirty) || s.pair[d] < 0)
+          continue;
+        FileEdit e;
+        e.key = d ? s.key_dk : s.key;
+        e.toml = s.choices[size_t(s.pair[d])].toml;
+        edits.push_back(std::move(e));
+      }
+      s.dirty = s.dirty_dk = false;
+      return;
+    }
     if (s.per_mode) {  // tasm-nx (2026-12-14): the key keeps handheld's value; docked's go to tasm_docked_profile
       docked_changed |= s.dirty_dk;
       s.dirty_dk = false;
@@ -1138,6 +1571,15 @@ void GameMenuDialog::Save() {
     FileEdit e;
     e.key = "tasm_docked_profile";
     e.toml = "\"" + tasm::DockedProfileText() + "\"";
+    edits.push_back(std::move(e));
+  }
+  for (int d = 0; d < 2; ++d) {  // tasm-nx (2026-12-18): the kept Custom presets
+    if (!custom_dirty_[d])
+      continue;
+    custom_dirty_[d] = false;
+    FileEdit e;
+    e.key = d ? "tasm_custom_docked" : "tasm_custom_handheld";
+    e.toml = "\"" + rex::cvar::GetFlagByName(e.key) + "\"";
     edits.push_back(std::move(e));
   }
   if (edits.empty())
@@ -1615,18 +2057,6 @@ std::string OneLine(std::string s) {
 
 namespace {
 
-constexpr int kFullCats = 4;
-// The board's categories, by the row's key.
-int CategoryOf(const std::string& key) {
-  if (key == "language" || key == "menu_color" || key == "menu_font" || key == "menu_background_opacity")
-    return 3;
-  if (key.rfind("input_", 0) == 0)
-    return 2;
-  if (key == "banjo_renut_smaa" || key.rfind("tasm_", 0) == 0)
-    return 1;
-  return 0;
-}
-
 ImU32 Col(int r, int g, int b, float a = 1.0f) { return IM_COL32(r, g, b, int(a * 255.0f + 0.5f)); }
 const ImU32 kNavy = IM_COL32(0x0d, 0x1b, 0x3d, 255);
 const ImU32 kGlass = IM_COL32(0x0d, 0x1b, 0x3d, 204);
@@ -1673,6 +2103,29 @@ void GameMenuDialog::KeepAchievementCache() {
     return;  // not loaded yet
   ach_written_ = true;
   WriteAchievementCache(manager);
+  // tasm-nx (2026-12-18, the user: the achievements' icons in both menus): each one's icon kept next to the list
+  // (cache/achievement_icons/<id>.png, from the game's own data: the player's card), once, for the start menu.
+  rex::Runtime* runtime = runtime_ ? runtime_() : nullptr;
+  if (!ach_icons_written_ && runtime && runtime->kernel_state()) {
+    ach_icons_written_ = true;
+    const auto db = runtime->kernel_state()->title_xdbf();
+    const std::filesystem::path dir = config_path_.parent_path() / "cache" / "achievement_icons";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    int kept = 0;
+    for (const auto& a : manager->ListAchievements()) {
+      const std::filesystem::path file = dir / (std::to_string(a.id) + ".png");
+      if (!a.image_id || !db.is_valid() || std::filesystem::exists(file, ec))
+        continue;
+      const auto block = db.GetEntry(rex::system::util::XdbfSection::kImage, static_cast<uint64_t>(a.image_id));
+      if (!block)
+        continue;
+      std::ofstream out(file, std::ios::binary | std::ios::trunc);
+      out.write(reinterpret_cast<const char*>(block.buffer), std::streamsize(block.size));
+      ++kept;
+    }
+    REXLOG_INFO("game menu: {} achievement icon(s) kept for the start menu", kept);
+  }
   if (!ach_listener_) {
     ach_listener_ = true;
     // Each unlock written at once (on the game's thread: a small file), so the next start shows it.
@@ -1699,7 +2152,7 @@ const std::vector<GameMenuDialog::AchRow>& GameMenuDialog::AchievementRows() {
     ach_rows_.clear();
     for (const auto& a : manager->ListAchievements())
       ach_rows_.push_back({a.id, a.gamerscore, manager->IsUnlocked(a.id) ? std::max<uint64_t>(1, manager->GetUnlockTime(a.id)) : 0,
-                           a.label, a.description, a.unachieved_description});
+                           a.label, a.description, a.unachieved_description, a.image_id});
     return ach_rows_;
   }
   if (!ach_cache_read_) {
@@ -1722,8 +2175,10 @@ const std::vector<GameMenuDialog::AchRow>& GameMenuDialog::AchievementRows() {
   return ach_rows_;
 }
 
+namespace {
 // tasm-nx (2026-12-14): the Handheld | Docked bar (board E): the profile edited on the accent, NOW on the console's
-// mode. Returns the half touched (-1 none).
+// mode. Returns the half touched (-1 none). tasm-nx (2026-12-18, the user: "button ZR kecil didocked ketika tab handheld
+// aktif, button ZL kecil ketika tab Docked aktif"): the other half shows the button that goes to it.
 int ProfileBar(ImDrawList* dl, ImFont* font, ImFont* small, ImVec2 a, ImVec2 b, float s, bool edited_docked,
                bool console_docked, ImU32 accent, ImU32 ink, int lang, bool can_touch) {
   dl->AddRectFilled(a, b, Col(0, 0, 0, 0.30f), 6.0f * s);
@@ -1745,17 +2200,103 @@ int ProfileBar(ImDrawList* dl, ImFont* font, ImFont* small, ImVec2 a, ImVec2 b, 
     const bool now = (k == 1) == console_docked;
     const char* tag = FT(lang, F_NOW_TAG);
     const float ts = 9.0f * s, tw = small->CalcTextSizeA(ts, FLT_MAX, 0.0f, tag).x + 0.1f * ts * float(std::strlen(tag));
-    const float total = nz.x + (now ? tw + 18.0f * s : 0.0f);
-    const float x = (ha.x + hb.x - total) * 0.5f, cy = (ha.y + hb.y) * 0.5f;
+    const char* glyph = k ? "ZR" : "ZL";
+    const float gs = 9.0f * s, gw = font->CalcTextSizeA(gs, FLT_MAX, 0.0f, glyph).x + 10.0f * s;
+    const float total = nz.x + (now ? tw + 18.0f * s : 0.0f) + (on ? 0.0f : gw + 8.0f * s);
+    float x = (ha.x + hb.x - total) * 0.5f;
+    const float cy = (ha.y + hb.y) * 0.5f;
+    if (!on && k == 0) {  // ZL before Handheld
+      dl->AddRect({x, cy - 7.0f * s}, {x + gw, cy + 7.0f * s}, kMuted, 7.0f * s, 0, 1.0f);
+      dl->AddText(font, gs, {x + 5.0f * s, cy - gs * 0.6f}, kMuted, glyph);
+      x += gw + 8.0f * s;
+    }
     dl->AddText(font, fs, {x, cy - nz.y * 0.5f}, on ? ink : kMuted, name);
+    float tx = x + nz.x + 8.0f * s;
     if (now) {
-      const ImVec2 ta(x + nz.x + 8.0f * s, cy - 7.0f * s), tb(ta.x + tw + 10.0f * s, cy + 7.0f * s);
+      const ImVec2 ta(tx, cy - 7.0f * s), tb(ta.x + tw + 10.0f * s, cy + 7.0f * s);
       dl->AddRectFilled(ta, tb, on ? Col(255, 255, 255, 0.9f) : Col(0x7e, 0xe2, 0xa0, 0.9f), 3.0f * s);
       Spaced(dl, small, ts, {ta.x + 5.0f * s, cy - ts * 0.6f}, kNavy, tag, 0.1f);
+      tx = tb.x + 8.0f * s;
+    }
+    if (!on && k == 1) {  // ZR after Docked
+      dl->AddRect({tx, cy - 7.0f * s}, {tx + gw, cy + 7.0f * s}, kMuted, 7.0f * s, 0, 1.0f);
+      dl->AddText(font, gs, {tx + 5.0f * s, cy - gs * 0.6f}, kMuted, glyph);
     }
   }
   return touched;
 }
+
+// tasm-nx (2026-12-18, the user: "menu achievement ... menampilkan icon dan syarat unlocknya", "tampilkan Gnya"): an
+// achievement's own icon (dimmed while locked), or a plain square when it has none.
+void DrawAchIcon(ImDrawList* dl, rex::ui::ImmediateTexture* tex, ImVec2 a, ImVec2 b, bool have, ImU32 accent, float s) {
+  if (tex) {
+    dl->AddImage(reinterpret_cast<ImTextureID>(tex), a, b, ImVec2(0, 0), ImVec2(1, 1),
+                 have ? IM_COL32_WHITE : IM_COL32(120, 124, 136, 150));
+  } else {
+    dl->AddRectFilled(a, b, have ? accent : Col(255, 255, 255, 0.10f), 4.0f * s);
+  }
+}
+
+}  // namespace
+
+rex::ui::ImmediateTexture* GameMenuDialog::AchIcon(const AchRow& r) {
+  rex::ui::ImmediateDrawer* immediate = immediate_drawer_ ? immediate_drawer_() : nullptr;
+  if (!immediate)
+    return nullptr;
+  if (Achievements() && r.image_id) {  // in the game: its data
+    if (!icons_) {
+      rex::Runtime* runtime = runtime_ ? runtime_() : nullptr;
+      if (runtime)
+        icons_ = std::make_unique<rex::ui::AchievementIconCache>(immediate, runtime);
+    }
+    if (icons_) {
+      rex::system::AchievementInfo info;
+      info.id = r.id;
+      info.image_id = r.image_id;
+      if (rex::ui::ImmediateTexture* t = icons_->GetIcon(info))
+        return t;
+    }
+  }
+  auto it = ach_icons_.find(r.id);
+  if (it != ach_icons_.end())
+    return it->second.get();
+  std::unique_ptr<rex::ui::ImmediateTexture> tex;
+  std::ifstream in(config_path_.parent_path() / "cache" / "achievement_icons" / (std::to_string(r.id) + ".png"),
+                   std::ios::binary);
+  if (in) {
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    int w = 0, h = 0;
+    std::vector<uint8_t> rgba = rex::ui::DecodeImageRGBA(bytes.data(), bytes.size(), w, h);
+    if (!rgba.empty() && w > 0 && h > 0)
+      tex = immediate->CreateTexture(uint32_t(w), uint32_t(h), rex::ui::ImmediateTextureFilter::kLinear, false,
+                                     rgba.data());
+  }
+  rex::ui::ImmediateTexture* raw = tex.get();
+  ach_icons_.emplace(r.id, std::move(tex));
+  return raw;
+}
+
+namespace {
+// A page's rows, scrolled so the chosen one shows (with its section's head above it when it is the first).
+int FirstShown(const std::vector<GameMenuDialog::Entry>& entries, int chosen_entry, int first, float room, float row_h,
+               float head_h, float gap) {
+  auto height_of = [&](int e) { return (entries[size_t(e)].row ? row_h : head_h) + gap; };
+  first = std::clamp(first, 0, std::max(0, int(entries.size()) - 1));
+  if (chosen_entry < first)
+    first = chosen_entry;
+  if (first > 0 && first == chosen_entry && !entries[size_t(first - 1)].row)
+    first -= 1;
+  for (;;) {
+    float used = 0.0f;
+    for (int e = first; e <= chosen_entry; ++e)
+      used += height_of(e);
+    if (used <= room + gap || first >= chosen_entry)
+      break;
+    ++first;
+  }
+  return first;
+}
+}  // namespace
 
 void GameMenuDialog::DrawFull(ImGuiIO& io) {
   const MenuLook look = GetMenuLook(io);
@@ -1772,30 +2313,31 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
   const bool swap = io.ConfigNavSwapGamepadButtons;
   const ImGuiKey confirm = swap ? ImGuiKey_GamepadFaceRight : ImGuiKey_GamepadFaceDown;
   const ImGuiKey cancel = swap ? ImGuiKey_GamepadFaceDown : ImGuiKey_GamepadFaceRight;
-  static const int kTabs[3] = {kSettings, kP1, kAchievements};
-  int tab_index = tab_ == kP1 ? 1 : tab_ == kAchievements ? 2 : 0;
-  tab_ = kTabs[tab_index];
+  const int lang5 = lang >= 0 && lang < 5 ? lang : 0;
+  auto at_text = [&](AchText id) { return kAchText[lang5][id]; };
 
-  // The rows this view shows: the category's on the Settings tab, player 1's buttons on Controls.
-  std::vector<int> count(kFullCats, 0);
-  for (const Setting& x : settings_)
-    ++count[size_t(CategoryOf(x.key))];
-  if (count[size_t(cat_)] == 0)
-    cat_ = 0;
-  auto view = [&]() {
-    std::vector<Setting*> v;
-    if (tab_ == kSettings) {
-      for (Setting& x : settings_)
-        if (CategoryOf(x.key) == cat_)
-          v.push_back(&x);
-    } else if (tab_ == kP1) {
-      for (Setting& x : controls_[0])
-        v.push_back(&x);
-    }
+  // tasm-nx (2026-12-18, the user's menu design, board E): four pages on L / R: Graphics (with Performance: the Preset
+  // and each profile's rows, ZL / ZR the profile), Controls (player 1's button mapping in it), Interface, Achievements
+  // (ZL / ZR its filter). Was three tabs on ZL / ZR and categories on L / R.
+  page_ = std::clamp(page_, 0, 3);
+  std::vector<Entry> entries;
+  std::vector<int> items;  // the entries that are rows
+  auto make = [&]() {
+    entries = page_ < 3 ? PageEntries(page_, false) : std::vector<Entry>{};
+    items.clear();
+    for (int i = 0; i < int(entries.size()); ++i)
+      if (entries[size_t(i)].row)
+        items.push_back(i);
+  };
+  make();
+  auto shown_achs = [&]() {
+    std::vector<const AchRow*> v;
+    for (const AchRow& r : AchievementRows())
+      if (ach_filter_ == 0 || (ach_filter_ == 1) == (r.unlocked != 0))
+        v.push_back(&r);
     return v;
   };
-  std::vector<Setting*> rows = view();
-  int& sel = tab_ == kSettings ? cat_row_[cat_] : row_[tab_];
+  auto sel = [&]() -> int& { return page_ < 3 ? cat_row_[page_] : row_[kAchievements]; };
 
   // ---- Input ----
   if (state_ == State::kOpen) {
@@ -1804,81 +2346,44 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
       BeginClose();
       return;
     }
-    if (Pressed(ImGuiKey_GamepadL2, ImGuiKey_None, ImGuiKey_None, false))
-      tab_index = (tab_index + 2) % 3;
-    if (Pressed(ImGuiKey_GamepadR2, ImGuiKey_None, ImGuiKey_None, false))
-      tab_index = (tab_index + 1) % 3;
-    bool moved = false;  // a new tab or category: its rows are made again below, no row input this frame
-    if (kTabs[tab_index] != tab_) {
-      tab_ = kTabs[tab_index];
+    const int tab_step = Pressed(ImGuiKey_GamepadL1, ImGuiKey_PageUp, ImGuiKey_None, false)    ? 3
+                         : Pressed(ImGuiKey_GamepadR1, ImGuiKey_PageDown, ImGuiKey_None, false) ? 1
+                                                                                                 : 0;
+    const int z = Pressed(ImGuiKey_GamepadL2, ImGuiKey_None, ImGuiKey_None, false)   ? -1
+                  : Pressed(ImGuiKey_GamepadR2, ImGuiKey_None, ImGuiKey_None, false) ? 1
+                                                                                     : 0;
+    if (tab_step) {
+      page_ = (page_ + tab_step) % 4;
       scroll_to_row_ = true;
-      moved = true;
-    }
-    if (!moved && tab_ == kAchievements) {
-      const int f = Pressed(ImGuiKey_GamepadL1, ImGuiKey_PageUp, ImGuiKey_None, false)   ? 2
-                    : Pressed(ImGuiKey_GamepadR1, ImGuiKey_PageDown, ImGuiKey_None, false) ? 1
-                                                                                            : 0;
-      if (f) {
-        ach_filter_ = (ach_filter_ + f) % 3;
-        row_[kAchievements] = 0;
-        scroll_to_row_ = true;
-        moved = true;
-      } else {
-        const std::vector<AchRow>& all = AchievementRows();
-        int n = 0;
-        for (const AchRow& r : all)
-          n += ach_filter_ == 0 || (ach_filter_ == 1) == (r.unlocked != 0);
-        int& pick = row_[kAchievements];
-        if (n > 0) {
-          const int up = Pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp, ImGuiKey_UpArrow) ? -2 : 0;
-          const int down = Pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown, ImGuiKey_DownArrow) ? 2 : 0;
-          const int left = Pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft, ImGuiKey_LeftArrow) ? -1 : 0;
-          const int right = Pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight, ImGuiKey_RightArrow) ? 1 : 0;
-          const int step = up + down + left + right;
-          if (step)
-            pick = std::clamp(pick + step, 0, n - 1);
-        }
-        moved = true;  // (no rows' input below)
+      make();
+    } else if (z && page_ == 0) {
+      if ((z > 0) != prof_docked_) {
+        SetProfile(z > 0);
+        make();
       }
-    }
-    if (!moved && tab_ == kSettings && Pressed(ImGuiKey_GamepadFaceLeft, ImGuiKey_P, ImGuiKey_None, false))
-      SetProfile(!prof_docked_);  // tasm-nx (2026-12-14): Y, the other mode's profile
-    if (!moved && tab_ == kSettings) {
-      int step = Pressed(ImGuiKey_GamepadL1, ImGuiKey_PageUp, ImGuiKey_None, false)   ? -1
-                 : Pressed(ImGuiKey_GamepadR1, ImGuiKey_PageDown, ImGuiKey_None, false) ? 1
-                                                                                         : 0;
-      if (step) {
-        do
-          cat_ = (cat_ + step + kFullCats) % kFullCats;
-        while (count[size_t(cat_)] == 0);
-        scroll_to_row_ = true;
-        moved = true;
-      }
-    }
-    const int n = tab_ == kAchievements ? RowCount() : int(rows.size());
-    if (n > 0 && !moved) {
-      if (Pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp, ImGuiKey_UpArrow)) {
-        sel = (sel + n - 1) % n;
-        scroll_to_row_ = true;
-      }
-      if (Pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown, ImGuiKey_DownArrow)) {
-        sel = (sel + 1) % n;
-        scroll_to_row_ = true;
-      }
-      sel = std::clamp(sel, 0, n - 1);
-      if (tab_ != kAchievements) {
-        Setting& x = *rows[size_t(sel)];
-        if (Pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft, ImGuiKey_LeftArrow))
-          Change(x, -1);
-        if (Pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight, ImGuiKey_RightArrow) ||
-            Pressed(confirm, ImGuiKey_Enter, ImGuiKey_None, false))
-          Change(x, +1);
-        if (Pressed(ImGuiKey_GamepadFaceUp, ImGuiKey_Delete, ImGuiKey_None, false) && x.key != kResetKey &&
-            x.value != x.default_choice) {
-          x.value = x.default_choice;
-          MarkDirty(x);
-          if (!x.apply_on_close)
-            Apply(x);
+    } else if (z && page_ == 3) {
+      ach_filter_ = (ach_filter_ + z + 3) % 3;
+      row_[kAchievements] = 0;
+      scroll_to_row_ = true;
+    } else {
+      const int n = page_ == 3 ? int(shown_achs().size()) : int(items.size());
+      int& pick = sel();
+      if (n > 0) {
+        if (Pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp, ImGuiKey_UpArrow))
+          pick = (pick + n - 1) % n;
+        if (Pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown, ImGuiKey_DownArrow))
+          pick = (pick + 1) % n;
+        pick = std::clamp(pick, 0, n - 1);
+        if (page_ < 3) {
+          Setting& x = *entries[size_t(items[size_t(pick)])].row;
+          if (Pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft, ImGuiKey_LeftArrow) && x.key != kResetKey)
+            Change(x, -1);
+          if (Pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight, ImGuiKey_RightArrow) ||
+              Pressed(confirm, ImGuiKey_Enter, ImGuiKey_None, false))
+            Change(x, +1);
+          if (Pressed(ImGuiKey_GamepadFaceUp, ImGuiKey_Delete, ImGuiKey_None, false))
+            ResetRow(x);
+          make();  // a Resolution change shows other rows under it
         }
       }
     }
@@ -1904,336 +2409,234 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
       dl->AddRectFilled(a, b, kGlass, r * s);
       dl->AddRect(a, b, kGlassLine, r * s, 0, 1.0f);
     };
+    const char* page_names[4] = {FT(lang, F_CAT_GRAPHICS), FT(lang, F_CAT_CONTROLS), FT(lang, F_CAT_INTERFACE),
+                                 Tr(T_TAB_ACHIEVEMENTS)};
 
-    // ---- The top: the title, the tabs, where it was opened from ----
+    // ---- The top: the title, the four tabs, where it was opened from ----
     {
       const char* title = Tr(T_TAB_SETTINGS);
       const float ts = 28.0f * s;
       dl->AddText(font, ts, {at(40, 0).x, at(0, 54).y - ts * 0.55f}, white, title);
       float x = at(40, 0).x + font->CalcTextSizeA(ts, FLT_MAX, 0.0f, title).x + 20.0f * s;
-      const char* names[3] = {Tr(T_TAB_SETTINGS), FT(lang, F_TAB_CONTROLS), Tr(T_TAB_ACHIEVEMENTS)};
       const float ps = 14.0f * s, pad = 16.0f * s, ph = 36.0f * s;
       float total = 4.0f * s * 2.0f;
-      for (int i = 0; i < 3; ++i)
-        total += small->CalcTextSizeA(ps, FLT_MAX, 0.0f, names[i]).x + 2.0f * pad + (i ? 6.0f * s : 0.0f);
+      for (int i = 0; i < 4; ++i)
+        total += small->CalcTextSizeA(ps, FLT_MAX, 0.0f, page_names[i]).x + 2.0f * pad + (i ? 6.0f * s : 0.0f);
       const ImVec2 ca(x, at(0, 54).y - ph * 0.5f - 4.0f * s), cb(x + total, at(0, 54).y + ph * 0.5f + 4.0f * s);
       dl->AddRectFilled(ca, cb, kGlass, (cb.y - ca.y) * 0.5f);
       dl->AddRect(ca, cb, kGlassLine, (cb.y - ca.y) * 0.5f, 0, 1.0f);
       x += 4.0f * s;
-      for (int i = 0; i < 3; ++i) {
-        const float tw = small->CalcTextSizeA(ps, FLT_MAX, 0.0f, names[i]).x;
+      for (int i = 0; i < 4; ++i) {
+        const float tw = small->CalcTextSizeA(ps, FLT_MAX, 0.0f, page_names[i]).x;
         const ImVec2 a(x, ca.y + 4.0f * s), b(x + tw + 2.0f * pad, cb.y - 4.0f * s);
         ImGui::PushID(100 + i);
-        if (button("##tab", a, b) && tab_ != kTabs[i]) {
-          tab_ = kTabs[i];
+        if (button("##tab", a, b) && page_ != i) {
+          page_ = i;
           scroll_to_row_ = true;
         }
         ImGui::PopID();
-        if (tab_ == kTabs[i])
+        if (page_ == i)
           dl->AddRectFilled(a, b, accent, (b.y - a.y) * 0.5f);
-        dl->AddText(small, ps, {a.x + pad, (a.y + b.y - ps) * 0.5f}, tab_ == kTabs[i] ? accent_text : kSoft, names[i]);
+        dl->AddText(small, ps, {a.x + pad, (a.y + b.y - ps) * 0.5f}, page_ == i ? accent_text : kSoft, page_names[i]);
         x = b.x + 6.0f * s;
       }
       const char* from = FT(lang, F_FROM_START);
       const float fs = 12.0f * s, fw = small->CalcTextSizeA(fs, FLT_MAX, 0.0f, from).x;
       dl->AddText(small, fs, {at(1240, 0).x - fw, at(0, 54).y - fs * 0.55f}, kMuted, from);
     }
-    rows = view();  // the tab may have changed by a touch
-    int& chosen = tab_ == kSettings ? cat_row_[cat_] : row_[tab_];
+    make();  // the page may have changed by a touch
 
-    // ---- The categories (Settings) ----
-    if (tab_ == kSettings) {
-      const FullText names[kFullCats] = {F_CAT_GRAPHICS, F_CAT_PERF, F_CAT_CONTROLS, F_CAT_INTERFACE};
-      float y = 104.0f;
-      for (int c = 0; c < kFullCats; ++c) {
-        if (count[size_t(c)] == 0)
-          continue;
-        const ImVec2 a = at(40, y), b = at(256, y + 48);
-        ImGui::PushID(200 + c);
-        if (button("##cat", a, b) && cat_ != c) {
-          cat_ = c;
-          scroll_to_row_ = true;
-        }
-        ImGui::PopID();
-        const bool on = cat_ == c;
-        if (on) {
-          dl->AddRectFilled({a.x + 4.0f * s, a.y + 4.0f * s}, {b.x + 4.0f * s, b.y + 4.0f * s}, kNavy, 6.0f * s);
-          dl->AddRectFilled(a, b, white, 6.0f * s);
-        } else {
-          glass(a, b, 6.0f);
-        }
-        const float cs = 18.0f * s;
-        dl->AddText(font, cs, {a.x + 16.0f * s, (a.y + b.y - cs) * 0.5f}, on ? on_white : white, FT(lang, names[c]));
-        char num[8];
-        std::snprintf(num, sizeof(num), "%d", count[size_t(c)]);
-        const float ns = 12.0f * s, nw = small->CalcTextSizeA(ns, FLT_MAX, 0.0f, num).x;
-        dl->AddText(small, ns, {b.x - 16.0f * s - nw, (a.y + b.y - ns) * 0.5f},
-                    on ? Col(0x4b, 0x55, 0x63) : kLabelGrey, num);
-        y += 54.0f;
-      }
-    }
-
-    if (tab_ == kAchievements) {
-      // ---- Board E's Achievements: the progress on the left, the cards in two columns ----
+    if (page_ == 3) {
+      // ---- Achievements: the count and gamerscore, the filter, one list (icon, name, how, when, G) ----
       const std::vector<AchRow>& all = AchievementRows();
-      const int lang5 = lang >= 0 && lang < 5 ? lang : 0;
-      auto at_text = [&](AchText id) { return kAchText[lang5][id]; };
       int got = 0, score = 0, score_all = 0;
-      const AchRow* last = nullptr;
       for (const AchRow& r : all) {
         score_all += int(r.score);
         if (r.unlocked) {
           ++got;
           score += int(r.score);
-          if (!last || r.unlocked > last->unlocked)
-            last = &r;
         }
       }
-      // The left panel.
-      const ImVec2 la = at(40, 104), lb = at(340, 644);
-      glass(la, lb, 6.0f);
-      const float lx = la.x + 20.0f * s, lw = lb.x - la.x - 40.0f * s;
-      float y = la.y + 20.0f * s;
-      Spaced(dl, small, 11.0f * s, {lx, y}, kLabelGrey, at_text(A2_PROGRESS), 0.14f);
-      y += 11.0f * s * 1.3f + 14.0f * s;
       {
-        char n[16];
-        std::snprintf(n, sizeof(n), "%d", got);
-        const float bs = 48.0f * s;
-        dl->AddText(font, bs, {lx, y}, white, n);
-        const float nw = font->CalcTextSizeA(bs, FLT_MAX, 0.0f, n).x;
-        char of[64];
+        char line[128], of[64];
         std::snprintf(of, sizeof(of), at_text(A2_OF), int(all.size()));
-        const float os = 16.0f * s;
-        dl->AddText(small, os, {lx + nw + 8.0f * s, y + bs * 0.78f - os}, kMuted, of);
-        y += bs + 14.0f * s;
-      }
-      dl->AddRectFilled({lx, y}, {lx + lw, y + 8.0f * s}, Col(255, 255, 255, 0.18f), 4.0f * s);
-      if (!all.empty() && got > 0)
-        dl->AddRectFilled({lx, y}, {lx + lw * float(got) / float(all.size()), y + 8.0f * s}, accent, 4.0f * s);
-      y += 8.0f * s + 14.0f * s;
-      {
-        const float gs = 13.0f * s;
-        dl->AddText(small, gs, {lx, y}, kMuted, at_text(A2_GAMERSCORE));
-        char g[32];
-        std::snprintf(g, sizeof(g), "%d / %d G", score, score_all);
-        const float gw = font->CalcTextSizeA(gs, FLT_MAX, 0.0f, g).x;
-        dl->AddText(font, gs, {lx + lw - gw, y}, white, g);
-        y += gs * 1.3f + 22.0f * s;
-      }
-      Spaced(dl, small, 11.0f * s, {lx, y}, kLabelGrey, at_text(A2_SHOW), 0.14f);
-      y += 11.0f * s * 1.3f + 14.0f * s;
-      const int counts[3] = {int(all.size()), got, int(all.size()) - got};
-      for (int f = 0; f < 3; ++f) {
-        const ImVec2 a(lx, y), b(lx + lw, y + 44.0f * s);
-        ImGui::PushID(400 + f);
-        if (button("##filter", a, b) && ach_filter_ != f) {
-          ach_filter_ = f;
-          row_[kAchievements] = 0;
-          scroll_to_row_ = true;
+        std::snprintf(line, sizeof(line), "%d %s", got, of);
+        const float ls = 18.0f * s;
+        dl->AddText(font, ls, {at(40, 0).x, at(0, 122).y - ls * 0.5f}, white, line);
+        const float lw = font->CalcTextSizeA(ls, FLT_MAX, 0.0f, line).x;
+        char g[64];
+        std::snprintf(g, sizeof(g), "%s %d / %d G", at_text(A2_GAMERSCORE), score, score_all);
+        const float gs = 14.0f * s;
+        dl->AddText(small, gs, {at(40, 0).x + lw + 20.0f * s, at(0, 122).y - gs * 0.5f}, kMuted, g);
+        // The filter, on the right, between its ZL and ZR.
+        const char* names[3] = {at_text(A2_ALL), at_text(A2_UNLOCKED), at_text(A2_LOCKED)};
+        const int counts[3] = {int(all.size()), got, int(all.size()) - got};
+        const float fs = 13.0f * s, pad = 12.0f * s;
+        char labels[3][64];
+        float total = 0.0f;
+        for (int f = 0; f < 3; ++f) {
+          std::snprintf(labels[f], sizeof(labels[f]), "%s  %d", names[f], counts[f]);
+          total += small->CalcTextSizeA(fs, FLT_MAX, 0.0f, labels[f]).x + 2.0f * pad + 4.0f * s;
         }
-        ImGui::PopID();
-        const bool on = ach_filter_ == f;
-        if (on) {
-          dl->AddRectFilled({a.x + 4.0f * s, a.y + 4.0f * s}, {b.x + 4.0f * s, b.y + 4.0f * s}, kNavy, 10.0f * s);
-          dl->AddRectFilled(a, b, white, 10.0f * s);
-        } else {
-          glass(a, b, 10.0f);
+        const float gw = 26.0f * s;
+        float x = at(1240, 0).x - total - 2.0f * (gw + 6.0f * s);
+        const float cy = at(0, 122).y;
+        auto glyph = [&](const char* t) {
+          dl->AddRect({x, cy - 9.0f * s}, {x + gw, cy + 9.0f * s}, kMuted, 9.0f * s, 0, 1.0f);
+          const ImVec2 tz = font->CalcTextSizeA(10.0f * s, FLT_MAX, 0.0f, t);
+          dl->AddText(font, 10.0f * s, {x + (gw - tz.x) * 0.5f, cy - tz.y * 0.5f}, kMuted, t);
+          x += gw + 6.0f * s;
+        };
+        glyph("ZL");
+        for (int f = 0; f < 3; ++f) {
+          const float tw = small->CalcTextSizeA(fs, FLT_MAX, 0.0f, labels[f]).x;
+          const ImVec2 a(x, cy - 15.0f * s), b(x + tw + 2.0f * pad, cy + 15.0f * s);
+          ImGui::PushID(400 + f);
+          if (button("##filter", a, b) && ach_filter_ != f) {
+            ach_filter_ = f;
+            row_[kAchievements] = 0;
+            scroll_to_row_ = true;
+          }
+          ImGui::PopID();
+          if (ach_filter_ == f)
+            dl->AddRectFilled(a, b, white, 15.0f * s);
+          else
+            dl->AddRect(a, b, kGlassLine, 15.0f * s, 0, 1.0f);
+          dl->AddText(small, fs, {a.x + pad, cy - fs * 0.55f}, ach_filter_ == f ? kInk : kSoft, labels[f]);
+          x = b.x + 4.0f * s;
         }
-        const float fs = 15.0f * s;
-        dl->AddText(font, fs, {a.x + 14.0f * s, (a.y + b.y - fs) * 0.5f}, on ? on_white : white,
-                    at_text(f == 0 ? A2_ALL : f == 1 ? A2_UNLOCKED : A2_LOCKED));
-        char c[8];
-        std::snprintf(c, sizeof(c), "%d", counts[f]);
-        const float cs = 12.0f * s, cw = small->CalcTextSizeA(cs, FLT_MAX, 0.0f, c).x;
-        dl->AddText(small, cs, {b.x - 14.0f * s - cw, (a.y + b.y - cs) * 0.5f},
-                    on ? Col(0x4b, 0x55, 0x63) : kLabelGrey, c);
-        y += 50.0f * s;
+        x += 2.0f * s;
+        glyph("ZR");
       }
-      {
-        // The last one unlocked, in a box at the bottom.
-        std::string text = std::string(at_text(A2_LAST)) + " ";
-        text += last ? last->label + ", " + AchDate(last->unlocked) : at_text(A2_NONE);
-        const float ts = 12.0f * s, tw = lw - 24.0f * s;
-        const float th = small->CalcTextSizeA(ts, FLT_MAX, tw, text.c_str()).y;
-        const ImVec2 a(lx, lb.y - 20.0f * s - th - 20.0f * s), b(lx + lw, lb.y - 20.0f * s);
-        dl->AddRect(a, b, kGlassLine, 8.0f * s, 0, 1.0f);
-        dl->AddText(small, ts, {a.x + 12.0f * s, a.y + 10.0f * s}, kMuted, text.c_str(), nullptr, tw);
-      }
-
-      // The cards.
-      const ImVec2 ga = at(360, 104), gb = at(1240, 644);
+      const ImVec2 ga = at(40, 148), gb = at(1240, 644);
       glass(ga, gb, 6.0f);
-      std::vector<const AchRow*> shown;
-      for (const AchRow& r : all)
-        if (ach_filter_ == 0 || (ach_filter_ == 1) == (r.unlocked != 0))
-          shown.push_back(&r);
+      const std::vector<const AchRow*> shown = shown_achs();
       if (shown.empty()) {
         const char* t = all.empty() ? at_text(A2_PLAY_ONCE) : at_text(A2_NONE);
-        const float ts = 15.0f * s;
-        dl->AddText(small, ts, {ga.x + 24.0f * s, ga.y + 24.0f * s}, kSoft, t, nullptr, gb.x - ga.x - 48.0f * s);
+        dl->AddText(small, 15.0f * s, {ga.x + 24.0f * s, ga.y + 24.0f * s}, kSoft, t, nullptr, gb.x - ga.x - 48.0f * s);
       } else {
         int& pick = row_[kAchievements];
         pick = std::clamp(pick, 0, int(shown.size()) - 1);
-        const int rows_shown = 6;  // (540 - 16 + 8) / 88
-        const int lines = (int(shown.size()) + 1) / 2;
+        const float row_h = 64.0f, gap = 4.0f;
+        const int visible = int((644.0f - 156.0f - 4.0f + gap) / (row_h + gap));  // 7
         int top = ach_first_line_;
-        if (scroll_to_row_ || pick / 2 < top || pick / 2 >= top + rows_shown)
-          top = std::clamp(pick / 2 - rows_shown / 2, 0, std::max(0, lines - rows_shown));
+        if (scroll_to_row_ || pick < top || pick >= top + visible)
+          top = std::clamp(pick - visible / 2, 0, std::max(0, int(shown.size()) - visible));
         ach_first_line_ = top;
         scroll_to_row_ = false;
-        const float cw = (880.0f - 16.0f - 8.0f) * 0.5f;
         dl->PushClipRect(ga, gb, true);
-        for (int i = top * 2; i < std::min(int(shown.size()), (top + rows_shown) * 2); ++i) {
+        for (int i = top; i < std::min(int(shown.size()), top + visible); ++i) {
           const AchRow& r = *shown[size_t(i)];
           const bool on = i == pick, have = r.unlocked != 0;
-          const float cx = 368.0f + float(i % 2) * (cw + 8.0f), cy = 112.0f + float(i / 2 - top) * 88.0f;
-          const ImVec2 a = at(cx, cy), b = at(cx + cw, cy + 80.0f);
+          const float y = 156.0f + float(i - top) * (row_h + gap);
+          const ImVec2 a = at(48, y), b = at(1232, y + row_h);
           ImGui::PushID(500 + i);
-          if (button("##card", a, b))
+          if (button("##ach", a, b))
             pick = i;
           ImGui::PopID();
           if (on)
-            dl->AddRectFilled(a, b, white, 10.0f * s);
+            dl->AddRectFilled(a, b, white, 8.0f * s);
           else if (have)
-            dl->AddRectFilled(a, b, Col(255, 255, 255, 0.06f), 10.0f * s);
-          if (!on)
-            dl->AddRect(a, b, Col(255, 255, 255, have ? 0.14f : 0.10f), 10.0f * s, 0, 1.0f);
-          // The icon: a trophy on the accent when unlocked, a lock when not (the board's).
-          const ImVec2 ia(a.x + 10.0f * s, a.y + 10.0f * s), ib(ia.x + 60.0f * s, ia.y + 60.0f * s);
-          dl->AddRectFilled(ia, ib, have ? accent : Col(255, 255, 255, 0.08f), 8.0f * s);
-          const ImU32 ic = have ? accent_text : on ? Col(0x4b, 0x55, 0x63) : Col(0x8f, 0x9a, 0xb0);
-          const ImVec2 c((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f);
-          const float u = 2.1f * s, lt = 1.8f * s;
-          if (have) {  // cup, handles, stem, base
-            dl->AddBezierCubic({c.x - 4 * u, c.y - 8 * u}, {c.x - 4 * u, c.y + 2 * u}, {c.x + 4 * u, c.y + 2 * u},
-                               {c.x + 4 * u, c.y - 8 * u}, ic, lt);
-            dl->AddLine({c.x - 4 * u, c.y - 8 * u}, {c.x + 4 * u, c.y - 8 * u}, ic, lt);
-            dl->AddBezierQuadratic({c.x - 4 * u, c.y - 6 * u}, {c.x - 8 * u, c.y - 6 * u}, {c.x - 4 * u, c.y - 2 * u},
-                                   ic, lt);
-            dl->AddBezierQuadratic({c.x + 4 * u, c.y - 6 * u}, {c.x + 8 * u, c.y - 6 * u}, {c.x + 4 * u, c.y - 2 * u},
-                                   ic, lt);
-            dl->AddLine({c.x, c.y + 1 * u}, {c.x, c.y + 5 * u}, ic, lt);
-            dl->AddLine({c.x - 3.5f * u, c.y + 8 * u}, {c.x + 3.5f * u, c.y + 8 * u}, ic, lt);
-          } else {  // body and shackle
-            dl->AddRect({c.x - 7 * u, c.y - 1 * u}, {c.x + 7 * u, c.y + 8 * u}, ic, 2 * u, 0, lt);
-            dl->PathArcTo({c.x, c.y - 4 * u}, 4 * u, 3.14159265f, 6.2831853f);
-            dl->PathStroke(ic, 0, lt);
-            dl->AddLine({c.x - 4 * u, c.y - 4 * u}, {c.x - 4 * u, c.y - 1 * u}, ic, lt);
-            dl->AddLine({c.x + 4 * u, c.y - 4 * u}, {c.x + 4 * u, c.y - 1 * u}, ic, lt);
-          }
-          // The score chip, top right.
+            dl->AddRectFilled(a, b, Col(255, 255, 255, 0.05f), 8.0f * s);
+          const ImVec2 ia(a.x + 8.0f * s, a.y + 8.0f * s), ib(ia.x + 48.0f * s, ia.y + 48.0f * s);
+          DrawAchIcon(dl, AchIcon(r), ia, ib, have, accent, s);
+          // The G and when, on the right.
           char sc[16];
-          std::snprintf(sc, sizeof(sc), "%u G", r.score);
-          const float ss = 13.0f * s, sw = font->CalcTextSizeA(ss, FLT_MAX, 0.0f, sc).x;
-          const ImVec2 sa(b.x - 14.0f * s - sw - 16.0f * s, a.y + 12.0f * s), sb(b.x - 14.0f * s, a.y + 12.0f * s + ss + 6.0f * s);
-          if (have)
-            dl->AddRectFilled(sa, sb, accent, 6.0f * s);
-          else
-            dl->AddRect(sa, sb, Col(255, 255, 255, 0.25f), 6.0f * s, 0, 1.0f);
-          dl->AddText(font, ss, {sa.x + 8.0f * s, sa.y + 3.0f * s},
-                      have ? accent_text : on ? Col(0x4b, 0x55, 0x63) : kMuted, sc);
-          // The name, its description, when.
-          const float tx = ib.x + 12.0f * s, tw = sa.x - 8.0f * s - tx;
-          const ImU32 fg = on ? kInk : have ? white : kMuted;
-          auto clip_text = [&](ImFont* f, float size, float ty, ImU32 col, const std::string& text) {
-            dl->PushClipRect({tx, a.y}, {tx + tw, b.y}, true);
-            dl->AddText(f, size, {tx, ty}, col, text.c_str());
-            dl->PopClipRect();
-          };
-          clip_text(font, 15.0f * s, a.y + 13.0f * s, fg, r.label);
-          clip_text(small, 12.0f * s, a.y + 34.0f * s, on ? Col(0x37, 0x41, 0x51) : kMuted,
-                    have ? r.description : r.locked_description);
+          std::snprintf(sc, sizeof(sc), "%uG", r.score);
+          const float ss = 15.0f * s, sw = font->CalcTextSizeA(ss, FLT_MAX, 0.0f, sc).x;
+          dl->AddText(font, ss, {b.x - 16.0f * s - sw, a.y + 12.0f * s},
+                      on ? (have ? on_white : Col(0x4b, 0x55, 0x63)) : have ? white : kMuted, sc);
           char when[96];
           if (have)
             std::snprintf(when, sizeof(when), at_text(A2_UNLOCKED_ON), AchDate(r.unlocked).c_str());
           else
             std::snprintf(when, sizeof(when), "%s", at_text(A2_LOCKED_ONE));
-          clip_text(font, 11.0f * s, a.y + 54.0f * s,
-                    on ? (have ? on_white : Col(0x4b, 0x55, 0x63)) : have ? white : Col(0x8f, 0x9a, 0xb0), when);
+          const float ws = 12.0f * s, ww = small->CalcTextSizeA(ws, FLT_MAX, 0.0f, when).x;
+          dl->AddText(small, ws, {b.x - 16.0f * s - ww, a.y + 36.0f * s}, on ? Col(0x4b, 0x55, 0x63) : kMuted, when);
+          // The name and how it unlocks.
+          const float tx = ib.x + 14.0f * s, tmax = b.x - 32.0f * s - std::max(sw, ww);
+          dl->PushClipRect({tx, a.y}, {tmax, b.y}, true);
+          dl->AddText(font, 16.0f * s, {tx, a.y + 11.0f * s}, on ? kInk : have ? white : Col(255, 255, 255, 0.6f),
+                      r.label.c_str());
+          const std::string& how = have || r.locked_description.empty() ? r.description : r.locked_description;
+          dl->AddText(small, 13.0f * s, {tx, a.y + 34.0f * s}, on ? Col(0x37, 0x41, 0x51) : kMuted, how.c_str());
+          dl->PopClipRect();
         }
         dl->PopClipRect();
       }
-    } else if (!rows.empty()) {
-      chosen = std::clamp(chosen, 0, int(rows.size()) - 1);
-      const bool controls = tab_ == kP1;
-      const bool by_position = rex::cvar::GetFlagByName("input_xbox_layout") == "true";
-      // The text of choice v (-1: the file's own value); a control's first choice names the Switch button.
-      auto value_of = [&](const Setting& x, size_t i, int v) -> std::string {
-        if (x.key == kResetKey)
-          return x.choices[0].label;
-        if (v < 0)
-          return x.custom;
-        if (controls && v == 0) {
-          const XboxButton& xb = kXboxButtons[i < std::size(kXboxButtons) ? i : 0];
-          return TrS(C_DEFAULT_OF, ButtonName(by_position ? xb.by_position : xb.by_letter).c_str());
-        }
-        return x.choices[size_t(v)].label;
-      };
-      // ---- The rows ----
-      const float left = controls ? 40.0f : 276.0f, right = 860.0f;
+    } else if (!items.empty()) {
+      int& pick = sel();
+      pick = std::clamp(pick, 0, int(items.size()) - 1);
+      const int chosen_entry = items[size_t(pick)];
+      // ---- The rows: the Handheld | Docked bar on Graphics, the section heads, the rows ----
+      const float left = 40.0f, right = 860.0f;
       const ImVec2 pa = at(left, 104), pb = at(right, 644);
       glass(pa, pb, 6.0f);
-      const float row_h = 42.0f, gap = 2.0f;
-      // tasm-nx (2026-12-14): Graphics and Performance start with the Handheld | Docked bar.
-      const bool prof_bar = tab_ == kSettings && cat_ <= 1;
-      const float top0 = prof_bar ? 160.0f : 112.0f;
+      const bool prof_bar = page_ == 0;
+      const float top0 = prof_bar ? 160.0f : 112.0f, bottom = 636.0f;
       if (prof_bar) {
         const int k = ProfileBar(dl, font, small, at(left + 8, 112), at(right - 8, 152), s, prof_docked_,
                                  renut::gpu::ConsoleDocked(), accent, accent_text, lang, state_ == State::kOpen);
         if (k >= 0 && (k == 1) != prof_docked_)
           SetProfile(k == 1);
       }
-      const int visible = int((644.0f - 8.0f - top0 + gap) / (row_h + gap));
-      int first = scroll_first_;
-      if (scroll_to_row_ || chosen < first || chosen >= first + visible)
-        first = std::clamp(chosen - visible / 2, 0, std::max(0, int(rows.size()) - visible));
+      const float row_h = 40.0f, head_h = 26.0f, gap = 2.0f;
+      int first = scroll_to_row_ && chosen_entry == items.front() ? 0 : scroll_first_;
+      first = FirstShown(entries, chosen_entry, first, bottom - top0, row_h, head_h, gap);
       scroll_first_ = first;
       scroll_to_row_ = false;
       dl->PushClipRect(pa, pb, true);
-      for (int i = first; i < std::min(int(rows.size()), first + visible); ++i) {
-        Setting& x = *rows[size_t(i)];
-        const float y = top0 + float(i - first) * (row_h + gap);
-        const ImVec2 a = at(left + 8, y), b = at(right - 8, y + row_h);
-        const bool on = i == chosen;
-        const float arrow = 32.0f * s, vw = 148.0f * s;
+      float y = top0;
+      for (int e = first; e < int(entries.size()) && y + 4.0f < bottom; ++e) {
+        const Entry& en = entries[size_t(e)];
+        if (!en.row) {
+          Spaced(dl, small, 11.0f * s, at(left + 16, y + 9), kLabelGrey, M2(en.head), 0.14f);
+          y += head_h + gap;
+          continue;
+        }
+        Setting& x = *en.row;
+        const int item = int(std::find(items.begin(), items.end(), e) - items.begin());
+        const bool on = e == chosen_entry;
+        const float indent = x.show_key.empty() ? 0.0f : 18.0f;
+        const ImVec2 a = at(left + 8 + indent, y), b = at(right - 8, y + row_h);
+        const float arrow = 32.0f * s, vw = 160.0f * s;
         const ImVec2 next_a(b.x - 6.0f * s - arrow, a.y), prev_a(next_a.x - vw - arrow, a.y);
-        ImGui::PushID(300 + i);
+        ImGui::PushID(300 + e);
         if (button("##prev", prev_a, {prev_a.x + arrow, b.y})) {
-          chosen = i;
+          pick = item;
           if (x.key != kResetKey)
             Change(x, -1);
         } else if (button("##next", {prev_a.x + arrow, a.y}, b)) {
-          chosen = i;
+          pick = item;
           Change(x, +1);
         } else if (button("##row", a, {prev_a.x, b.y})) {
           if (on)
             Change(x, +1);
-          chosen = i;
+          pick = item;
         }
         ImGui::PopID();
         if (on)
           dl->AddRectFilled(a, b, white, 8.0f * s);
+        else if (indent > 0.0f)
+          dl->AddRectFilled({a.x - 8.0f * s, a.y + 8.0f * s}, {a.x - 6.0f * s, b.y - 8.0f * s}, kGlassLine);
         const float ls = 15.0f * s;
         const ImU32 fg = on ? kInk : white;
         float lx = a.x + 12.0f * s;
+        dl->PushClipRect(a, {prev_a.x - 4.0f * s, b.y}, true);
         dl->AddText(font, ls, {lx, (a.y + b.y - ls) * 0.5f}, fg, x.label.c_str());
         lx += font->CalcTextSizeA(ls, FLT_MAX, 0.0f, x.label.c_str()).x + 8.0f * s;
-        auto chip = [&](const char* t) {
-          const float cs = 10.0f * s, cw = small->CalcTextSizeA(cs, FLT_MAX, 0.0f, t).x + 0.08f * cs * 10.0f;
+        if (x.restart) {
+          const char* t = FT(lang, F_CHIP_RESTART);
+          const float cs = 10.0f * s, cw = small->CalcTextSizeA(cs, FLT_MAX, 0.0f, t).x + 0.8f * cs;
           const ImVec2 ca(lx, (a.y + b.y) * 0.5f - 9.0f * s), cb(lx + cw + 12.0f * s, (a.y + b.y) * 0.5f + 9.0f * s);
-          if (cb.x < prev_a.x - 4.0f * s) {
-            dl->AddRect(ca, cb, on ? on_white : accent, 4.0f * s, 0, 1.0f);
-            Spaced(dl, small, cs, {ca.x + 6.0f * s, (ca.y + cb.y - cs) * 0.5f}, on ? on_white : white, t, 0.08f);
-          }
-          lx = cb.x + 6.0f * s;
-        };
-        if (x.restart)
-          chip(FT(lang, F_CHIP_RESTART));
-        if (x.key == "tasm_render_rework")
-          chip(FT(lang, F_CHIP_EXP));
+          dl->AddRect(ca, cb, on ? on_white : accent, 4.0f * s, 0, 1.0f);
+          Spaced(dl, small, cs, {ca.x + 6.0f * s, (ca.y + cb.y - cs) * 0.5f}, on ? on_white : white, t, 0.08f);
+        }
+        dl->PopClipRect();
         // The value between its arrows.
-        const std::string value = value_of(x, size_t(i), x.value);
+        const std::string value = x.key == kResetKey ? x.choices[0].label
+                                  : x.value < 0      ? x.custom
+                                                     : x.choices[size_t(x.value)].label;
         const bool changed = x.key != kResetKey && x.value != x.default_choice;
         const float vs = 14.0f * s;
         const float vtw = small->CalcTextSizeA(vs, FLT_MAX, 0.0f, value.c_str()).x;
@@ -2246,50 +2649,48 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
           dl->AddTriangleFilled({lx2, cy}, {lx2 + th * 1.3f, cy - th}, {lx2 + th * 1.3f, cy + th}, ac);
           dl->AddTriangleFilled({rx2, cy}, {rx2 - th * 1.3f, cy - th}, {rx2 - th * 1.3f, cy + th}, ac);
         }
+        y += row_h + gap;
       }
       dl->PopClipRect();
 
       // ---- The help of the chosen row ----
-      const Setting& x = *rows[size_t(chosen)];
+      const Setting& x = *entries[size_t(chosen_entry)].row;
       const ImVec2 ha = at(880, 104), hb = at(1240, 644);
       glass(ha, hb, 6.0f);
       const float hx = ha.x + 20.0f * s, hw = hb.x - ha.x - 40.0f * s;
-      float y = ha.y + 20.0f * s;
-      std::string cat = controls ? FT(lang, F_TAB_CONTROLS)
-                                 : FT(lang, cat_ == 0   ? F_CAT_GRAPHICS
-                                            : cat_ == 1 ? F_CAT_PERF
-                                            : cat_ == 2 ? F_CAT_CONTROLS
-                                                        : F_CAT_INTERFACE);
+      float hy = ha.y + 20.0f * s;
+      std::string cat = page_names[page_];
       for (char& c : cat)
         if (c >= 'a' && c <= 'z')
           c = char(c - 'a' + 'A');
-      Spaced(dl, small, 11.0f * s, {hx, y}, kLabelGrey, cat.c_str(), 0.14f);
-      y += 11.0f * s * 1.3f + 14.0f * s;
+      Spaced(dl, small, 11.0f * s, {hx, hy}, kLabelGrey, cat.c_str(), 0.14f);
+      hy += 11.0f * s * 1.3f + 14.0f * s;
       const float ts = 22.0f * s;
-      dl->AddText(font, ts, {hx, y}, white, x.label.c_str(), nullptr, hw);
-      y += font->CalcTextSizeA(ts, FLT_MAX, hw, x.label.c_str()).y + 14.0f * s;
-      if (x.per_mode) {  // tasm-nx (2026-12-14): which profile this value is for
+      dl->AddText(font, ts, {hx, hy}, white, x.label.c_str(), nullptr, hw);
+      hy += font->CalcTextSizeA(ts, FLT_MAX, hw, x.label.c_str()).y + 14.0f * s;
+      if (x.per_mode || !x.key_dk.empty() || x.preset) {  // which profile this value is for
         const char* pt = FT(lang, prof_docked_ ? F_PROF_DK : F_PROF_HH);
         const float ps = 13.0f * s;
-        dl->AddText(font, ps, {hx, y}, accent == white ? kMuted : Col(0xff, 0xd3, 0x7a), pt, nullptr, hw);
-        y += font->CalcTextSizeA(ps, FLT_MAX, hw, pt).y + 10.0f * s;
+        dl->AddText(font, ps, {hx, hy}, accent == white ? kMuted : Col(0xff, 0xd3, 0x7a), pt, nullptr, hw);
+        hy += font->CalcTextSizeA(ps, FLT_MAX, hw, pt).y + 10.0f * s;
       }
       if (!x.help.empty()) {
         const float bs = 14.0f * s;
-        dl->AddText(small, bs, {hx, y}, kSoft, x.help.c_str(), nullptr, hw);
-        y += small->CalcTextSizeA(bs, FLT_MAX, hw, x.help.c_str()).y + 14.0f * s;
+        dl->AddText(small, bs, {hx, hy}, kSoft, x.help.c_str(), nullptr, hw);
+        hy += small->CalcTextSizeA(bs, FLT_MAX, hw, x.help.c_str()).y + 14.0f * s;
       }
       if (x.key != kResetKey && x.default_choice >= 0 && size_t(x.default_choice) < x.choices.size()) {
         const float ds = 13.0f * s;
         auto pair = [&](FullText name, const std::string& v) {
           const char* n = FT(lang, name);
-          dl->AddText(small, ds, {hx, y}, kMuted, n);
+          dl->AddText(small, ds, {hx, hy}, kMuted, n);
           const float nw = small->CalcTextSizeA(ds, FLT_MAX, 0.0f, n).x + ds * 0.3f;
-          dl->AddText(font, ds, {hx + nw, y}, white, v.c_str(), nullptr, hw - nw);
-          y += font->CalcTextSizeA(ds, FLT_MAX, hw - nw, v.c_str()).y + 6.0f * s;
+          dl->AddText(font, ds, {hx + nw, hy}, white, v.c_str(), nullptr, hw - nw);
+          hy += font->CalcTextSizeA(ds, FLT_MAX, hw - nw, v.c_str()).y + 6.0f * s;
         };
-        pair(F_DEFAULT, value_of(x, size_t(chosen), x.default_choice));
-        pair(F_TAKES, FT(lang, x.restart ? F_RESTART : x.apply_on_close ? F_ON_CLOSE : F_NOW));
+        pair(F_DEFAULT, x.choices[size_t(x.default_choice)].label);
+        if (!x.preset)
+          pair(F_TAKES, FT(lang, x.restart ? F_RESTART : x.apply_on_close ? F_ON_CLOSE : F_NOW));
       }
     }
 
@@ -2309,17 +2710,11 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
         dl->AddText(small, ls, {x, cy - ls * 0.55f}, kSoft, label);
         x += small->CalcTextSizeA(ls, FLT_MAX, 0.0f, label).x + 22.0f * s;
       };
-      if (tab_ != kAchievements)
+      if (page_ != 3)
         key({swap ? "A" : "B"}, FT(lang, F_CHANGE));
       key({swap ? "B" : "A"}, FT(lang, F_BACK));
-      if (tab_ == kSettings)
-        key({"L", "R"}, FT(lang, F_CATEGORY));
-      if (tab_ == kAchievements)
-        key({"L", "R"}, kAchText[lang >= 0 && lang < 5 ? lang : 0][A2_FILTER]);
-      key({"ZL", "ZR"}, FT(lang, F_TAB));
-      if (tab_ == kSettings)
-        key({"Y"}, FT(lang, F_PROFILE));
-      if (tab_ != kAchievements)
+      key({"L", "R"}, FT(lang, F_TAB));
+      if (page_ != 3)
         key({"X"}, FT(lang, F_DEFAULT_KEY));
       const char* build = RexAppBuildShort();
       const float bw = small->CalcTextSizeA(gs, FLT_MAX, 0.0f, build).x;
@@ -2331,9 +2726,10 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
 }
 
 // tasm-nx (2026-12-14): board E's in-game panel. The game stays in view: a light dim, stronger to the right, and a
-// 460-wide navy panel on the right (board coordinates, 1280x720, scaled by the height). Three tabs (L/R): Settings in
-// its categories, Achievements in a short list, Controls (player 1: the game is one player). A changes, B resumes,
-// X puts the row back to its default, + closes.
+// 460-wide navy panel on the right (board coordinates, 1280x720, scaled by the height). Three tabs (L/R): Settings
+// (tasm-nx 2026-12-18: the Graphics page and Interface, ZL / ZR the profile), Achievements in a short list, Controls
+// (with player 1's button mapping: the game is one player). A changes, B resumes, X puts the row back to its default,
+// + closes.
 void GameMenuDialog::DrawPanel(ImGuiIO& io) {
   const MenuLook look = GetMenuLook(io);
   const int lang = look.language;
@@ -2354,40 +2750,19 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
   static const int kTabs[3] = {kSettings, kAchievements, kP1};
   int tab_index = tab_ == kAchievements ? 1 : tab_ == kSettings ? 0 : 2;
   tab_ = kTabs[tab_index];
+  const int lang5 = lang >= 0 && lang < 5 ? lang : 0;
 
-  // The list: the settings under their categories' heads, or player 1's buttons.
-  struct Entry {
-    int head = -1;  // a category's head, or
-    Setting* row = nullptr;
-    size_t index = 0;  // the row's place in its own list (a control's default names its button)
-  };
-  auto entries_of = [&]() {
-    std::vector<Entry> v;
-    if (tab_ == kSettings) {
-      for (int c = 0; c < kFullCats; ++c) {
-        bool any = false;
-        for (size_t i = 0; i < settings_.size(); ++i) {
-          if (CategoryOf(settings_[i].key) != c)
-            continue;
-          if (!any)
-            v.push_back({c, nullptr, 0});
-          any = true;
-          v.push_back({-1, &settings_[i], i});
-        }
-      }
-    } else if (tab_ == kP1) {
-      for (size_t i = 0; i < controls_[0].size(); ++i)
-        v.push_back({-1, &controls_[0][i], i});
-    }
-    return v;
-  };
-  std::vector<Entry> entries = entries_of();
+  std::vector<Entry> entries;
   std::vector<int> items;  // the entries that are rows
-  for (int i = 0; i < int(entries.size()); ++i)
-    if (entries[size_t(i)].row)
-      items.push_back(i);
+  auto make = [&]() {
+    entries = tab_ == kSettings ? PageEntries(0, true) : tab_ == kP1 ? PageEntries(1, false) : std::vector<Entry>{};
+    items.clear();
+    for (int i = 0; i < int(entries.size()); ++i)
+      if (entries[size_t(i)].row)
+        items.push_back(i);
+  };
+  make();
   const std::vector<AchRow>& achs = AchievementRows();
-  int& sel = row_[tab_];
 
   // ---- Input ----
   if (state_ == State::kOpen) {
@@ -2396,21 +2771,23 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
       BeginClose();
       return;
     }
-    int step = Pressed(ImGuiKey_GamepadL1, ImGuiKey_PageUp, ImGuiKey_None, false)   ? 2
-               : Pressed(ImGuiKey_GamepadR1, ImGuiKey_PageDown, ImGuiKey_None, false) ? 1
-                                                                                       : 0;
-    if (!step && tab_ == kSettings && Pressed(ImGuiKey_GamepadFaceLeft, ImGuiKey_P, ImGuiKey_None, false))
-      SetProfile(!prof_docked_);  // tasm-nx (2026-12-14): Y, the other mode's profile
+    const int step = Pressed(ImGuiKey_GamepadL1, ImGuiKey_PageUp, ImGuiKey_None, false)    ? 2
+                     : Pressed(ImGuiKey_GamepadR1, ImGuiKey_PageDown, ImGuiKey_None, false) ? 1
+                                                                                             : 0;
+    const int z = Pressed(ImGuiKey_GamepadL2, ImGuiKey_None, ImGuiKey_None, false)   ? -1
+                  : Pressed(ImGuiKey_GamepadR2, ImGuiKey_None, ImGuiKey_None, false) ? 1
+                                                                                     : 0;
     if (step) {
       tab_index = (tab_index + step) % 3;
       tab_ = kTabs[tab_index];
       panel_first_ = 0;
       scroll_to_row_ = true;
-      entries = entries_of();
-      items.clear();
-      for (int i = 0; i < int(entries.size()); ++i)
-        if (entries[size_t(i)].row)
-          items.push_back(i);
+      make();
+    } else if (z && tab_ == kSettings) {
+      if ((z > 0) != prof_docked_) {
+        SetProfile(z > 0);
+        make();
+      }
     } else {
       const int n = tab_ == kAchievements ? int(achs.size()) : int(items.size());
       int& pick = row_[tab_];
@@ -2427,20 +2804,13 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
           if (Pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight, ImGuiKey_RightArrow) ||
               Pressed(confirm, ImGuiKey_Enter, ImGuiKey_None, false))
             Change(x, +1);
-          if (Pressed(ImGuiKey_GamepadFaceUp, ImGuiKey_Delete, ImGuiKey_None, false) && x.key != kResetKey &&
-              x.value != x.default_choice) {
-            x.value = x.default_choice;
-            MarkDirty(x);
-            if (!x.apply_on_close)
-              Apply(x);
-          }
+          if (Pressed(ImGuiKey_GamepadFaceUp, ImGuiKey_Delete, ImGuiKey_None, false))
+            ResetRow(x);
+          make();
         }
       }
     }
   }
-  const int n_rows = tab_ == kAchievements ? int(achs.size()) : int(items.size());
-  if (n_rows > 0)
-    sel = std::clamp(sel, 0, n_rows - 1);
 
   ImGui::SetNextWindowPos({0, 0}, ImGuiCond_Always);
   ImGui::SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
@@ -2551,13 +2921,7 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
         dl->PopClipRect();
       }
     }
-    if (tab_ != kAchievements && tab_ != kSettings && tab_ != kP1)
-      tab_ = kSettings;
-    entries = entries_of();
-    items.clear();
-    for (int i = 0; i < int(entries.size()); ++i)
-      if (entries[size_t(i)].row)
-        items.push_back(i);
+    make();  // the tab may have changed by a touch
     int& pick = row_[tab_];
 
     float list_top = 114.0f;
@@ -2570,8 +2934,7 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
       list_top = 152.0f;
     }
     if (tab_ == kAchievements) {
-      // ---- Achievements: the count, the bar, the gamerscore, a short list ----
-      const int lang5 = lang >= 0 && lang < 5 ? lang : 0;
+      // ---- Achievements: the count, the bar, the gamerscore, the list (icon, name, how, when, G) ----
       int got = 0, score = 0, score_all = 0;
       for (const AchRow& r : achs) {
         score_all += int(r.score);
@@ -2605,7 +2968,7 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
       if (achs.empty()) {
         dl->AddText(small, 13.0f * s, at(14, y + 8), kSoft, kAchText[lang5][A2_PLAY_ONCE], nullptr, 432.0f * s);
       } else {
-        const float row_h = 44.0f, gap = 8.0f;
+        const float row_h = 52.0f, gap = 6.0f;
         const int visible = std::max(1, int((list_bottom - y + gap) / (row_h + gap)));
         int first = panel_first_;
         if (pick < first)
@@ -2629,41 +2992,26 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
           } else {
             dl->AddRectFilled(a, b, Col(255, 255, 255, 0.05f), 4.0f * s);
           }
-          // The icon: a star on the accent when unlocked, a lock when not.
-          const ImVec2 ia(a.x + 8.0f * s, a.y + 7.0f * s), ib(ia.x + 30.0f * s, ia.y + 30.0f * s);
-          dl->AddRectFilled(ia, ib, have ? accent : on ? Col(0x0d, 0x1b, 0x3d, 0.10f) : Col(255, 255, 255, 0.10f), 4.0f * s);
-          const ImVec2 c((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f);
-          const ImU32 ic = have ? ink : on ? Col(0x4b, 0x55, 0x63) : kMuted;
-          if (have) {
-            ImVec2 star[10];
-            for (int k = 0; k < 10; ++k) {
-              const float ang = -1.5707963f + float(k) * 0.62831853f, rad = (k % 2 ? 3.4f : 8.0f) * s;
-              star[k] = {c.x + std::cos(ang) * rad, c.y + std::sin(ang) * rad};
-            }
-            dl->AddConcavePolyFilled(star, 10, ic);
-          } else {
-            const float u = 1.0f * s, lt = 1.5f * s;
-            dl->AddRect({c.x - 6 * u, c.y - 1 * u}, {c.x + 6 * u, c.y + 7 * u}, ic, 1.5f * u, 0, lt);
-            dl->PathArcTo({c.x, c.y - 4 * u}, 3.5f * u, 3.14159265f, 6.2831853f);
-            dl->PathStroke(ic, 0, lt);
-            dl->AddLine({c.x - 3.5f * u, c.y - 4 * u}, {c.x - 3.5f * u, c.y - 1 * u}, ic, lt);
-            dl->AddLine({c.x + 3.5f * u, c.y - 4 * u}, {c.x + 3.5f * u, c.y - 1 * u}, ic, lt);
-          }
+          const ImVec2 ia(a.x + 8.0f * s, a.y + 8.0f * s), ib(ia.x + 36.0f * s, ia.y + 36.0f * s);
+          DrawAchIcon(dl, AchIcon(r), ia, ib, have, accent, s);
           char sc[16];
           std::snprintf(sc, sizeof(sc), "%uG", r.score);
           const float ss = 12.0f * s, sw = font->CalcTextSizeA(ss, FLT_MAX, 0.0f, sc).x;
-          dl->AddText(font, ss, {b.x - 10.0f * s - sw, (a.y + b.y - ss) * 0.5f},
+          dl->AddText(font, ss, {b.x - 10.0f * s - sw, a.y + 8.0f * s},
                       on ? (have ? kNavy : Col(0x4b, 0x55, 0x63)) : have ? accent_text : Col(0x87, 0x96, 0xb4), sc);
-          const float tx = ib.x + 10.0f * s, tmax = b.x - 18.0f * s - sw;
-          dl->PushClipRect({tx, a.y}, {tmax, b.y}, true);
-          const ImU32 name_c = on ? kNavy : have ? white : Col(255, 255, 255, 0.55f);
-          dl->AddText(font, 13.0f * s, {tx, a.y + 6.0f * s}, name_c, r.label.c_str());
           char when[96];
           if (have)
             std::snprintf(when, sizeof(when), kAchText[lang5][A2_UNLOCKED_ON], AchDate(r.unlocked).c_str());
           else
             std::snprintf(when, sizeof(when), "%s", kAchText[lang5][A2_LOCKED_ONE]);
-          dl->AddText(small, 11.0f * s, {tx, a.y + 25.0f * s}, on ? Col(0x37, 0x41, 0x51) : kMuted, when);
+          const float ws = 10.0f * s, ww = small->CalcTextSizeA(ws, FLT_MAX, 0.0f, when).x;
+          dl->AddText(small, ws, {b.x - 10.0f * s - ww, a.y + 30.0f * s}, on ? Col(0x37, 0x41, 0x51) : kMuted, when);
+          const float tx = ib.x + 10.0f * s, tmax = b.x - 18.0f * s - std::max(sw, ww);
+          dl->PushClipRect({tx, a.y}, {tmax, b.y}, true);
+          const ImU32 name_c = on ? kNavy : have ? white : Col(255, 255, 255, 0.55f);
+          dl->AddText(font, 13.0f * s, {tx, a.y + 8.0f * s}, name_c, r.label.c_str());
+          const std::string& how = have || r.locked_description.empty() ? r.description : r.locked_description;
+          dl->AddText(small, 11.0f * s, {tx, a.y + 28.0f * s}, on ? Col(0x37, 0x41, 0x51) : kMuted, how.c_str());
           dl->PopClipRect();
           y += row_h + gap;
         }
@@ -2673,53 +3021,24 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
       pick = std::clamp(pick, 0, int(items.size()) - 1);
       const int chosen_entry = items[size_t(pick)];
       const float row_h = 30.0f, head_h = 22.0f, gap = 3.0f;
-      auto height_of = [&](int e) { return (entries[size_t(e)].row ? row_h : head_h) + gap; };
-      int first = std::clamp(panel_first_, 0, int(entries.size()) - 1);
-      if (chosen_entry < first)
-        first = chosen_entry;
-      if (first > 0 && first == chosen_entry && !entries[size_t(first - 1)].row)
-        first -= 1;  // the head above it too
-      for (;;) {
-        float used = 0.0f;
-        for (int e = first; e <= chosen_entry; ++e)
-          used += height_of(e);
-        if (used <= list_bottom - list_top + gap || first >= chosen_entry)
-          break;
-        ++first;
-      }
+      int first = scroll_to_row_ && chosen_entry == items.front() ? 0 : panel_first_;
+      first = FirstShown(entries, chosen_entry, first, list_bottom - list_top, row_h, head_h, gap);
       panel_first_ = first;
       scroll_to_row_ = false;
-      const bool by_position = rex::cvar::GetFlagByName("input_xbox_layout") == "true";
-      auto value_of = [&](const Entry& en, int v) -> std::string {
-        const Setting& x = *en.row;
-        if (x.key == kResetKey)
-          return x.choices[0].label;
-        if (v < 0)
-          return x.custom;
-        if (tab_ == kP1 && v == 0) {
-          const XboxButton& xb = kXboxButtons[en.index < std::size(kXboxButtons) ? en.index : 0];
-          return TrS(C_DEFAULT_OF, ButtonName(by_position ? xb.by_position : xb.by_letter).c_str());
-        }
-        return x.choices[size_t(v)].label;
-      };
-      const FullText cats[kFullCats] = {F_CAT_GRAPHICS, F_CAT_PERF, F_CAT_CONTROLS, F_CAT_INTERFACE};
       dl->PushClipRect(at(0, list_top), at(460, list_bottom), true);
       float y = list_top;
       for (int e = first; e < int(entries.size()) && y < list_bottom; ++e) {
         const Entry& en = entries[size_t(e)];
         if (!en.row) {
-          std::string head = FT(lang, cats[en.head]);
-          for (char& c : head)
-            if (c >= 'a' && c <= 'z')
-              c = char(c - 'a' + 'A');
-          Spaced(dl, font, 10.0f * s, at(18, y + 8), accent_text, head.c_str(), 0.2f);
+          Spaced(dl, font, 10.0f * s, at(18, y + 8), accent_text, M2(en.head), 0.2f);
           y += head_h + gap;
           continue;
         }
         Setting& x = *en.row;
         const int item = int(std::find(items.begin(), items.end(), e) - items.begin());
         const bool on = e == chosen_entry;
-        const ImVec2 a = at(14, y), b = at(446, y + row_h);
+        const float indent = x.show_key.empty() ? 0.0f : 14.0f;
+        const ImVec2 a = at(14 + indent, y), b = at(446, y + row_h);
         const float arrow = 24.0f * s, vw = 118.0f * s;
         const ImVec2 next_a(b.x - 3.0f * s - arrow, a.y + 3.0f * s), prev_a(next_a.x - vw - 6.0f * s - arrow, a.y + 3.0f * s);
         ImGui::PushID(900 + e);
@@ -2737,6 +3056,8 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
         if (on) {
           dl->AddRectFilled({a.x + 3.0f * s, a.y + 3.0f * s}, {b.x + 3.0f * s, b.y + 3.0f * s}, kNavy, 4.0f * s);
           dl->AddRectFilled(a, b, white, 4.0f * s);
+        } else if (indent > 0.0f) {
+          dl->AddRectFilled({a.x - 7.0f * s, a.y + 6.0f * s}, {a.x - 5.0f * s, b.y - 6.0f * s}, Col(255, 255, 255, 0.25f));
         }
         const float ls = 13.0f * s;
         float lx = a.x + 8.0f * s;
@@ -2744,19 +3065,17 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
         dl->PushClipRect({a.x, a.y}, {label_max, b.y}, true);
         dl->AddText(font, ls, {lx, (a.y + b.y - ls) * 0.5f}, on ? kNavy : white, x.label.c_str());
         lx += font->CalcTextSizeA(ls, FLT_MAX, 0.0f, x.label.c_str()).x + 6.0f * s;
-        auto chip = [&](const char* t, ImU32 bg) {
+        if (x.restart) {
+          const char* t = FT(lang, F_CHIP_RESTART);
           const float cs = 9.0f * s, cw = small->CalcTextSizeA(cs, FLT_MAX, 0.0f, t).x + 0.08f * cs * float(std::strlen(t));
           const ImVec2 ca(lx, (a.y + b.y) * 0.5f - 7.0f * s), cb(lx + cw + 8.0f * s, (a.y + b.y) * 0.5f + 7.0f * s);
-          dl->AddRectFilled(ca, cb, bg, 3.0f * s);
+          dl->AddRectFilled(ca, cb, Col(255, 210, 63, 0.9f), 3.0f * s);
           Spaced(dl, small, cs, {ca.x + 4.0f * s, (ca.y + cb.y - cs) * 0.5f}, kNavy, t, 0.08f);
-          lx = cb.x + 4.0f * s;
-        };
-        if (x.restart)
-          chip(FT(lang, F_CHIP_RESTART), Col(255, 210, 63, 0.9f));
-        if (x.key == "tasm_render_rework")
-          chip(FT(lang, F_CHIP_EXP), Col(255, 255, 255, 0.85f));
+        }
         dl->PopClipRect();
-        const std::string value = value_of(en, x.value);
+        const std::string value = x.key == kResetKey ? x.choices[0].label
+                                  : x.value < 0      ? x.custom
+                                                     : x.choices[size_t(x.value)].label;
         const bool changed = x.key != kResetKey && x.value != x.default_choice;
         const float vs = 13.0f * s;
         const ImVec2 vz = font->CalcTextSizeA(vs, FLT_MAX, 0.0f, value.c_str());
@@ -2807,8 +3126,6 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
       key(swap ? "B" : "A", FT(lang, F_RESUME));
       if (tab_ != kAchievements)
         key("X", FT(lang, F_DEFAULT_KEY));
-      if (tab_ == kSettings)
-        key("Y", FT(lang, F_PROFILE));
       key("+", FT(lang, F_CLOSE));
     }
     dl->PopClipRect();

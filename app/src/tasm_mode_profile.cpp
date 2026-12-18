@@ -12,6 +12,10 @@
 REXCVAR_DEFINE_STRING(tasm_docked_profile, "", "TASM",
                       "The docked profile: key=value pairs, ';' between them; a graphics key not there takes its "
                       "handheld value (the key itself)");
+// tasm-nx (2026-12-18, the user: "buat preset customnya tersimpan"): each profile's Custom preset, kept when Default or
+// Xbox 360 is chosen (the menu's Preset row; game_menu.cpp kPresetValues): key=value pairs, ';' after each.
+REXCVAR_DEFINE_STRING(tasm_custom_handheld, "", "TASM", "The handheld profile's Custom preset (the menu's)");
+REXCVAR_DEFINE_STRING(tasm_custom_docked, "", "TASM", "The docked profile's Custom preset (the menu's)");
 
 namespace tasm {
 namespace {
@@ -80,10 +84,15 @@ std::string ModeRaw(const std::string& key, bool docked) {
 void ModeSet(const std::string& key, bool docked, const std::string& raw) {
   std::lock_guard<std::mutex> lock(g_mutex);
   ReadyLocked();
-  if (docked)
+  if (docked) {
     g_docked[key] = raw;
-  else
+  } else {
+    // tasm-nx (2026-12-19, the menu's presets: each profile its own set): docked keeps the value it had (handheld's)
+    // instead of following the new one.
+    if (!g_docked.count(key))
+      g_docked[key] = RawLocked(key, false);
     g_handheld[key] = raw;
+  }
   const int applied = g_applied.load(std::memory_order_relaxed);
   // The key itself when this mode is the one applied (before the first frame: handheld, as the file loaded).
   if ((applied < 0 ? 0 : applied) == int(docked))
