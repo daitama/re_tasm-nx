@@ -158,7 +158,9 @@ banjo_system_core_mixer_priority = 45
 # tasm-nx (2026-12-07): Wwise's event thread took 38-45 % of a core in the city with cores 0-2 at 295 of 300 %
 # (Switch_Test7). With a four-core forwarder it may run on the system core too, and prefers it (port 758's "@3" since the
 # rebase on port 766); with three, no change.
-switch_thread_cores = "AK::EventManage=0xF@3,@82C0A770=0x1F,@82B13548=0x1F,XMA Decoder=0x1F"  # + core 3 for the job threads (notes 79-81)
+# tasm-nx (2026-12-18, the final settings, the user: "ini sudah optimasi final"): the string console tests 24-28 ran with
+# (their tasm.toml), Wwise without port 758's preferred core 3.
+switch_thread_cores = "AK::EventManage=0xF,@82C0A770=0x1F,@82B13548=0x1F,XMA Decoder=0x1F"  # + core 3 for the job threads (notes 79-81)
 # tasm-nx (2026-12-11, render-thread round): the command stage on core 3 gets its work in hand-overs of this many
 # commands; at a kick the render thread waits for the last part (console test 19, city: ~200 ms in 10 s, 0.55 ms a
 # drain, about one a frame; the stage plays ~0.4 us a command). Half the default halves that tail; a hand-over is a lock,
@@ -185,7 +187,10 @@ banjo_renut_wake_batch = 96
 # tasm-nx (2026-12-13, the user picked variant B of console test 21, notes 81): the city at fixed detail 40 % and density
 # 50 %, depth of field, motion blur and SSAO off, SMAA on, far shadows every 4 frames. Median 27.7 fps in the busy city
 # (handheld, no overclock) against 27.2 with the old defaults; all still in the port's menu.
-tasm_city_detail = 40
+# tasm-nx (2026-12-18, the final settings): Auto detail between 20 and 40 % (notes 82), as console tests 24-28 ran.
+tasm_city_detail = 0
+tasm_city_detail_auto_highest = 40
+tasm_city_detail_auto_lowest = 20
 tasm_city_density = 50
 tasm_dof = false
 tasm_motion_blur = false
