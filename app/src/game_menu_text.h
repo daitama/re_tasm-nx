@@ -37,6 +37,8 @@ enum MenuText : int {
   T_AA_HANDHELD, T_AA_DOCKED, T_UPSCALE, H_AA_HANDHELD, H_AA_DOCKED, H_UPSCALE,
   // pgr4-nx (2026-12-11, the user: blacklight_reswitch's LSFG "another option in the user menu"): frame generation
   T_LSFG, T_LSFGQ, H_LSFG, H_LSFGQ, C_LSFG_PERF, C_LSFG_QUAL,
+  // tasm-nx (2026-12-18, the user: one resolution row per mode): Dynamic or a fixed size
+  T_RES_HANDHELD, T_RES_DOCKED, H_RES_HANDHELD, H_RES_DOCKED, C_DYNAMIC,
   kMenuTextCount
 };
 
@@ -144,6 +146,10 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "The network that makes the generated frames. Performance: the light one, less GPU work. Quality: the full one, a cleaner picture in motion, more GPU work. Changes at once.",
         "Performance",
         "Quality",
+        "Handheld resolution", "Docked resolution",
+        "Dynamic: the 3D image in handheld mode goes between %d and %d lines, lower only while the GPU is busy. A size: always that one. Lower is faster.",
+        "Dynamic: the 3D image on the TV goes between %d and %d lines, lower only while the GPU is busy. A size: always that one. Lower is faster.",
+        "Dynamic",
     },
     {  // French
         "Paramètres", "Succès", "Commandes J%d",
@@ -239,6 +245,10 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Le réseau qui crée les images générées. Performance : le léger, moins de travail GPU. Qualité : le complet, une image plus nette en mouvement, plus de travail GPU. S'applique immédiatement.",
         "Performance",
         "Qualité",
+        "Résolution portable", "Résolution TV",
+        "Dynamique : l'image 3D en mode portable varie entre %d et %d lignes, plus basse seulement quand le GPU est chargé. Une taille : toujours celle-ci. Plus bas est plus rapide.",
+        "Dynamique : l'image 3D sur la TV varie entre %d et %d lignes, plus basse seulement quand le GPU est chargé. Une taille : toujours celle-ci. Plus bas est plus rapide.",
+        "Dynamique",
     },
     {  // German
         "Einstellungen", "Erfolge", "Steuerung S%d",
@@ -335,6 +345,10 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Das Netz, das die generierten Bilder erzeugt. Leistung: das leichte, weniger GPU-Arbeit. Qualität: das volle, ein saubereres Bild in Bewegung, mehr GPU-Arbeit. Wirkt sofort.",
         "Leistung",
         "Qualität",
+        "Handheld-Auflösung", "TV-Auflösung",
+        "Dynamisch: Das 3D-Bild im Handheld-Modus liegt zwischen %d und %d Zeilen, niedriger nur, wenn die GPU ausgelastet ist. Eine Größe: immer diese. Niedriger ist schneller.",
+        "Dynamisch: Das 3D-Bild am TV liegt zwischen %d und %d Zeilen, niedriger nur, wenn die GPU ausgelastet ist. Eine Größe: immer diese. Niedriger ist schneller.",
+        "Dynamisch",
     },
     {  // Italian
         "Impostazioni", "Obiettivi", "Comandi G%d",
@@ -431,6 +445,10 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "La rete che crea i fotogrammi generati. Prestazioni: quella leggera, meno lavoro della GPU. Qualità: quella completa, un'immagine più pulita in movimento, più lavoro della GPU. Si applica subito.",
         "Prestazioni",
         "Qualità",
+        "Risoluzione portatile", "Risoluzione TV",
+        "Dinamica: l'immagine 3D in modalità portatile va da %d a %d linee, più bassa solo quando la GPU è occupata. Una dimensione: sempre quella. Più bassa è più veloce.",
+        "Dinamica: l'immagine 3D sulla TV va da %d a %d linee, più bassa solo quando la GPU è occupata. Una dimensione: sempre quella. Più bassa è più veloce.",
+        "Dinamica",
     },
     {  // Spanish
         "Ajustes", "Logros", "Controles J%d",
@@ -526,6 +544,10 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "La red que crea los fotogramas generados. Rendimiento: la ligera, menos trabajo de GPU. Calidad: la completa, una imagen más limpia en movimiento, más trabajo de GPU. Se aplica al momento.",
         "Rendimiento",
         "Calidad",
+        "Resolución portátil", "Resolución TV",
+        "Dinámica: la imagen 3D en modo portátil va entre %d y %d líneas, más baja solo cuando la GPU está ocupada. Un tamaño: siempre ese. Más bajo es más rápido.",
+        "Dinámica: la imagen 3D en la TV va entre %d y %d líneas, más baja solo cuando la GPU está ocupada. Un tamaño: siempre ese. Más bajo es más rápido.",
+        "Dinámica",
     },
     {  // Polish
         "Ustawienia", "Osiągnięcia", "Sterowanie G%d",

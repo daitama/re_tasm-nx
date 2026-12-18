@@ -73,9 +73,14 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   // One choice of a setting: its text, its value as the key takes it (SetFlagByName) and as the file writes it.
   struct Choice {
     std::string label, raw, toml;
+    std::string raw2, toml2;  // tasm-nx (2026-12-18): the second key's value (Setting::key2), when the row has one
   };
   struct Setting {
     std::string label, key, help;
+    // tasm-nx (2026-12-18, the user: one row per mode for the resolution): a second key the row writes with the first
+    // (each choice's raw2 / toml2). The row's choice: the first key's, and among choices of the same first value the one
+    // whose raw2 the second key has; a choice with an empty raw2 matches any second value.
+    std::string key2;
     bool restart = false;          // * (read at start): written for the next start, not applied
     bool always_in_file = true;    // one of the player's file's keys; else written only when not the default
     bool apply_on_close = false;   // live, but taken when the menu closes (a heavy change: the render targets)

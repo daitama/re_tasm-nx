@@ -490,22 +490,27 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // tasm-nx (2026-12-08): no 60 fps (the game is a 30 fps one and untested above).
   add(T_FRAMERATE, "frame_cap", false, {Q("30 fps", "30"), Q(Tr(C_OFF), "Off")}, 0,
       "30 fps keeps a steady pace. Off: the game's own pace, as on the Xbox 360.");
-  add(T_HANDHELD, "banjo_renut_render_height_handheld", false,
-      {C("960x540", "540", "540"), C("1024x576", "576", "576"), C("1088x612", "612", "612"),
-       C("1152x648", "648", "648"), C("1216x684", "684", "684"), C("1280x720", "720", "720")},
-      5, Tr(H_HANDHELD));
-  // rr6-nx (2026-11-22, the user: "a separate toggle for handheld and docked dynamic resolution"): each mode's switch
-  // under its fixed resolution; the help says its range (banjo_renut_dynamic_*_low / _high, as set).
+  // tasm-nx (2026-12-18, the user: "Gabung jadi 2 baris"): each mode's resolution as one row, Dynamic (the range
+  // banjo_renut_dynamic_*_low / _high, as set) or a fixed size: the dynamic switch is the row's key, the fixed height its
+  // second (key2; Dynamic leaves it as it is). Was rr6-nx's four rows (a fixed size and a dynamic switch per mode).
   const auto lines = [](const char *key) { return std::atoi(rex::cvar::GetFlagByName(key).c_str()); };
-  add(T_DYN_HANDHELD, "banjo_renut_dynamic_resolution_handheld", false, on_off(), 0,  // tasm-nx: on
-      TrDD(H_DYN_HANDHELD, lines("banjo_renut_dynamic_handheld_low"), lines("banjo_renut_dynamic_handheld_high")));
-  add(T_DOCKED, "banjo_renut_render_height_docked", false,
-      // tasm-nx (2026-12-08): as handheld, at most the 720 lines the port shows docked (banjo_renut_display_height_docked)
-      {C("960x540", "540", "540"), C("1024x576", "576", "576"), C("1088x612", "612", "612"),
-       C("1152x648", "648", "648"), C("1216x684", "684", "684"), C("1280x720", "720", "720")},
-      5, "The size of the 3D image on the TV while docked dynamic resolution is off. Lower is faster.");
-  add(T_DYN_DOCKED, "banjo_renut_dynamic_resolution_docked", false, on_off(), 0,
-      TrDD(H_DYN_DOCKED, lines("banjo_renut_dynamic_docked_low"), lines("banjo_renut_dynamic_docked_high")));
+  const auto resolution = [&](int label, const char* dyn_key, const char* height_key, std::string help) {
+    if (!rex::cvar::GetFlagInfo(dyn_key) || !rex::cvar::GetFlagInfo(height_key))
+      return;
+    std::vector<Choice> c = {C(Tr(C_DYNAMIC), "true", "true")};
+    for (const char* h : {"540", "576", "612", "648", "684", "720"}) {
+      const int v = std::atoi(h);
+      Choice x = C(std::to_string(v * 16 / 9) + "x" + h, "false", "false");
+      x.raw2 = x.toml2 = h;
+      c.push_back(std::move(x));
+    }
+    add(label, dyn_key, false, std::move(c), 0, std::move(help));
+    s.back().key2 = height_key;
+  };
+  resolution(T_RES_HANDHELD, "banjo_renut_dynamic_resolution_handheld", "banjo_renut_render_height_handheld",
+             TrDD(H_RES_HANDHELD, lines("banjo_renut_dynamic_handheld_low"), lines("banjo_renut_dynamic_handheld_high")));
+  resolution(T_RES_DOCKED, "banjo_renut_dynamic_resolution_docked", "banjo_renut_render_height_docked",
+             TrDD(H_RES_DOCKED, lines("banjo_renut_dynamic_docked_low"), lines("banjo_renut_dynamic_docked_high")));
   // ssasr-nx (2026-11-28, the user: "could we also add an option in the games config in game menu to adjust the gamma
   // or something like that because it's so bright"): ssasr_brightness (present.cpp), -5 darker to +3 brighter, live.
   // Only where the key is defined (the add above skips it elsewhere).
@@ -515,7 +520,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
       steps.push_back(C(b > 0 ? "+" + std::to_string(b) : std::to_string(b), std::to_string(b), std::to_string(b)));
     add(T_BRIGHTNESS, "ssasr_brightness", false, std::move(steps), 5, Tr(H_BRIGHTNESS));  // 0
   }
-  add(T_RUMBLE, "input_rumble", false, on_off(), 0, Tr(H_RUMBLE), /*always_in_file=*/false);
+  // tasm-nx (2026-12-18, the user: "Satu baris Rumble"): no on / off row; the strength row below (0: off).
   // pgr4-nx (2026-12-11, the user: "instead of SMAA handheld/docked it will say Handheld anti-aliasing with No SMAA or
   // FXAA as an option", "also in the ingame config let users choose between a Bilinear upscale like we have now or
   // FSR1"): each console mode's anti-aliasing (renut_aa_handheld / _docked: Off, SMAA, or FXAA, the cheaper one), and the
@@ -531,7 +536,8 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     (void)aa;
     add(T_SMAA, "banjo_renut_smaa", false, on_off(), 0, Tr(H_SMAA));
     add(T_UPSCALE, "banjo_renut_upscale_filter", false,
-        {C("Nearest", "3", "3"), C(Tr(C_BILINEAR), "0", "0"), C(Tr(C_BICUBIC), "1", "1"), C("FSR Full", "2", "2"), C("FSR Lite", "5", "5")}, 1,
+        // tasm-nx (2026-12-18, the user: "Hapus FSR Full/Lite"): no FSR (2.6-3.9 ms of GPU in a GPU-bound city)
+        {C("Nearest", "3", "3"), C(Tr(C_BILINEAR), "0", "0"), C(Tr(C_BICUBIC), "1", "1")}, 1,
         Tr(H_UPSCALE));
   } else {
     add(T_SMAA, "banjo_renut_smaa", false, on_off(), 0, Tr(H_SMAA));
@@ -554,17 +560,18 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // tasm-nx (2026-12-10, the user: "kurangi beban simulasi kota"): tasm_city_density (src/cpu/tasm_city_life.cpp), read
   // when the city's manager is made (an area's load), so no restart.
   add(T_CITYDENSITY, "tasm_city_density", false,
-      {C("100 %", "100", "100"), C("Auto", "0", "0"), C("75 %", "75", "75"), C("50 %", "50", "50")}, 1,
+      {C("100 %", "100", "100"), C("Auto", "0", "0"), C("75 %", "75", "75"), C("50 %", "50", "50")}, 3,  // 50 %
       Tr(H_CITYDENSITY));
   // tasm-nx (2026-12-10, the user: draw distance, "Mungkinkah dibuat menjadi auto?"): tasm_city_detail, the same file.
   add(T_CITYDETAIL, "tasm_city_detail", false,
       {C("100 %", "100", "100"), C("Auto", "0", "0"), C("75 %", "75", "75"), C("50 %", "50", "50")}, 1,
       Tr(H_CITYDETAIL));
   // tasm-nx (2026-12-10, notes 66): the game's own post effect switches (src/cpu/tasm_gpu_test.cpp), at the next frame.
-  add(T_DOF, "tasm_dof", false, on_off(), 0, Tr(H_DOF));
-  add(T_MOTIONBLUR, "tasm_motion_blur", false, on_off(), 0, Tr(H_MOTIONBLUR));
-  add(T_SSAO, "tasm_ssao", false, on_off(), 0, Tr(H_SSAO));
-  add(T_REWORK, "tasm_render_rework", false, on_off(), 0, Tr(H_REWORK));  // tasm-nx (2026-12-14, notes 88)
+  // tasm-nx (2026-12-18, the user: "Samakan tanda Default"): Off by default, as tasm_switch_defaults.toml has them.
+  add(T_DOF, "tasm_dof", false, on_off(), 1, Tr(H_DOF));
+  add(T_MOTIONBLUR, "tasm_motion_blur", false, on_off(), 1, Tr(H_MOTIONBLUR));
+  add(T_SSAO, "tasm_ssao", false, on_off(), 1, Tr(H_SSAO));
+  // tasm-nx (2026-12-18, the user: "Hapus Render rework"): no row for the experiment (notes 88; off, its default).
   // tasm-nx (2026-12-08): no MSAA row (the game resolves its G-buffer, and the 4 GB console has no memory for it).
   // Port 540 (pgr3-nx): MSAA and SMAA per console mode, when the per-mode keys rule (else the rows above stay as they
   // are: they write the keys that are read).
@@ -703,8 +710,11 @@ std::vector<Setting> MakeControls(int player) {
 }
 
 int FindChoice(const Setting& s, const std::string& raw) {
+  // tasm-nx (2026-12-18): a two-key row's choice also has the second key's value (an empty raw2: any).
+  const std::string raw2 = s.key2.empty() ? std::string() : rex::cvar::GetFlagByName(s.key2);
   for (size_t i = 0; i < s.choices.size(); ++i)
-    if (rex::string::compare_case(s.choices[i].raw.c_str(), raw.c_str()) == 0)
+    if (rex::string::compare_case(s.choices[i].raw.c_str(), raw.c_str()) == 0 &&
+        (s.choices[i].raw2.empty() || rex::string::compare_case(s.choices[i].raw2.c_str(), raw2.c_str()) == 0))
       return int(i);
   return -1;
 }
@@ -1075,6 +1085,8 @@ void GameMenuDialog::Apply(Setting& s) {
   }
   if (!rex::cvar::SetFlagByName(s.key, c.raw))
     REXLOG_WARN("game menu: {} = {} not taken", s.key, c.raw);
+  if (!s.key2.empty() && !c.raw2.empty() && !rex::cvar::SetFlagByName(s.key2, c.raw2))  // tasm-nx (2026-12-18)
+    REXLOG_WARN("game menu: {} = {} not taken", s.key2, c.raw2);
 #if REX_PLATFORM_SWITCH
   if (s.key.rfind("input_p", 0) == 0)
     rex::input::nx::RebuildButtonMaps();
@@ -1110,6 +1122,12 @@ void GameMenuDialog::Save() {
     else
       e.toml = s.choices[size_t(s.value)].toml;
     edits.push_back(std::move(e));
+    if (!s.key2.empty() && !s.choices[size_t(s.value)].toml2.empty()) {  // tasm-nx (2026-12-18): the second key too
+      FileEdit e2;
+      e2.key = s.key2;
+      e2.toml = s.choices[size_t(s.value)].toml2;
+      edits.push_back(std::move(e2));
+    }
   };
   for (Setting& s : settings_)
     collect(s);
