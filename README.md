@@ -75,20 +75,20 @@ is in this repository (`app/generated`, `app/assets`, `out/` and `app/out/` are 
 
 1. Extract your disc (`tools/extract_iso.py`) and put title update 2's `Default.xexp` next to `Default.xex` (the
    NRO's start menu writes it into `game_root` on the SD card when it installs the update; copy it from there). Make
-   `app/assets` point at the folder that holds them. The code is generated from the updated program.
-2. `tools\build_host.bat`, then `tools\build_pc.bat`: code generation (`app/renut_manifest.toml`), the post-codegen
-   passes (`tools/post_codegen.py`) and the shader translation.
-3. `tools\build_switch.bat`: the NRO, in `app/out/switch/`.
+   `app/assets` point at the folder that holds them (a junction: `mklink /J app\assets <folder>`). The code is
+   generated from the updated program.
+2. The host tools, once: `tools\build_host.bat` (the code generator), `tools\build_glslang.bat` (glslangValidator,
+   for the renderer's EDRAM shaders) and `bash tools/deko3d_build_tools.sh <SPIRV-Cross source>` (SPIRV-Cross and the
+   PC uam, with devkitPro's MSYS2 clang).
+3. `tools\build_pc.bat`: code generation (`app/renut_manifest.toml`), the post-codegen passes
+   (`tools/post_codegen.py`), the shader dump (`out/renut_shader_dump`: the containers in the program and in the `.pkz`
+   packages, `tools/renut_shader_dump.py` and `tools/pkz_shader_dump.py`) and the shader translation.
+4. `powershell -File tools\switch_shaders.ps1`: the Switch shaders (GLSL for deko3d, `app/out/renut_switch`).
+5. `tools\build_switch.bat`: the NRO, in `app/out/switch/`.
 
-For the optimised build (LTO and the PGO profile in `pgo-inplace/`, about an hour), use a build folder of its own:
-
-```bat
-set BUILD_DIR=%CD%\app\out\switch-pgo-use
-set CMAKE_EXTRA=-DBANJO_PGO=use -DBANJO_SWITCH_LTO=ON
-set IN_PLACE=ON
-set GUARD_FORMS=OFF
-tools\build_switch.bat
-```
+For the NRO to share, `tools\build_switch_release.bat` (`app/out/switch-release`, about an hour): LTO, the PGO profile
+in `pgo-inplace/`, the player's log files and `TASM_PUBLIC` (no `out/tasm_patch.bin`; the icon is `tools/switch/icon/tasm_icon.jpg` when you have one, else the
+project's plain icon).
 
 The profile holds execution counts only, no game code. It fits the code generated from the disc's program with title
 update 2; a function that differs is compiled without it. A few SDK files have no counts in this repository, because GCC
