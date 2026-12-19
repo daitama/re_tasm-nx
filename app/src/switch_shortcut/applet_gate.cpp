@@ -2,8 +2,7 @@
 // terjadi freeze ... gunakan pendeteksi dari project CEMU milik naga dan implementasi install forwadernya"): started from
 // the Album (applet mode: 3 cores and a few hundred MB), the port froze before its start menu came up. Cemu-nx's check
 // (switch_launcher/source/main.cpp, isAppletMode: any applet type but Application and SystemApplication) now runs first
-// thing in main, before the engine takes any memory, and an applet start never goes further: a plain text screen
-// offers to install the HOME Menu shortcut (Cemu-nx's applet installer; forwarder.cpp) and exits.
+// thing in main, before the engine takes any memory. (The text screen below was the first answer; see RexSwitchEarlyGate.)
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -41,15 +40,23 @@ void Screen(const char* status, bool installed) {
 
 }  // namespace
 
-// Called by the SDK's main (sdk/src/ui/windowed_app_main_switch.cpp) before anything else.
-extern "C" void RexSwitchEarlyGate(int argc, char** argv) {
+// Called by the SDK's main (sdk/src/ui/windowed_app_main_switch.cpp) before anything else. Non-zero: the start's stages
+// go to boot.txt.
+// tasm-nx (2026-12-19, the user: "Dalam mode applet bisakah jika menampilkan menu launcher awal? Namun bagian start kini
+// bertuliskan install"): an applet start goes on to the start menu, where START is INSTALL (start_menu.cpp), with its
+// stages in boot.txt (where it stopped, if it still freezes). Holding - while it opens gives this text screen instead.
+extern "C" int RexSwitchEarlyGate(int argc, char** argv) {
+  const char* self = argc > 0 && argv && argv[0] ? argv[0] : "";
+  g_forwarderSelfPath = self;
   if (!IsAppletMode())
-    return;
-  consoleInit(nullptr);
+    return 0;
   padConfigureInput(1, HidNpadStyleSet_NpadStandard);
   PadState pad;
   padInitializeDefault(&pad);
-  const char* self = argc > 0 && argv && argv[0] ? argv[0] : "";
+  padUpdate(&pad);
+  if (!(padGetButtons(&pad) & HidNpadButton_Minus))
+    return 1;
+  consoleInit(nullptr);
   char status[320] = "";
   bool installed = false;
   Screen(status, installed);

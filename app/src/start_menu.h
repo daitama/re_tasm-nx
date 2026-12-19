@@ -73,6 +73,11 @@ class StartMenuDialog : public rex::ui::ImGuiDialog {
   // too (a homebrew launch or a 3-core forwarder; tasm_require_four_cores, off in the emulator runs).
   bool CoresLocked() const;
   bool CanStart() const { return files_.Ready() && !album_ && !CoresLocked(); }
+  // tasm-nx (2026-12-19, the user: in applet mode the start menu, "bagian start kini bertuliskan install"): from the
+  // Album, START is INSTALL (the HOME Menu icon, switch_shortcut/forwarder.cpp) until it is installed.
+  bool StartUsable() const { return CanStart() || (album_ && install_ != 3); }
+  int install_ = 0;  // 0 not asked, 1 asked (this frame says so), 2 runs at the next frame, 3 installed, 4 failed
+  std::string install_error_;
   GameFiles files_;
   std::vector<Dlc> dlc_;
 };

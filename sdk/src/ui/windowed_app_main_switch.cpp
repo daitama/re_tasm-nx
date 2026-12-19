@@ -42,6 +42,7 @@ extern u32 __nx_applet_exit_mode;
 static char g_boot_mark_path[512];
 static char g_boot_pending[4096];
 static size_t g_boot_pending_len = 0;
+static bool g_boot_marks_forced = false;  // tasm-nx (2026-12-19): RexSwitchEarlyGate asked for the marks
 static int g_boot_marks_state = 0;  // 0 not decided (stages kept), 1 on, 2 off
 static bool g_boot_mark_first = true;
 static std::mutex g_boot_mark_mutex;  // the marks come from the main thread and from NtCreateFile's callers
@@ -81,7 +82,7 @@ REXCVAR_DEFINE_BOOL(renut_boot_marks, false, "Threading",
 // (Independent audit: called by ReXApp::SetupEnvironment after the toml is loaded; main reads the command line and the
 // environment only, so a key set in the toml never reached it from there.)
 static void RexBootMarksDecide() {
-  const bool on = REXCVAR_GET(renut_boot_marks);
+  const bool on = REXCVAR_GET(renut_boot_marks) || g_boot_marks_forced;
   std::lock_guard<std::mutex> lock(g_boot_mark_mutex);
   g_boot_marks_state = on ? 1 : 2;
   if (on) {
@@ -141,11 +142,11 @@ namespace {
 }  // namespace
 
 // tasm-nx (2026-12-19): a port's check before anything starts (its applet-mode screen; app/src/switch_shortcut).
-extern "C" void RexSwitchEarlyGate(int argc, char** argv) __attribute__((weak));
-
+// Non-zero: this start's stages go to boot.txt whatever renut_boot_marks says (tasm-nx: an applet-mode start).
+extern "C" int RexSwitchEarlyGate(int argc, char** argv) __attribute__((weak));
 int main(int argc, char* argv[]) {
-  if (RexSwitchEarlyGate)
-    RexSwitchEarlyGate(argc, argv);
+  if (RexSwitchEarlyGate && RexSwitchEarlyGate(argc, argv))
+    g_boot_marks_forced = true;
   RexBootMarkInit(argc, argv);
   RexBootMark("main");
   auto remaining = rex::cvar::Init(argc, argv);

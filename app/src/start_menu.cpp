@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cfloat>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <iterator>
 
@@ -19,6 +20,7 @@
 #include "renut_engine/gpu/overlay/app_integration.h"
 #if defined(__SWITCH__)
 #include <switch.h>
+#include "switch_shortcut/forwarder.h"
 #include "renut_engine/gpu/banjo_renut_deko3d.h"
 #include "renut_engine/gpu/banjo_renut_tuning.h"
 extern "C" unsigned RexSwitchProcessCoreMask(void);  // sdk/src/core/threading_switch.cpp
@@ -66,7 +68,8 @@ constexpr KnownDlc kKnownDlc[] = {
 
 enum Text {
   kStart, kSettings, kGameFiles, kDlc, kProgram, kUpdate, kData, kVideo, kCount, kMissing, kOtherProgram, kNotInstalled, kUnplayable,
-  kOtherSize, kHelpMissing, kHelpProgram, kHelpUpdate, kHelpOther, kHelpReady, kKeys, kLoading, kPreparing, kShaders, kHelpShaders, kCores, kCoresOf, kHelpCores, kNeeds4, kTextCount
+  kOtherSize, kHelpMissing, kHelpProgram, kHelpUpdate, kHelpOther, kHelpReady, kKeys, kLoading, kPreparing, kShaders, kHelpShaders, kCores, kCoresOf, kHelpCores, kNeeds4,
+  kInstall, kInstalling, kInstalled, kInstallFailed, kTextCount
 };
 // The disc's languages, in game_menu_text.h's order. (%d of %d: found, expected.)
 const char* const kText[5][kTextCount] = {
@@ -81,7 +84,8 @@ const char* const kText[5][kTextCount] = {
      "The shader file is missing. Make deko3d_glsl.bin from your own game on a PC, copy it next to the NRO and start again:",
      "CPU cores", "%d of 4",
      "Only 3 CPU cores. Open tasm-nx once from the Album and install its HOME Menu icon there (A), then start the game from that icon.",
-     "%d/4 cores, needs 4"},
+     "%d/4 cores, needs 4",
+     "INSTALL", "Installing...", "Installed: use the HOME Menu icon", "Failed: %s"},
     {"Jouer", "Paramètres", "Fichiers du jeu", "DLC (facultatif)", "Programme (Default.xex)", "Mise à jour 2 (Title Update)", "Données du jeu (Data)",
      "Vidéos (Video)", "%d fichiers sur %d", "absent", "version non prise en charge", "non installé", "pas encore jouable",
      "taille différente",
@@ -94,7 +98,8 @@ const char* const kText[5][kTextCount] = {
      "Il manque le fichier des shaders. Créez deko3d_glsl.bin depuis votre jeu sur un PC, copiez-le à côté du NRO et relancez :",
      "Cœurs du processeur", "%d sur 4",
      "Seulement 3 cœurs. Ouvrez tasm-nx une fois depuis l'Album et installez son icône du menu HOME (A), puis lancez le jeu depuis cette icône.",
-     "%d/4 cœurs, 4 requis"},
+     "%d/4 cœurs, 4 requis",
+     "INSTALLER", "Installation...", "Install\xC3\xA9 : ic\xC3\xB4ne du menu HOME", "\xC3\x89""chec : %s"},
     {"Starten", "Einstellungen", "Spieldateien", "DLC (optional)", "Programm (Default.xex)", "Title Update 2", "Spieldaten (Data)",
      "Videos (Video)", "%d von %d Dateien", "fehlt", "nicht unterstützte Version", "nicht installiert", "noch nicht spielbar",
      "andere Größe",
@@ -107,7 +112,8 @@ const char* const kText[5][kTextCount] = {
      "Die Shader-Datei fehlt. Erstelle deko3d_glsl.bin am PC aus deinem Spiel, kopiere sie neben die NRO und starte neu:",
      "CPU-Kerne", "%d von 4",
      "Nur 3 CPU-Kerne. Öffne tasm-nx einmal über das Album und installiere dort sein HOME-Menü-Symbol (A); starte das Spiel dann über dieses Symbol.",
-     "%d/4 Kerne, braucht 4"},
+     "%d/4 Kerne, braucht 4",
+     "INSTALLIEREN", "Wird installiert...", "Installiert: HOME-Men\xC3\xBC-Symbol", "Fehler: %s"},
     {"Avvia", "Impostazioni", "File del gioco", "DLC (facoltativo)", "Programma (Default.xex)", "Aggiornamento 2 (Title Update)", "Dati del gioco (Data)",
      "Video (Video)", "%d file su %d", "mancante", "versione non supportata", "non installato", "non ancora giocabile",
      "dimensione diversa",
@@ -120,7 +126,8 @@ const char* const kText[5][kTextCount] = {
      "Manca il file degli shader. Crea deko3d_glsl.bin dal tuo gioco su un PC, copialo accanto al file NRO e riavvia:",
      "Core della CPU", "%d su 4",
      "Solo 3 core. Apri tasm-nx una volta dall'Album e installa lì la sua icona del menu HOME (A), poi avvia il gioco da quell'icona.",
-     "%d/4 core, servono 4"},
+     "%d/4 core, servono 4",
+     "INSTALLA", "Installazione...", "Installato: icona del menu HOME", "Errore: %s"},
     {"Empezar", "Ajustes", "Archivos del juego", "DLC (opcional)", "Programa (Default.xex)", "Actualización 2 (Title Update)", "Datos del juego (Data)",
      "Vídeos (Video)", "%d de %d archivos", "falta", "versión no compatible", "no instalado", "aún no se puede jugar",
      "tamaño distinto",
@@ -133,7 +140,8 @@ const char* const kText[5][kTextCount] = {
      "Falta el archivo de shaders. Crea deko3d_glsl.bin con tu juego en un PC, cópialo junto al NRO y vuelve a empezar:",
      "Núcleos de la CPU", "%d de 4",
      "Solo 3 núcleos. Abre tasm-nx una vez desde el Álbum e instala allí su icono del menú HOME (A); luego inicia el juego desde ese icono.",
-     "%d/4 núcleos, necesita 4"},
+     "%d/4 núcleos, necesita 4",
+     "INSTALAR", "Instalando...", "Instalado: icono del men\xC3\xBA HOME", "Error: %s"},
 };
 std::string ShaderFile() {
 #if defined(__SWITCH__)
@@ -228,6 +236,11 @@ void StartMenuDialog::Check() {
 void StartMenuDialog::Choose(int row) {
   if (row == 1) {
     settings_->Toggle();
+  } else if (album_) {
+    if (install_ != 3 && install_ != 1 && install_ != 2) {
+      REXLOG_INFO("start menu: install the HOME Menu icon ({})", g_forwarderSelfPath);
+      install_ = 1;
+    }
   } else if (!CanStart() || !renut::gpu::PipelineListLoaded()) {
     REXLOG_INFO("start menu: Start not ready yet ({})", !files_.Ready() ? "files missing" : album_ ? "started from the Album" : CoresLocked() ? "3 cores" : "preparing");
   } else {  // tasm-nx (2026-12-09): and the renderer's preparation done
@@ -264,7 +277,7 @@ const char* const kText2[5][kText2Count] = {
      "This start has only 3 CPU cores (a homebrew launch, or a forwarder made with 3 cores). The game needs all 4 cores "
      "and the full memory of a game title.",
      "Open tasm-nx once from the Album",
-     "The Homebrew Menu opened from the Album shows a screen that installs the game's HOME Menu icon: press A there.",
+     "Opened from the Album, the start menu shows INSTALL in place of START: it adds the game's icon to the HOME Menu.",
      "Start it from its HOME Menu icon", "Keep the NRO, game_root and dlc where they are: the icon opens the same files.",
      "Using sphaira instead?", "Install Forwarder with CPU Cores: 4 (Advanced) works too, and replaces a 3-core one."},
     {"Jeu de base", "Pr\xC3\xAAt \xC2\xB7 fichiers du disque", "Pr\xC3\xAAt \xC2\xB7 ISO", "Introuvable", "Choisir",
@@ -282,7 +295,7 @@ const char* const kText2[5][kText2Count] = {
      "Ce lancement n'a que 3 c\xC5\x93urs (homebrew, ou forwarder cr\xC3\xA9\xC3\xA9 avec 3 c\xC5\x93urs). Le jeu a besoin des 4 "
      "c\xC5\x93urs et de toute la m\xC3\xA9moire d'un titre.",
      "Ouvrez tasm-nx une fois depuis l'Album",
-     "Le menu Homebrew ouvert depuis l'Album affiche un \xC3\xA9""cran qui installe l'ic\xC3\xB4ne du jeu au menu HOME : appuyez sur A.",
+     "Ouvert depuis l'Album, le menu affiche INSTALLER \xC3\xA0 la place de JOUER : il ajoute l'ic\xC3\xB4ne du jeu au menu HOME.",
      "Lancez-le depuis son ic\xC3\xB4ne", "Laissez le NRO, game_root et dlc o\xC3\xB9 ils sont : l'ic\xC3\xB4ne ouvre les m\xC3\xAAmes fichiers.",
      "Vous utilisez sphaira ?", "Install Forwarder avec CPU Cores : 4 (Advanced) fonctionne aussi et remplace un forwarder 3 c\xC5\x93urs."},
     {"Hauptspiel", "Bereit \xC2\xB7 Disc-Dateien", "Bereit \xC2\xB7 ISO", "Nicht gefunden", "Ausw\xC3\xA4hlen",
@@ -300,7 +313,7 @@ const char* const kText2[5][kText2Count] = {
      "Dieser Start hat nur 3 CPU-Kerne (Homebrew-Start oder ein Forwarder mit 3 Kernen). Das Spiel braucht alle 4 Kerne "
      "und den vollen Speicher eines Spieltitels.",
      "\xC3\x96""ffne tasm-nx einmal \xC3\xBC""ber das Album",
-     "Das Homebrew-Men\xC3\xBC aus dem Album zeigt einen Bildschirm, der das HOME-Men\xC3\xBC-Symbol installiert: dort A dr\xC3\xBC""cken.",
+     "Aus dem Album ge\xC3\xB6""ffnet zeigt das Startmen\xC3\xBC INSTALLIEREN statt STARTEN: es legt das Symbol des Spiels im HOME-Men\xC3\xBC an.",
      "Starte es \xC3\xBC""ber sein Symbol", "Lass NRO, game_root und dlc, wo sie sind: das Symbol \xC3\xB6""ffnet dieselben Dateien.",
      "Lieber sphaira?", "Install Forwarder mit CPU Cores: 4 (Advanced) geht auch und ersetzt einen 3-Kern-Forwarder."},
     {"Gioco base", "Pronto \xC2\xB7 file del disco", "Pronto \xC2\xB7 ISO", "Non trovato", "Scegli", "Controlla i file",
@@ -317,7 +330,7 @@ const char* const kText2[5][kText2Count] = {
      "Questo avvio ha solo 3 core (homebrew, o un forwarder creato con 3 core). Il gioco ha bisogno di tutti e 4 i core "
      "e di tutta la memoria di un titolo.",
      "Apri tasm-nx una volta dall'Album",
-     "Il menu Homebrew aperto dall'Album mostra una schermata che installa l'icona del gioco nel menu HOME: premi A.",
+     "Aperto dall'Album, il menu mostra INSTALLA al posto di AVVIA: aggiunge l'icona del gioco al menu HOME.",
      "Avvialo dalla sua icona", "Lascia NRO, game_root e dlc dove sono: l'icona apre gli stessi file.",
      "Usi sphaira?", "Install Forwarder con CPU Cores: 4 (Advanced) funziona anche e sostituisce uno a 3 core."},
     {"Juego base", "Listo \xC2\xB7 archivos del disco", "Listo \xC2\xB7 ISO", "No encontrado", "Elegir",
@@ -335,7 +348,7 @@ const char* const kText2[5][kText2Count] = {
      "Este inicio solo tiene 3 n\xC3\xBA""cleos (homebrew, o un forwarder creado con 3 n\xC3\xBA""cleos). El juego necesita los 4 "
      "n\xC3\xBA""cleos y toda la memoria de un t\xC3\xAD""tulo.",
      "Abre tasm-nx una vez desde el \xC3\x81""lbum",
-     "El men\xC3\xBA Homebrew abierto desde el \xC3\x81""lbum muestra una pantalla que instala el icono del juego en el men\xC3\xBA HOME: pulsa A.",
+     "Abierto desde el \xC3\x81""lbum, el men\xC3\xBA muestra INSTALAR en lugar de EMPEZAR: a\xC3\xB1""ade el icono del juego al men\xC3\xBA HOME.",
      "In\xC3\xAD""cialo desde su icono", "Deja el NRO, game_root y dlc donde est\xC3\xA1n: el icono abre los mismos archivos.",
      "\xC2\xBFUsas sphaira?", "Install Forwarder con CPU Cores: 4 (Advanced) tambi\xC3\xA9n sirve y sustituye uno de 3 n\xC3\xBA""cleos."},
 };
@@ -522,6 +535,25 @@ void StartMenuDialog::DrawGuide(const blur::MenuLook& look, ImDrawList* dl, floa
 }
 
 void StartMenuDialog::OnDraw(ImGuiIO& io) {
+#if defined(__SWITCH__)
+  // tasm-nx (2026-12-19): INSTALL, a frame after it was chosen (that frame shows "Installing..."); a few seconds.
+  if (install_ == 2) {
+    appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
+    char err[256] = "";
+    const bool ok = TasmInstallShortcut(nullptr, err, sizeof(err));
+    appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
+    install_ = ok ? 3 : 4;
+    // The note beside INSTALL is short: the result code alone (the whole message is in the log).
+    const char* code = std::strstr(err, "(0x");
+    install_error_ = code ? std::string(code + 1, std::min<size_t>(10, std::strlen(code + 1))) : std::string(err).substr(0, 40);
+    if (ok)
+      REXLOG_INFO("start menu: the HOME Menu icon is installed");
+    else
+      REXLOG_ERROR("start menu: the HOME Menu icon could not be installed: {}", err);
+  } else if (install_ == 1) {
+    install_ = 2;
+  }
+#endif
   // tasm-nx (2026-12-14): while the game loads, its achievements kept for the next start's Achievements tab (the game
   // menu's dialog gets no frame while closed). A few seconds past the game's first picture at most.
   if (watch_achievements_) {
@@ -582,12 +614,12 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
       (Pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp, ImGuiKey_UpArrow, true) ||
        Pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown, ImGuiKey_DownArrow, true)))
     row_ = 1 - row_;
-  if (!CanStart())
+  if (!StartUsable())
     row_ = 1;
   if (ImGui::IsKeyPressed(ImGuiKey_GamepadBack, false)) {
     Check();
     wallpaper_tried_ = false;
-    if (!CanStart())
+    if (!StartUsable())
       row_ = 1;
   }
   // The accept button as ImGui takes it (A with input_nintendo_menus or the mapping by letter, else the bottom one).
@@ -643,7 +675,7 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
     // Start and Settings: 340x62 at 814, from 240, 12 apart.
     for (int i = 0; i < 2; ++i) {
       const bool preparing = i == 0 && CanStart() && !renut::gpu::PipelineListLoaded();
-      const bool off = i == 0 && !CanStart();
+      const bool off = i == 0 && !StartUsable();
       const ImVec2 a = at(814.0f, 240.0f + i * 74.0f), b(a.x + 340.0f * s, a.y + 62.0f * s);
       ImGui::SetCursorScreenPos(a);
       if (ImGui::InvisibleButton(i == 0 ? "##start" : "##settings", {b.x - a.x, b.y - a.y}) && !off) {
@@ -657,7 +689,7 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
       } else {
         dl->AddRectFilled(a, b, Rgba(0, 0, 0, 0.25f), 4.0f * s);
       }
-      const char* label = Tr(look, i == 0 ? kStart : kSettings);
+      const char* label = Tr(look, i == 0 ? (album_ ? kInstall : kStart) : kSettings);
       std::string upper(label);
       for (char& c : upper)
         if (c >= 'a' && c <= 'z')
@@ -666,8 +698,16 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
       const ImU32 col = on ? on_white : off ? Rgba(255, 255, 255, 0.55f) : white;
       SpacedText(dl, font, ls, {a.x + 20.0f * s, a.y + (62.0f * s - ls) * 0.5f}, col, upper.c_str(), 0.06f);
       // The note on the right: why Start cannot start, or that it is getting ready.
-      char note[96] = "";
-      if (preparing)
+      char note[160] = "";
+      if (i == 0 && album_ && (install_ == 1 || install_ == 2))
+        std::snprintf(note, sizeof(note), "%s", Tr(look, kInstalling));
+      else if (i == 0 && album_ && install_ == 3)
+        std::snprintf(note, sizeof(note), "%s", Tr(look, kInstalled));
+      else if (i == 0 && album_ && install_ == 4)
+        std::snprintf(note, sizeof(note), Tr(look, kInstallFailed), install_error_.c_str());
+      else if (i == 0 && album_)
+        std::snprintf(note, sizeof(note), Tr(look, kNeeds4), cores_);
+      else if (preparing)
         std::snprintf(note, sizeof(note), "%s", Tr(look, kPreparing));
       else if (off && files_.Ready() && (album_ || CoresLocked()))
         std::snprintf(note, sizeof(note), Tr(look, kNeeds4), cores_);
