@@ -78,7 +78,7 @@ is in this repository (`app/generated`, `app/assets`, `out/` and `app/out/` are 
    `app/assets` point at the folder that holds them (a junction: `mklink /J app\assets <folder>`). The code is
    generated from the updated program.
 2. The host tools, once: `tools\build_host.bat` (the code generator), `tools\build_glslang.bat` (glslangValidator,
-   for the renderer's EDRAM shaders) and `bash tools/deko3d_build_tools.sh <SPIRV-Cross source>` (a checkout of KhronosGroup/SPIRV-Cross; SPIRV-Cross and the
+   for the renderer's EDRAM shaders) and `tools\deko3d_build_tools.bat <SPIRV-Cross source>` (a checkout of KhronosGroup/SPIRV-Cross; SPIRV-Cross and the
    PC uam, with devkitPro's MSYS2 clang).
 3. `tools\build_pc.bat`: code generation (`app/renut_manifest.toml`), the post-codegen passes
    (`tools/post_codegen.py`), the shader dump (`out/renut_shader_dump`: the containers in the program and in the `.pkz`
