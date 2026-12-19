@@ -5,6 +5,8 @@
 param([string]$Rexglue = "", [string]$Log = "")
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Rexglue) { $Rexglue = Join-Path $root "sdk\out\win-amd64\rexglue.exe" }
+# tasm-nx (2026-12-19): a fresh clone has only the host build's generator (tools\build_host.bat, sdk\out\host\out).
+if (-not (Test-Path $Rexglue)) { $Rexglue = Join-Path $root "sdk\out\host\out\rexglue.exe" }
 if (-not $Log) { $Log = Join-Path $root "out\codegen.log" }
 $env:REXGLUE_DUMP_IMAGE = Join-Path $root "out\renut_image.bin"
 # tasm-nx (2026-12-19, the clean-clone test): a fresh clone has no out\ (ignored), and the log and the image dump go there.
