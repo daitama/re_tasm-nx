@@ -1,3 +1,4 @@
+// tasm-nx (2026-12-19): from Cemu-nx (NaGaa95), switch_launcher/source/forwarder_structs.h; Mozilla Public License 2.0.
 // Forwarder NCA, NPDM, and CNMT layouts.
 #pragma once
 
