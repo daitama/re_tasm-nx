@@ -44,7 +44,11 @@ void Screen(const char* status, bool installed) {
 // go to boot.txt.
 // tasm-nx (2026-12-19, the user: "Dalam mode applet bisakah jika menampilkan menu launcher awal? Namun bagian start kini
 // bertuliskan install"): an applet start goes on to the start menu, where START is INSTALL (start_menu.cpp), with its
-// stages in boot.txt (where it stopped, if it still freezes). Holding - while it opens gives this text screen instead.
+// stages in boot.txt (where it stopped, if it still freezes). Holding - while it opens gave this text screen instead.
+// tasm-nx (2026-12-19, Switch test 29; the user: "Plain text screen for applet mode"): that start stopped at
+// SetupPresentation (boot.txt) and Atmosphere stopped qlaunch (fatal 2144-0001): the start menu is drawn by the
+// engine's own renderer, which applet mode has no room for. So an applet start always shows this text screen and
+// never returns to the engine (the start menu's INSTALL row is left for a start that somehow gets there).
 extern "C" int RexSwitchEarlyGate(int argc, char** argv) {
   const char* self = argc > 0 && argv && argv[0] ? argv[0] : "";
   g_forwarderSelfPath = self;
@@ -53,9 +57,6 @@ extern "C" int RexSwitchEarlyGate(int argc, char** argv) {
   padConfigureInput(1, HidNpadStyleSet_NpadStandard);
   PadState pad;
   padInitializeDefault(&pad);
-  padUpdate(&pad);
-  if (!(padGetButtons(&pad) & HidNpadButton_Minus))
-    return 1;
   consoleInit(nullptr);
   char status[320] = "";
   bool installed = false;

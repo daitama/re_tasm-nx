@@ -279,7 +279,7 @@ const char* const kText2[5][kText2Count] = {
      "This start has only 3 CPU cores (a homebrew launch, or a forwarder made with 3 cores). The game needs all 4 cores "
      "and the full memory of a game title.",
      "Open tasm-nx once from the Album",
-     "Opened from the Album, the start menu shows INSTALL in place of START: it adds the game's icon to the HOME Menu.",
+     "Opened from the Album, it shows a text screen: press A there to add the game's icon to the HOME Menu.",
      "Start it from its HOME Menu icon", "Keep the NRO, game_root and dlc where they are: the icon opens the same files.",
      "Using sphaira instead?", "Install Forwarder with CPU Cores: 4 (Advanced) works too, and replaces a 3-core one."},
     {"Jeu de base", "Pr\xC3\xAAt \xC2\xB7 fichiers du disque", "Pr\xC3\xAAt \xC2\xB7 ISO", "Introuvable", "Choisir",
@@ -297,7 +297,7 @@ const char* const kText2[5][kText2Count] = {
      "Ce lancement n'a que 3 c\xC5\x93urs (homebrew, ou forwarder cr\xC3\xA9\xC3\xA9 avec 3 c\xC5\x93urs). Le jeu a besoin des 4 "
      "c\xC5\x93urs et de toute la m\xC3\xA9moire d'un titre.",
      "Ouvrez tasm-nx une fois depuis l'Album",
-     "Ouvert depuis l'Album, le menu affiche INSTALLER \xC3\xA0 la place de JOUER : il ajoute l'ic\xC3\xB4ne du jeu au menu HOME.",
+     "Ouvert depuis l'Album, il affiche un \xC3\xA9""cran de texte : appuyez sur A pour ajouter l'ic\xC3\xB4ne du jeu au menu HOME.",
      "Lancez-le depuis son ic\xC3\xB4ne", "Laissez le NRO, game_root et dlc o\xC3\xB9 ils sont : l'ic\xC3\xB4ne ouvre les m\xC3\xAAmes fichiers.",
      "Vous utilisez sphaira ?", "Install Forwarder avec CPU Cores : 4 (Advanced) fonctionne aussi et remplace un forwarder 3 c\xC5\x93urs."},
     {"Hauptspiel", "Bereit \xC2\xB7 Disc-Dateien", "Bereit \xC2\xB7 ISO", "Nicht gefunden", "Ausw\xC3\xA4hlen",
@@ -315,7 +315,7 @@ const char* const kText2[5][kText2Count] = {
      "Dieser Start hat nur 3 CPU-Kerne (Homebrew-Start oder ein Forwarder mit 3 Kernen). Das Spiel braucht alle 4 Kerne "
      "und den vollen Speicher eines Spieltitels.",
      "\xC3\x96""ffne tasm-nx einmal \xC3\xBC""ber das Album",
-     "Aus dem Album ge\xC3\xB6""ffnet zeigt das Startmen\xC3\xBC INSTALLIEREN statt STARTEN: es legt das Symbol des Spiels im HOME-Men\xC3\xBC an.",
+     "Aus dem Album ge\xC3\xB6""ffnet erscheint ein Textbildschirm: dort A dr\xC3\xBC""cken, um das Symbol des Spiels im HOME-Men\xC3\xBC anzulegen.",
      "Starte es \xC3\xBC""ber sein Symbol", "Lass NRO, game_root und dlc, wo sie sind: das Symbol \xC3\xB6""ffnet dieselben Dateien.",
      "Lieber sphaira?", "Install Forwarder mit CPU Cores: 4 (Advanced) geht auch und ersetzt einen 3-Kern-Forwarder."},
     {"Gioco base", "Pronto \xC2\xB7 file del disco", "Pronto \xC2\xB7 ISO", "Non trovato", "Scegli", "Controlla i file",
@@ -332,7 +332,7 @@ const char* const kText2[5][kText2Count] = {
      "Questo avvio ha solo 3 core (homebrew, o un forwarder creato con 3 core). Il gioco ha bisogno di tutti e 4 i core "
      "e di tutta la memoria di un titolo.",
      "Apri tasm-nx una volta dall'Album",
-     "Aperto dall'Album, il menu mostra INSTALLA al posto di AVVIA: aggiunge l'icona del gioco al menu HOME.",
+     "Aperto dall'Album, mostra una schermata di testo: premi A per aggiungere l'icona del gioco al menu HOME.",
      "Avvialo dalla sua icona", "Lascia NRO, game_root e dlc dove sono: l'icona apre gli stessi file.",
      "Usi sphaira?", "Install Forwarder con CPU Cores: 4 (Advanced) funziona anche e sostituisce uno a 3 core."},
     {"Juego base", "Listo \xC2\xB7 archivos del disco", "Listo \xC2\xB7 ISO", "No encontrado", "Elegir",
@@ -350,7 +350,7 @@ const char* const kText2[5][kText2Count] = {
      "Este inicio solo tiene 3 n\xC3\xBA""cleos (homebrew, o un forwarder creado con 3 n\xC3\xBA""cleos). El juego necesita los 4 "
      "n\xC3\xBA""cleos y toda la memoria de un t\xC3\xAD""tulo.",
      "Abre tasm-nx una vez desde el \xC3\x81""lbum",
-     "Abierto desde el \xC3\x81""lbum, el men\xC3\xBA muestra INSTALAR en lugar de EMPEZAR: a\xC3\xB1""ade el icono del juego al men\xC3\xBA HOME.",
+     "Abierto desde el \xC3\x81""lbum, muestra una pantalla de texto: pulsa A para a\xC3\xB1""adir el icono del juego al men\xC3\xBA HOME.",
      "In\xC3\xAD""cialo desde su icono", "Deja el NRO, game_root y dlc donde est\xC3\xA1n: el icono abre los mismos archivos.",
      "\xC2\xBFUsas sphaira?", "Install Forwarder con CPU Cores: 4 (Advanced) tambi\xC3\xA9n sirve y sustituye uno de 3 n\xC3\xBA""cleos."},
 };
