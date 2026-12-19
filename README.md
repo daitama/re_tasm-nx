@@ -86,6 +86,10 @@ is in this repository (`app/generated`, `app/assets`, `out/` and `app/out/` are 
 4. `powershell -File tools\switch_shaders.ps1`: the Switch shaders (GLSL for deko3d, `app/out/renut_switch`).
 5. `tools\build_switch.bat`: the NRO, in `app/out/switch/`.
 
+About 370 of the game's shaders are made while it runs and are in no file of the disc, so a first build lacks them:
+the NRO draws without each one the first time and saves it to `/switch/tasm-nx/shader_capture/` on the SD card (the PC
+build to `app/out/pc/shader_capture/`). Copy those into `app/out/pc/shader_capture/`, then build again from step 3.
+
 For the NRO to share, `tools\build_switch_release.bat` (`app/out/switch-release`, about an hour): LTO, the PGO profile
 in `pgo-inplace/`, the player's log files and `TASM_PUBLIC` (no `out/tasm_patch.bin`; the icon is `tools/switch/icon/tasm_icon.jpg` when you have one, else the
 project's plain icon).
