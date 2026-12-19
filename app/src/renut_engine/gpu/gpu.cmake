@@ -192,7 +192,9 @@ function(renut_xenos_shader_cache TARGET)
     # checkout): the dump reads gigabytes of bundles, and an existing
     # directory is used as it is. Delete it to dump again.
     set(dump_outputs "")
-    if(NOT EXISTS "${RENUT_SHADER_DUMP_DIR}")
+    # tasm-nx (2026-12-19): an empty directory (a dump that failed) dumps again, as a missing one does.
+    file(GLOB _tasm_dumped "${RENUT_SHADER_DUMP_DIR}/*.bin")
+    if(NOT _tasm_dumped)
         if(NOT EXISTS "${RENUT_ASSETS_DIR}/default.xex")
             message(FATAL_ERROR "No ${RENUT_ASSETS_DIR}/default.xex to dump shaders from: set "
                                 "RENUT_ASSETS_DIR to the game's assets directory")
