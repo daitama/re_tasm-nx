@@ -525,7 +525,10 @@ if(REXGLUE_PLATFORM_SWITCH)
         # PGO profile collection (BANJO_PGO=generate; empty otherwise). From sa2-nx.
         src/banjo_pgo.cpp
         # A BOLT-instrumented NRO's counter dumps (tools/switch/bolt; does nothing in any other build).
-        src/renut_bolt.cpp)
+        src/renut_bolt.cpp
+        # tasm-nx (2026-12-19): the applet-mode screen and the HOME Menu shortcut installer (Cemu-nx's, MPL-2.0).
+        src/switch_shortcut/applet_gate.cpp
+        src/switch_shortcut/forwarder.cpp)
 else()
     list(APPEND RENUT_SOURCES src/renut_engine/mnk_controls.cpp
         # Switch profiler counters the native renderer calls (no-ops on PC).
@@ -604,6 +607,17 @@ if(REXGLUE_PLATFORM_SWITCH)
         set_source_files_properties(src/tasm_prompts.cpp PROPERTIES COMPILE_OPTIONS "-fno-lto" OBJECT_DEPENDS "${_tasm_prompts}"
                                     COMPILE_DEFINITIONS "TASM_PROMPTS_FILE=\"${_tasm_prompts}\"")
     endif()
+endif()
+
+# tasm-nx (2026-12-19): the shortcut's loader (tools/switch/fwd/build.sh), embedded by forwarder.cpp.
+if(REXGLUE_PLATFORM_SWITCH)
+    set(_tasm_fwd_nso "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/fwd/bin/hbl.nso")
+    set(_tasm_fwd_npdm "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/fwd/bin/hbl.npdm")
+    get_filename_component(_tasm_fwd_nso "${_tasm_fwd_nso}" ABSOLUTE)
+    get_filename_component(_tasm_fwd_npdm "${_tasm_fwd_npdm}" ABSOLUTE)
+    set_source_files_properties(src/switch_shortcut/forwarder.cpp PROPERTIES COMPILE_OPTIONS "-fno-lto;-fexceptions"
+                                OBJECT_DEPENDS "${_tasm_fwd_nso};${_tasm_fwd_npdm}"
+                                COMPILE_DEFINITIONS "TASM_FWD_NSO=\"${_tasm_fwd_nso}\";TASM_FWD_NPDM=\"${_tasm_fwd_npdm}\"")
 endif()
 
 # ssasr-nx (2026-11-27): the generated code's pch includes src/title_midasm_hooks.h when a port has one

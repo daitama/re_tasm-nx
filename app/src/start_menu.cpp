@@ -40,6 +40,9 @@ REXCVAR_DEFINE_BOOL(tasm_diag_skip_start_menu, false, "Banjo/Diagnostics",
 REXCVAR_DEFINE_INT32(tasm_diag_open_settings, 0, "Banjo/Diagnostics", "Scripted runs only: open the Settings at once");
 // tasm-nx (2026-12-14): scripted runs only: the in-game panel N seconds after the game's first picture, on a tab
 // (tasm_diag_panel_tab: 0 Settings, 1 Achievements, 2 Controls).
+REXCVAR_DEFINE_BOOL(tasm_require_four_cores, true, "TASM",
+                    "Start stays locked with fewer than 4 CPU cores (a homebrew launch or a 3-core forwarder): the start "
+                    "menu says how to install the HOME Menu icon with 4. false: Start with any number (emulator tests)");
 REXCVAR_DEFINE_INT32(tasm_diag_open_panel, 0, "Banjo/Diagnostics", "Scripted runs only: open the in-game menu after N s");
 REXCVAR_DEFINE_INT32(tasm_diag_panel_tab, 0, "Banjo/Diagnostics", "Scripted runs only: the in-game menu's tab");
 
@@ -77,7 +80,7 @@ const char* const kText[5][kTextCount] = {
      "Shaders (deko3d_glsl.bin)",
      "The shader file is missing. Make deko3d_glsl.bin from your own game on a PC, copy it next to the NRO and start again:",
      "CPU cores", "%d of 4",
-     "Started from the Album (3 cores, little memory). Install a forwarder with sphaira: pick tasm-nx, Install Forwarder, CPU Cores 4 (Advanced). Then start it from its HOME Menu icon.",
+     "Only 3 CPU cores. Open tasm-nx once from the Album and install its HOME Menu icon there (A), then start the game from that icon.",
      "%d/4 cores, needs 4"},
     {"Jouer", "Paramètres", "Fichiers du jeu", "DLC (facultatif)", "Programme (Default.xex)", "Mise à jour 2 (Title Update)", "Données du jeu (Data)",
      "Vidéos (Video)", "%d fichiers sur %d", "absent", "version non prise en charge", "non installé", "pas encore jouable",
@@ -90,7 +93,7 @@ const char* const kText[5][kTextCount] = {
      "Shaders (deko3d_glsl.bin)",
      "Il manque le fichier des shaders. Créez deko3d_glsl.bin depuis votre jeu sur un PC, copiez-le à côté du NRO et relancez :",
      "Cœurs du processeur", "%d sur 4",
-     "Lancé depuis l'Album (3 cœurs, peu de mémoire). Installez un forwarder avec sphaira : choisissez tasm-nx, Install Forwarder, CPU Cores 4 (Advanced). Lancez-le ensuite depuis son icône du menu HOME.",
+     "Seulement 3 cœurs. Ouvrez tasm-nx une fois depuis l'Album et installez son icône du menu HOME (A), puis lancez le jeu depuis cette icône.",
      "%d/4 cœurs, 4 requis"},
     {"Starten", "Einstellungen", "Spieldateien", "DLC (optional)", "Programm (Default.xex)", "Title Update 2", "Spieldaten (Data)",
      "Videos (Video)", "%d von %d Dateien", "fehlt", "nicht unterstützte Version", "nicht installiert", "noch nicht spielbar",
@@ -103,7 +106,7 @@ const char* const kText[5][kTextCount] = {
      "Shader (deko3d_glsl.bin)",
      "Die Shader-Datei fehlt. Erstelle deko3d_glsl.bin am PC aus deinem Spiel, kopiere sie neben die NRO und starte neu:",
      "CPU-Kerne", "%d von 4",
-     "Aus dem Album gestartet (3 Kerne, wenig Speicher). Installiere mit sphaira einen Forwarder: tasm-nx wählen, Install Forwarder, CPU Cores 4 (Advanced). Starte ihn dann über sein Symbol im HOME-Menü.",
+     "Nur 3 CPU-Kerne. Öffne tasm-nx einmal über das Album und installiere dort sein HOME-Menü-Symbol (A); starte das Spiel dann über dieses Symbol.",
      "%d/4 Kerne, braucht 4"},
     {"Avvia", "Impostazioni", "File del gioco", "DLC (facoltativo)", "Programma (Default.xex)", "Aggiornamento 2 (Title Update)", "Dati del gioco (Data)",
      "Video (Video)", "%d file su %d", "mancante", "versione non supportata", "non installato", "non ancora giocabile",
@@ -116,7 +119,7 @@ const char* const kText[5][kTextCount] = {
      "Shader (deko3d_glsl.bin)",
      "Manca il file degli shader. Crea deko3d_glsl.bin dal tuo gioco su un PC, copialo accanto al file NRO e riavvia:",
      "Core della CPU", "%d su 4",
-     "Avviato dall'Album (3 core, poca memoria). Installa un forwarder con sphaira: scegli tasm-nx, Install Forwarder, CPU Cores 4 (Advanced). Poi avvialo dalla sua icona nel menu HOME.",
+     "Solo 3 core. Apri tasm-nx una volta dall'Album e installa lì la sua icona del menu HOME (A), poi avvia il gioco da quell'icona.",
      "%d/4 core, servono 4"},
     {"Empezar", "Ajustes", "Archivos del juego", "DLC (opcional)", "Programa (Default.xex)", "Actualización 2 (Title Update)", "Datos del juego (Data)",
      "Vídeos (Video)", "%d de %d archivos", "falta", "versión no compatible", "no instalado", "aún no se puede jugar",
@@ -129,7 +132,7 @@ const char* const kText[5][kTextCount] = {
      "Shaders (deko3d_glsl.bin)",
      "Falta el archivo de shaders. Crea deko3d_glsl.bin con tu juego en un PC, cópialo junto al NRO y vuelve a empezar:",
      "Núcleos de la CPU", "%d de 4",
-     "Iniciado desde el Álbum (3 núcleos, poca memoria). Instala un forwarder con sphaira: elige tasm-nx, Install Forwarder, CPU Cores 4 (Advanced). Luego inícialo desde su icono del menú HOME.",
+     "Solo 3 núcleos. Abre tasm-nx una vez desde el Álbum e instala allí su icono del menú HOME (A); luego inicia el juego desde ese icono.",
      "%d/4 núcleos, necesita 4"},
 };
 std::string ShaderFile() {
@@ -172,6 +175,8 @@ bool StartMenuDialog::Show(std::string game_root, std::function<void()> on_start
   state_ = State::kMenu;
   return true;
 }
+
+bool StartMenuDialog::CoresLocked() const { return cores_ > 0 && cores_ < 4 && REXCVAR_GET(tasm_require_four_cores); }
 
 bool StartMenuDialog::WantsFrame() const {
   // The loading text stays until the game has its Direct3D device; from then on the display keeps the last picture.
@@ -216,14 +221,15 @@ void StartMenuDialog::Check() {
     REXLOG_INFO("start menu: shaders (deko3d_glsl.bin): {}", files_.shaders ? "found" : "missing");
   for (const Dlc& d : dlc_)
     REXLOG_INFO("start menu: DLC {}: {}", d.name, !d.found ? "not installed" : d.other_size ? "another size" : "found");
-  REXLOG_INFO("start menu: CPU cores: {} of 4{}", cores_, album_ ? " (started from the Album: Start locked)" : "");
+  REXLOG_INFO("start menu: CPU cores: {} of 4{}", cores_,
+              album_ ? " (started from the Album: Start locked)" : CoresLocked() ? " (Start locked: needs 4)" : "");
 }
 
 void StartMenuDialog::Choose(int row) {
   if (row == 1) {
     settings_->Toggle();
   } else if (!CanStart() || !renut::gpu::PipelineListLoaded()) {
-    REXLOG_INFO("start menu: Start not ready yet ({})", !files_.Ready() ? "files missing" : album_ ? "started from the Album" : "preparing");
+    REXLOG_INFO("start menu: Start not ready yet ({})", !files_.Ready() ? "files missing" : album_ ? "started from the Album" : CoresLocked() ? "3 cores" : "preparing");
   } else {  // tasm-nx (2026-12-09): and the renderer's preparation done
     REXLOG_INFO("start menu: start");
     state_ = State::kLoading;
@@ -254,14 +260,13 @@ const char* const kText2[5][kText2Count] = {
      "Or the extracted disc files", "Copy Default.xex and the Data and Video folders into the same folder.",
      "DLC (optional)", "Copy the extracted DLC packages into /switch/tasm-nx/dlc/. Any file name or subfolder works.",
      "Check again", "Press - here, or restart the port.",
-     "3-CORE MODE", "Start the port from the HOME Menu",
-     "The Homebrew Menu opened from the Album gives the port only 3 CPU cores and little memory. The game needs all 4 "
-     "cores and the full memory of a game title.",
-     "Install a forwarder with sphaira",
-     "In sphaira, pick tasm-nx in the homebrew list, choose Install Forwarder, and set CPU Cores: 4 (Advanced) before "
-     "installing.",
-     "Start it from its HOME Menu icon", "Keep the NRO, game_root and dlc where they are: the forwarder opens the same files.",
-     "Already have a 3-core forwarder?", "Install it again from sphaira with CPU Cores set to 4 (Advanced); it replaces the old one."},
+     "3-CORE MODE", "Start the game from its HOME Menu icon",
+     "This start has only 3 CPU cores (a homebrew launch, or a forwarder made with 3 cores). The game needs all 4 cores "
+     "and the full memory of a game title.",
+     "Open tasm-nx once from the Album",
+     "The Homebrew Menu opened from the Album shows a screen that installs the game's HOME Menu icon: press A there.",
+     "Start it from its HOME Menu icon", "Keep the NRO, game_root and dlc where they are: the icon opens the same files.",
+     "Using sphaira instead?", "Install Forwarder with CPU Cores: 4 (Advanced) works too, and replaces a 3-core one."},
     {"Jeu de base", "Pr\xC3\xAAt \xC2\xB7 fichiers du disque", "Pr\xC3\xAAt \xC2\xB7 ISO", "Introuvable", "Choisir",
      "V\xC3\xA9rifier", "Portage non officiel fait par des fans. Sans lien avec Activision, Marvel ou Nintendo.",
      "fichiers manquants",
@@ -273,16 +278,13 @@ const char* const kText2[5][kText2Count] = {
      "DLC (facultatif)",
      "Copiez les paquets DLC extraits dans /switch/tasm-nx/dlc/. Tout nom de fichier ou sous-dossier convient.",
      "V\xC3\xA9rifier \xC3\xA0 nouveau", "Appuyez sur - ici, ou relancez le portage.",
-     "MODE 3 C\xC5\x92URS", "Lancez le portage depuis le menu HOME",
-     "Le menu Homebrew ouvert depuis l'Album ne donne au portage que 3 c\xC5\x93urs et peu de m\xC3\xA9moire. Le jeu a besoin "
-     "des 4 c\xC5\x93urs et de toute la m\xC3\xA9moire d'un jeu.",
-     "Installez un forwarder avec sphaira",
-     "Dans sphaira, choisissez tasm-nx dans la liste des homebrews, puis Install Forwarder, et r\xC3\xA9glez CPU Cores : 4 "
-     "(Advanced) avant l'installation.",
-     "Lancez-le depuis son ic\xC3\xB4ne du menu HOME",
-     "Laissez le NRO, game_root et dlc o\xC3\xB9 ils sont : le forwarder ouvre les m\xC3\xAAmes fichiers.",
-     "D\xC3\xA9j\xC3\xA0 un forwarder \xC3\xA0 3 c\xC5\x93urs ?",
-     "R\xC3\xA9installez-le depuis sphaira avec CPU Cores sur 4 (Advanced) ; il remplace l'ancien."},
+     "MODE 3 C\xC5\x92URS", "Lancez le jeu depuis son ic\xC3\xB4ne du menu HOME",
+     "Ce lancement n'a que 3 c\xC5\x93urs (homebrew, ou forwarder cr\xC3\xA9\xC3\xA9 avec 3 c\xC5\x93urs). Le jeu a besoin des 4 "
+     "c\xC5\x93urs et de toute la m\xC3\xA9moire d'un titre.",
+     "Ouvrez tasm-nx une fois depuis l'Album",
+     "Le menu Homebrew ouvert depuis l'Album affiche un \xC3\xA9""cran qui installe l'ic\xC3\xB4ne du jeu au menu HOME : appuyez sur A.",
+     "Lancez-le depuis son ic\xC3\xB4ne", "Laissez le NRO, game_root et dlc o\xC3\xB9 ils sont : l'ic\xC3\xB4ne ouvre les m\xC3\xAAmes fichiers.",
+     "Vous utilisez sphaira ?", "Install Forwarder avec CPU Cores : 4 (Advanced) fonctionne aussi et remplace un forwarder 3 c\xC5\x93urs."},
     {"Hauptspiel", "Bereit \xC2\xB7 Disc-Dateien", "Bereit \xC2\xB7 ISO", "Nicht gefunden", "Ausw\xC3\xA4hlen",
      "Dateien pr\xC3\xBC""fen", "Inoffizieller Fan-Port. Nicht verbunden mit Activision, Marvel oder Nintendo.",
      "Dateien fehlen",
@@ -294,16 +296,13 @@ const char* const kText2[5][kText2Count] = {
      "DLC (optional)",
      "Kopiere die entpackten DLC-Pakete nach /switch/tasm-nx/dlc/. Jeder Dateiname und Unterordner geht.",
      "Erneut pr\xC3\xBC""fen", "Dr\xC3\xBC""cke hier -, oder starte den Port neu.",
-     "3-KERN-MODUS", "Starte den Port \xC3\xBC""ber das HOME-Men\xC3\xBC",
-     "Das aus dem Album ge\xC3\xB6""ffnete Homebrew-Men\xC3\xBC gibt dem Port nur 3 CPU-Kerne und wenig Speicher. Das Spiel "
-     "braucht alle 4 Kerne und den ganzen Speicher eines Spiels.",
-     "Installiere einen Forwarder mit sphaira",
-     "W\xC3\xA4hle in sphaira tasm-nx in der Homebrew-Liste, dann Install Forwarder, und stelle vor der Installation "
-     "CPU Cores: 4 (Advanced) ein.",
-     "Starte ihn \xC3\xBC""ber sein Symbol im HOME-Men\xC3\xBC",
-     "Lass NRO, game_root und dlc, wo sie sind: der Forwarder \xC3\xB6""ffnet dieselben Dateien.",
-     "Schon ein Forwarder mit 3 Kernen?",
-     "Installiere ihn mit sphaira neu, mit CPU Cores auf 4 (Advanced); er ersetzt den alten."},
+     "3-KERN-MODUS", "Starte das Spiel \xC3\xBC""ber sein HOME-Men\xC3\xBC-Symbol",
+     "Dieser Start hat nur 3 CPU-Kerne (Homebrew-Start oder ein Forwarder mit 3 Kernen). Das Spiel braucht alle 4 Kerne "
+     "und den vollen Speicher eines Spieltitels.",
+     "\xC3\x96""ffne tasm-nx einmal \xC3\xBC""ber das Album",
+     "Das Homebrew-Men\xC3\xBC aus dem Album zeigt einen Bildschirm, der das HOME-Men\xC3\xBC-Symbol installiert: dort A dr\xC3\xBC""cken.",
+     "Starte es \xC3\xBC""ber sein Symbol", "Lass NRO, game_root und dlc, wo sie sind: das Symbol \xC3\xB6""ffnet dieselben Dateien.",
+     "Lieber sphaira?", "Install Forwarder mit CPU Cores: 4 (Advanced) geht auch und ersetzt einen 3-Kern-Forwarder."},
     {"Gioco base", "Pronto \xC2\xB7 file del disco", "Pronto \xC2\xB7 ISO", "Non trovato", "Scegli", "Controlla i file",
      "Port non ufficiale fatto da fan. Non affiliato con Activision, Marvel o Nintendo.", "file mancanti",
      "INSTALLAZIONE", "Copia la tua copia del gioco sulla scheda SD",
@@ -314,16 +313,13 @@ const char* const kText2[5][kText2Count] = {
      "DLC (facoltativi)",
      "Copia i pacchetti DLC estratti in /switch/tasm-nx/dlc/. Va bene qualsiasi nome di file o sottocartella.",
      "Controlla di nuovo", "Premi - qui, o riavvia il port.",
-     "MODALIT\xC3\x80 3 CORE", "Avvia il port dal menu HOME",
-     "Il menu Homebrew aperto dall'Album d\xC3\xA0 al port solo 3 core e poca memoria. Il gioco ha bisogno di tutti e 4 i "
-     "core e di tutta la memoria di un gioco.",
-     "Installa un forwarder con sphaira",
-     "In sphaira, scegli tasm-nx nell'elenco degli homebrew, poi Install Forwarder, e imposta CPU Cores: 4 (Advanced) "
-     "prima di installare.",
-     "Avvialo dalla sua icona nel menu HOME",
-     "Lascia NRO, game_root e dlc dove sono: il forwarder apre gli stessi file.",
-     "Hai gi\xC3\xA0 un forwarder a 3 core?",
-     "Reinstallalo da sphaira con CPU Cores su 4 (Advanced); sostituisce quello vecchio."},
+     "MODALIT\xC3\x80 3 CORE", "Avvia il gioco dalla sua icona nel menu HOME",
+     "Questo avvio ha solo 3 core (homebrew, o un forwarder creato con 3 core). Il gioco ha bisogno di tutti e 4 i core "
+     "e di tutta la memoria di un titolo.",
+     "Apri tasm-nx una volta dall'Album",
+     "Il menu Homebrew aperto dall'Album mostra una schermata che installa l'icona del gioco nel menu HOME: premi A.",
+     "Avvialo dalla sua icona", "Lascia NRO, game_root e dlc dove sono: l'icona apre gli stessi file.",
+     "Usi sphaira?", "Install Forwarder con CPU Cores: 4 (Advanced) funziona anche e sostituisce uno a 3 core."},
     {"Juego base", "Listo \xC2\xB7 archivos del disco", "Listo \xC2\xB7 ISO", "No encontrado", "Elegir",
      "Comprobar archivos", "Port no oficial hecho por fans. Sin relaci\xC3\xB3n con Activision, Marvel ni Nintendo.",
      "faltan archivos",
@@ -335,16 +331,13 @@ const char* const kText2[5][kText2Count] = {
      "DLC (opcional)",
      "Copia los paquetes DLC extra\xC3\xAD""dos en /switch/tasm-nx/dlc/. Sirve cualquier nombre de archivo o subcarpeta.",
      "Comprobar de nuevo", "Pulsa - aqu\xC3\xAD, o reinicia el port.",
-     "MODO 3 N\xC3\x9A""CLEOS", "Inicia el port desde el men\xC3\xBA HOME",
-     "El men\xC3\xBA Homebrew abierto desde el \xC3\x81lbum solo da al port 3 n\xC3\xBA""cleos y poca memoria. El juego necesita "
-     "los 4 n\xC3\xBA""cleos y toda la memoria de un juego.",
-     "Instala un forwarder con sphaira",
-     "En sphaira, elige tasm-nx en la lista de homebrew, luego Install Forwarder, y pon CPU Cores: 4 (Advanced) antes "
-     "de instalar.",
-     "In\xC3\xAD""cialo desde su icono del men\xC3\xBA HOME",
-     "Deja el NRO, game_root y dlc donde est\xC3\xA1n: el forwarder abre los mismos archivos.",
-     "\xC2\xBFYa tienes un forwarder de 3 n\xC3\xBA""cleos?",
-     "Vu\xC3\xA9lvelo a instalar desde sphaira con CPU Cores en 4 (Advanced); sustituye al anterior."},
+     "MODO 3 N\xC3\x9A""CLEOS", "Inicia el juego desde su icono del men\xC3\xBA HOME",
+     "Este inicio solo tiene 3 n\xC3\xBA""cleos (homebrew, o un forwarder creado con 3 n\xC3\xBA""cleos). El juego necesita los 4 "
+     "n\xC3\xBA""cleos y toda la memoria de un t\xC3\xAD""tulo.",
+     "Abre tasm-nx una vez desde el \xC3\x81""lbum",
+     "El men\xC3\xBA Homebrew abierto desde el \xC3\x81""lbum muestra una pantalla que instala el icono del juego en el men\xC3\xBA HOME: pulsa A.",
+     "In\xC3\xAD""cialo desde su icono", "Deja el NRO, game_root y dlc donde est\xC3\xA1n: el icono abre los mismos archivos.",
+     "\xC2\xBFUsas sphaira?", "Install Forwarder con CPU Cores: 4 (Advanced) tambi\xC3\xA9n sirve y sustituye uno de 3 n\xC3\xBA""cleos."},
 };
 const char* Tr2(const blur::MenuLook& look, Text2 id) { return kText2[look.language < 5 ? look.language : 0][id]; }
 constexpr const char* kDlcShort[] = {"Rhino", "Oscorp", "Stan Lee", "Lizard Rampage"};
@@ -676,7 +669,7 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
       char note[96] = "";
       if (preparing)
         std::snprintf(note, sizeof(note), "%s", Tr(look, kPreparing));
-      else if (off && files_.Ready() && album_)
+      else if (off && files_.Ready() && (album_ || CoresLocked()))
         std::snprintf(note, sizeof(note), Tr(look, kNeeds4), cores_);
       else if (off)
         std::snprintf(note, sizeof(note), "%s", Tr2(look, kFilesMissing));
@@ -781,7 +774,7 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
     const bool base = files_.program.Complete() || !files_.image.empty();
     if (!base)
       DrawGuide(look, dl, s, false);
-    else if (files_.Ready() && album_)
+    else if (files_.Ready() && (album_ || CoresLocked()))
       DrawGuide(look, dl, s, true);
   }
   ImGui::End();

@@ -69,7 +69,10 @@ class StartMenuDialog : public rex::ui::ImGuiDialog {
   // Start cannot be chosen and the menu shows how to install a forwarder.
   int cores_ = 4;
   bool album_ = false;
-  bool CanStart() const { return files_.Ready() && !album_; }
+  // tasm-nx (2026-12-19, the user: "berjalan dengan 3 core tidak bisa start (start di disable)"): three cores lock Start
+  // too (a homebrew launch or a 3-core forwarder; tasm_require_four_cores, off in the emulator runs).
+  bool CoresLocked() const;
+  bool CanStart() const { return files_.Ready() && !album_ && !CoresLocked(); }
   GameFiles files_;
   std::vector<Dlc> dlc_;
 };

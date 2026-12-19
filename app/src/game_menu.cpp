@@ -446,7 +446,8 @@ inline const ThrottleText kThrottleText[blur::kMenuLanguages] = {
 enum MenuText2 {
   M_PRESET, M_P_DEFAULT, M_P_XBOX, M_P_CUSTOM, H_PRESET, M_RESOLUTION, M_DYNAMIC, M_STATIC, H_RESOLUTION, M_LOWEST,
   H_LOWEST, M_HIGHEST, H_HIGHEST, M_STATICRES, H_STATICRES, M_HEAD_RES, M_HEAD_IMAGE, M_HEAD_CITY, M_HEAD_BOTH,
-  M_HEAD_MAPPING, M_HEAD_UI, M_BOTTOM, M_RIGHT, M_LEFT, M_TOP, M2_COUNT
+  M_HEAD_MAPPING, M_HEAD_UI, M_BOTTOM, M_RIGHT, M_LEFT, M_TOP, M_BTNLAYOUT, M_BTN_NINTENDO, M_BTN_XBOX, H_BTNLAYOUT,
+  H_SSAO_NEXT, M2_COUNT
 };
 const char* const kMenuText2[5][M2_COUNT] = {
     {"Preset", "Default", "Xbox 360", "Custom",
@@ -461,7 +462,11 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Highest resolution", "The size Dynamic goes back up to when the GPU has room. Always above the lowest.",
      "Static resolution", "The one size used while Resolution is Static. Lower is smoother in busy places.",
      "RESOLUTION", "IMAGE", "CITY", "BOTH MODES", "BUTTON MAPPING \xC2\xB7 P1", "INTERFACE", "bottom", "right", "left",
-     "top"},
+     "top",
+     "Button layout", "Nintendo", "Xbox",
+     "Nintendo: Switch button pictures, and A selects and B goes back in menus. Xbox: the game's own Xbox 360 button "
+     "pictures, and the bottom button selects as on the Xbox. In both, the bottom button jumps. Takes effect at the next start.",
+     "Soft shade in corners and between buildings. Off: a flatter image and less GPU time. Takes effect at the next start."},
     {"Préréglage", "Par défaut", "Xbox 360", "Personnalisé",
      "Par défaut : les réglages de ce portage pour un 30 i/s stable. Xbox 360 : le rendu de la console (720p, tous les "
      "effets), plus lent ici. Modifier une ligne ci-dessous passe en Personnalisé, conservé si vous changez de préréglage.",
@@ -476,7 +481,12 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Résolution fixe", "La taille unique utilisée quand la résolution est Fixe. Plus bas : plus fluide dans les scènes "
      "chargées.",
      "RÉSOLUTION", "IMAGE", "VILLE", "LES DEUX MODES", "ATTRIBUTION DES BOUTONS \xC2\xB7 J1", "INTERFACE", "bas",
-     "droite", "gauche", "haut"},
+     "droite", "gauche", "haut",
+     "Disposition des boutons", "Nintendo", "Xbox",
+     "Nintendo : images des boutons Switch ; A valide et B revient dans les menus. Xbox : les images Xbox 360 du jeu ; "
+     "le bouton du bas valide comme sur Xbox. Dans les deux cas, le bouton du bas saute. Pris en compte au prochain démarrage.",
+     "Ombre douce dans les coins et entre les immeubles. Désactivé : image plus plate, moins de temps GPU. Pris en compte "
+     "au prochain démarrage."},
     {"Voreinstellung", "Standard", "Xbox 360", "Eigene",
      "Standard: die Einstellungen dieser Portierung für stabile 30 fps. Xbox 360: das Bild der Konsole (720p, alle "
      "Effekte), hier langsamer. Eine Änderung unten macht daraus Eigene; sie bleiben erhalten, wenn du eine andere "
@@ -490,7 +500,11 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Höchste Auflösung", "Die Größe, zu der Dynamisch zurückkehrt, wenn die GPU Luft hat. Immer über dem Minimum.",
      "Feste Auflösung", "Die eine Größe bei fester Auflösung. Niedriger läuft an vollen Orten flüssiger.",
      "AUFLÖSUNG", "BILD", "STADT", "BEIDE MODI", "TASTENBELEGUNG \xC2\xB7 S1", "OBERFLÄCHE", "unten", "rechts", "links",
-     "oben"},
+     "oben",
+     "Tastenlayout", "Nintendo", "Xbox",
+     "Nintendo: Switch-Tastenbilder; A wählt und B geht in Menüs zurück. Xbox: die Xbox-360-Tastenbilder des Spiels; "
+     "die untere Taste wählt wie auf der Xbox. In beiden springt die untere Taste. Gilt ab dem nächsten Start.",
+     "Weicher Schatten in Ecken und zwischen Gebäuden. Aus: flacheres Bild, weniger GPU-Zeit. Gilt ab dem nächsten Start."},
     {"Preimpostazione", "Predefinito", "Xbox 360", "Personalizzato",
      "Predefinito: le impostazioni di questo port per 30 fps stabili. Xbox 360: l'aspetto della console (720p, tutti gli "
      "effetti), qui più lento. Cambiare una riga qui sotto passa a Personalizzato, che resta salvato se scegli un'altra "
@@ -504,7 +518,11 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Risoluzione massima", "La dimensione a cui Dinamica risale quando la GPU ha margine. Sempre sopra la minima.",
      "Risoluzione fissa", "L'unica dimensione usata con risoluzione Fissa. Più bassa è più fluida nelle scene affollate.",
      "RISOLUZIONE", "IMMAGINE", "CITTÀ", "ENTRAMBE LE MODALITÀ", "MAPPATURA TASTI \xC2\xB7 G1", "INTERFACCIA", "basso",
-     "destra", "sinistra", "alto"},
+     "destra", "sinistra", "alto",
+     "Layout dei pulsanti", "Nintendo", "Xbox",
+     "Nintendo: immagini dei pulsanti Switch; A seleziona e B torna indietro nei menu. Xbox: le immagini Xbox 360 del "
+     "gioco; il pulsante in basso seleziona come su Xbox. In entrambi il pulsante in basso salta. Vale dal prossimo avvio.",
+     "Ombra morbida negli angoli e tra gli edifici. Off: immagine più piatta, meno tempo GPU. Vale dal prossimo avvio."},
     {"Preajuste", "Predeterminado", "Xbox 360", "Personalizado",
      "Predeterminado: los ajustes de este port para 30 fps estables. Xbox 360: el aspecto de la consola (720p, todos los "
      "efectos), aquí más lento. Cambiar una fila de abajo pasa a Personalizado, que se guarda si eliges otro preajuste.",
@@ -517,7 +535,11 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Resolución máxima", "El tamaño al que Dinámica vuelve cuando la GPU tiene margen. Siempre por encima de la mínima.",
      "Resolución fija", "El único tamaño usado con resolución Fija. Más baja va más fluida en zonas cargadas.",
      "RESOLUCIÓN", "IMAGEN", "CIUDAD", "AMBOS MODOS", "ASIGNACIÓN DE BOTONES \xC2\xB7 J1", "INTERFAZ", "abajo",
-     "derecha", "izquierda", "arriba"},
+     "derecha", "izquierda", "arriba",
+     "Disposición de botones", "Nintendo", "Xbox",
+     "Nintendo: imágenes de botones de Switch; A selecciona y B vuelve en los menús. Xbox: las imágenes de Xbox 360 del "
+     "juego; el botón inferior selecciona como en Xbox. En ambos, el botón inferior salta. Se aplica en el próximo inicio.",
+     "Sombra suave en esquinas y entre edificios. No: imagen más plana, menos tiempo de GPU. Se aplica en el próximo inicio."},
 };
 const char* M2(int id) { return kMenuText2[g_lang >= 0 && g_lang < 5 ? g_lang : 0][id]; }
 
@@ -730,7 +752,11 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // tasm-nx (2026-12-18, the user: "Samakan tanda Default"): Off by default, as tasm_switch_defaults.toml has them.
   add(T_DOF, "tasm_dof", false, on_off(), 1, Tr(H_DOF));
   add(T_MOTIONBLUR, "tasm_motion_blur", false, on_off(), 1, Tr(H_MOTIONBLUR));
-  add(T_SSAO, "tasm_ssao", false, on_off(), 1, Tr(H_SSAO));
+  add(T_SSAO, "tasm_ssao", false, on_off(), 1, M2(H_SSAO_NEXT));
+  // tasm-nx (2026-12-19, the user: SSAO changed in the game breaks the picture; "untuk saat ini ... berlaku pada next
+  // launch"): cpu/tasm_gpu_test.cpp takes it once, at start; the row says so.
+  if (!s.empty() && s.back().key == "tasm_ssao")
+    s.back().restart_chip = true;
   // tasm-nx (2026-12-18, the user: "Hapus Render rework"): no row for the experiment (notes 88; off, its default).
   // tasm-nx (2026-12-08): no MSAA row (the game resolves its G-buffer, and the 4 GB console has no memory for it).
   // Port 540 (pgr3-nx): MSAA and SMAA per console mode, when the per-mode keys rule (else the rows above stay as they
@@ -757,8 +783,19 @@ std::vector<Setting> MakeSettings(const std::string& file) {
       zone.push_back(p ? C(std::to_string(p) + " %", std::to_string(p), std::to_string(p)) : C(Tr(C_OFF), "0", "0"));
     add(T_DEADZONE, "input_stick_deadzone", false, std::move(zone), 0, Tr(H_DEADZONE));
   }
-  add(T_XBOXLAYOUT, "input_xbox_layout", false, on_off(), 0, Tr(H_XBOXLAYOUT));
-  add(T_NINMENUS, "input_nintendo_menus", false, on_off(), 0, Tr(H_NINMENUS));  // tasm-nx (2026-12-11)
+  // tasm-nx (2026-12-19, the user: the two rows confused; "satu baris, 2 pilihan ... Xbox dan Nintendo ... Opsi Xbox
+  // gunakan icon bawaan Xbox, opsi default di nintendo"): one row on input_nintendo_menus. Nintendo: the Switch's
+  // pictures (tasm_prompts) and A selects in menus. Xbox: the disc's own pictures and the bottom button selects. The
+  // face buttons stay by position in both (input_xbox_layout, no row). The pictures are read at start.
+  {
+    const size_t at = s.size();
+    add(T_NINMENUS, "input_nintendo_menus", false, {C(M2(M_BTN_NINTENDO), "true", "true"), C(M2(M_BTN_XBOX), "false", "false")},
+        0, M2(H_BTNLAYOUT));
+    if (s.size() > at) {
+      s.back().label = M2(M_BTNLAYOUT);
+      s.back().restart_chip = true;
+    }
+  }
   add(T_SIDEWAYS, "input_joycon_sideways", false, on_off(), 0, Tr(H_SIDEWAYS));
   add(T_SIDEWAYS_STICK, "input_joycon_sideways_stick", false, on_off(), 0, Tr(H_SIDEWAYS_STICK));
   // Port 540 (pgr3-nx): the right stick as the accelerator (input_right_stick_throttle; off by default; live). Only where
@@ -1765,7 +1802,7 @@ void GameMenuDialog::DrawSettingsRows(std::vector<Setting>& rows, bool controls,
     const float ty = p.y + (row_height_ - font) * 0.5f;
     std::string label = s.label;
     dl->AddText(ImVec2(p.x + pad * 1.6f, ty), U32(sel ? kText : kTextDim), label.c_str());
-    if (s.restart) {
+    if (s.restart || s.restart_chip) {
       const float lw = ImGui::CalcTextSize(label.c_str()).x;
       dl->AddText(ImVec2(p.x + pad * 1.6f + lw + font * 0.15f, ty), U32(kAccent), "*");
     }
@@ -2625,7 +2662,7 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
         dl->PushClipRect(a, {prev_a.x - 4.0f * s, b.y}, true);
         dl->AddText(font, ls, {lx, (a.y + b.y - ls) * 0.5f}, fg, x.label.c_str());
         lx += font->CalcTextSizeA(ls, FLT_MAX, 0.0f, x.label.c_str()).x + 8.0f * s;
-        if (x.restart) {
+        if (x.restart || x.restart_chip) {
           const char* t = FT(lang, F_CHIP_RESTART);
           const float cs = 10.0f * s, cw = small->CalcTextSizeA(cs, FLT_MAX, 0.0f, t).x + 0.8f * cs;
           const ImVec2 ca(lx, (a.y + b.y) * 0.5f - 9.0f * s), cb(lx + cw + 12.0f * s, (a.y + b.y) * 0.5f + 9.0f * s);
@@ -2690,7 +2727,7 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
         };
         pair(F_DEFAULT, x.choices[size_t(x.default_choice)].label);
         if (!x.preset)
-          pair(F_TAKES, FT(lang, x.restart ? F_RESTART : x.apply_on_close ? F_ON_CLOSE : F_NOW));
+          pair(F_TAKES, FT(lang, x.restart || x.restart_chip ? F_RESTART : x.apply_on_close ? F_ON_CLOSE : F_NOW));
       }
     }
 
@@ -3065,7 +3102,7 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
         dl->PushClipRect({a.x, a.y}, {label_max, b.y}, true);
         dl->AddText(font, ls, {lx, (a.y + b.y - ls) * 0.5f}, on ? kNavy : white, x.label.c_str());
         lx += font->CalcTextSizeA(ls, FLT_MAX, 0.0f, x.label.c_str()).x + 6.0f * s;
-        if (x.restart) {
+        if (x.restart || x.restart_chip) {
           const char* t = FT(lang, F_CHIP_RESTART);
           const float cs = 9.0f * s, cw = small->CalcTextSizeA(cs, FLT_MAX, 0.0f, t).x + 0.08f * cs * float(std::strlen(t));
           const ImVec2 ca(lx, (a.y + b.y) * 0.5f - 7.0f * s), cb(lx + cw + 8.0f * s, (a.y + b.y) * 0.5f + 7.0f * s);

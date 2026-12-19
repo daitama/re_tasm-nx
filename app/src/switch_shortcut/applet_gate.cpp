@@ -1,0 +1,77 @@
+// tasm-nx (2026-12-19, the user: "buat pengaman untuk mode applet ... kondisi saat ini ketika mode applet berjalan hanya
+// terjadi freeze ... gunakan pendeteksi dari project CEMU milik naga dan implementasi install forwadernya"): started from
+// the Album (applet mode: 3 cores and a few hundred MB), the port froze before its start menu came up. Cemu-nx's check
+// (switch_launcher/source/main.cpp, isAppletMode: any applet type but Application and SystemApplication) now runs first
+// thing in main, before the engine takes any memory, and an applet start never goes further: a plain text screen
+// offers to install the HOME Menu shortcut (Cemu-nx's applet installer; forwarder.cpp) and exits.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <switch.h>
+
+#include "forwarder.h"
+
+namespace {
+
+bool IsAppletMode() {
+  const AppletType type = appletGetAppletType();
+  return type != AppletType_Application && type != AppletType_SystemApplication;
+}
+
+void Screen(const char* status, bool installed) {
+  consoleClear();
+  printf("\n  The Amazing Spider-Man (tasm-nx)\n");
+  printf("  ================================\n\n");
+  printf("  Started from the Album (applet mode).\n\n");
+  printf("  Here the port gets only 3 CPU cores and a few hundred MB of\n");
+  printf("  memory, and the game cannot run. It needs to start from its\n");
+  printf("  own HOME Menu icon, which gives all 4 cores and full memory.\n\n");
+  if (installed) {
+    printf("  The HOME Menu icon is installed.\n\n");
+    printf("  Press + to close, then start the game from its new icon\n");
+    printf("  on the HOME Menu.\n");
+  } else {
+    printf("  A   Install the HOME Menu icon (about 1 MB on the SD card)\n");
+    printf("  +   Close\n");
+  }
+  if (status && *status)
+    printf("\n  %s\n", status);
+  consoleUpdate(nullptr);
+}
+
+}  // namespace
+
+// Called by the SDK's main (sdk/src/ui/windowed_app_main_switch.cpp) before anything else.
+extern "C" void RexSwitchEarlyGate(int argc, char** argv) {
+  if (!IsAppletMode())
+    return;
+  consoleInit(nullptr);
+  padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+  PadState pad;
+  padInitializeDefault(&pad);
+  const char* self = argc > 0 && argv && argv[0] ? argv[0] : "";
+  char status[320] = "";
+  bool installed = false;
+  Screen(status, installed);
+  while (appletMainLoop()) {
+    padUpdate(&pad);
+    const u64 down = padGetButtonsDown(&pad);
+    if (down & HidNpadButton_Plus)
+      break;
+    if ((down & HidNpadButton_A) && !installed) {
+      std::snprintf(status, sizeof(status), "Installing...");
+      Screen(status, installed);
+      appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
+      char err[256] = "";
+      installed = TasmInstallShortcut(self, err, sizeof(err));
+      appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
+      if (installed)
+        status[0] = '\0';
+      else
+        std::snprintf(status, sizeof(status), "Could not install: %s", err[0] ? err : "unknown error");
+      Screen(status, installed);
+    }
+  }
+  consoleExit(nullptr);
+  std::exit(0);
+}

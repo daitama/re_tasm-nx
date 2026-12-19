@@ -23,6 +23,7 @@
 #include "tasm_prompts_core.h"
 
 REXCVAR_DECLARE(bool, input_xbox_layout);
+REXCVAR_DECLARE(bool, input_nintendo_menus);  // sdk/src/ui/window_switch.cpp
 REXCVAR_DEFINE_BOOL(tasm_switch_prompts, true, "Game",
                     "Nintendo button pictures and texts without the Xbox's names; false = the disc's own. Read at start");
 
@@ -100,7 +101,8 @@ void Make(const tasm::prompts::Patcher &patcher, const tasm::prompts::Head &h, r
 }
 
 std::unique_ptr<rex::filesystem::FileHandle> Overlay(std::unique_ptr<rex::filesystem::FileHandle> file) {
-  static const bool on = REXCVAR_GET(tasm_switch_prompts);
+  // tasm-nx (2026-12-19): the game menu's Button layout row: Xbox (input_nintendo_menus off) keeps the disc's pictures.
+  static const bool on = REXCVAR_GET(tasm_switch_prompts) && REXCVAR_GET(input_nintendo_menus);
   static const uint32_t other = REXCVAR_GET(input_xbox_layout) ? 2u : 1u;
   if (!on || !file)
     return file;

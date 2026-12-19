@@ -140,7 +140,12 @@ namespace {
 
 }  // namespace
 
+// tasm-nx (2026-12-19): a port's check before anything starts (its applet-mode screen; app/src/switch_shortcut).
+extern "C" void RexSwitchEarlyGate(int argc, char** argv) __attribute__((weak));
+
 int main(int argc, char* argv[]) {
+  if (RexSwitchEarlyGate)
+    RexSwitchEarlyGate(argc, argv);
   RexBootMarkInit(argc, argv);
   RexBootMark("main");
   auto remaining = rex::cvar::Init(argc, argv);

@@ -130,7 +130,10 @@ uint32_t TasmLightFrame(); /* tasm_light.cpp */ void TasmGpuFrame() {
   uint32_t off = TasmLightFrame();
   if (!REXCVAR_GET(tasm_dof)) off |= 0x2u | 0x8000u;
   if (!REXCVAR_GET(tasm_motion_blur)) off |= 0x4u | 0x2000u;
-  if (!REXCVAR_GET(tasm_ssao)) off |= 0x10000u;
+  // tasm-nx (2026-12-19, the user: SSAO turned on or off in the game breaks the picture; for now it counts from the
+  // next start): taken at the first frame only. A dock change does not move it either.
+  static const bool ssao = REXCVAR_GET(tasm_ssao);
+  if (!ssao) off |= 0x10000u;
   if (!REXCVAR_GET(tasm_game_fxaa) && rex::cvar::GetFlagByName("banjo_renut_smaa") == "true") off |= 0x40000u;
   g_postfx_off.store(off, std::memory_order_relaxed);
 }

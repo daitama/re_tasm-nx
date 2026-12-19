@@ -85,6 +85,7 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
     // whose raw2 the second key has; a choice with an empty raw2 matches any second value.
     std::string key2;
     bool restart = false;          // * (read at start): written for the next start, not applied
+    bool restart_chip = false;     // tasm-nx (2026-12-19): applied as usual, but the game takes it at its next start
     bool always_in_file = true;    // one of the player's file's keys; else written only when not the default
     bool apply_on_close = false;   // live, but taken when the menu closes (a heavy change: the render targets)
     std::vector<Choice> choices;
