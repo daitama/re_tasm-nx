@@ -198,11 +198,18 @@ function(renut_xenos_shader_cache TARGET)
                                 "RENUT_ASSETS_DIR to the game's assets directory")
         endif()
         set(dump_outputs "${RENUT_SHADER_DUMP_DIR}/manifest.csv")
+        # tasm-nx (2026-12-19, the clean-clone test): Renut's tools/dump_shaders.py is not in this tree. TASM's
+        # containers come from the executable image the code generator wrote (tools/renut_shader_dump.py) and from
+        # the .pkz packages (tools/pkz_shader_dump.py); manifest.csv only marks the dump as done.
+        set(_tasm_tools "${CMAKE_SOURCE_DIR}/../tools")
         add_custom_command(
             OUTPUT ${dump_outputs}
-            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/dump_shaders.py"
-                    --allow-problems --assets "${RENUT_ASSETS_DIR}" --out "${RENUT_SHADER_DUMP_DIR}"
-            COMMENT "Dumping Xenos shaders from ${RENUT_ASSETS_DIR} to ${RENUT_SHADER_DUMP_DIR}"
+            COMMAND "${Python3_EXECUTABLE}" "${_tasm_tools}/renut_shader_dump.py"
+                    --image "${CMAKE_SOURCE_DIR}/../out/renut_image.bin" --out "${RENUT_SHADER_DUMP_DIR}"
+            COMMAND "${Python3_EXECUTABLE}" "${_tasm_tools}/pkz_shader_dump.py"
+                    --data "${RENUT_ASSETS_DIR}/Data" --out "${RENUT_SHADER_DUMP_DIR}"
+            COMMAND "${CMAKE_COMMAND}" -E touch "${RENUT_SHADER_DUMP_DIR}/manifest.csv"
+            COMMENT "Dumping Xenos shaders from the executable image and ${RENUT_ASSETS_DIR}/Data to ${RENUT_SHADER_DUMP_DIR}"
             USES_TERMINAL VERBATIM)
     endif()
 
