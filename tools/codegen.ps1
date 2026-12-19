@@ -7,6 +7,9 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not $Rexglue) { $Rexglue = Join-Path $root "sdk\out\win-amd64\rexglue.exe" }
 if (-not $Log) { $Log = Join-Path $root "out\codegen.log" }
 $env:REXGLUE_DUMP_IMAGE = Join-Path $root "out\renut_image.bin"
+# tasm-nx (2026-12-19, the clean-clone test): a fresh clone has no out\ (ignored), and the log and the image dump go there.
+New-Item -ItemType Directory -Force -Path (Join-Path $root "out"), (Split-Path -Parent $Log) | Out-Null
+$code = 1
 Push-Location (Join-Path $root "app")
 try {
     # --ignore-stamp (port 762): without it the generator finds its configuration unchanged and leaves the old files, which
