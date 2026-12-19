@@ -238,7 +238,9 @@ void StartMenuDialog::Choose(int row) {
     settings_->Toggle();
   } else if (album_) {
     if (install_ != 3 && install_ != 1 && install_ != 2) {
+#if defined(__SWITCH__)
       REXLOG_INFO("start menu: install the HOME Menu icon ({})", g_forwarderSelfPath);
+#endif
       install_ = 1;
     }
   } else if (!CanStart() || !renut::gpu::PipelineListLoaded()) {

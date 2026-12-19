@@ -571,7 +571,7 @@ bool IsPresetKey(const std::string& key) {
   return false;
 }
 // The board's sections: where a key's row goes (the Graphics page's heads, Controls, Interface).
-enum Section { SEC_TOP, SEC_RES, SEC_IMAGE, SEC_CITY, SEC_BOTH, SEC_CONTROLS, SEC_UI };
+enum Section { SEC_TOP, SEC_RES, SEC_PICTURE, SEC_CITY, SEC_BOTH, SEC_CONTROLS, SEC_UI };
 int SectionOf(const std::string& key) {
   if (key == kPresetKey)
     return SEC_TOP;
@@ -579,7 +579,7 @@ int SectionOf(const std::string& key) {
       key == "banjo_renut_upscale_filter")
     return SEC_RES;
   if (key == "banjo_renut_smaa" || key == "tasm_dof" || key == "tasm_motion_blur" || key == "tasm_ssao")
-    return SEC_IMAGE;
+    return SEC_PICTURE;
   if (key == "tasm_city_density" || key == "tasm_city_detail" || key == "tasm_shadow_far_alternate")
     return SEC_CITY;
   if (key.rfind("input_", 0) == 0)
@@ -1240,7 +1240,7 @@ std::vector<GameMenuDialog::Entry> GameMenuDialog::PageEntries(int page, bool wi
   if (page == 0) {
     section(SEC_TOP, -1);
     section(SEC_RES, M_HEAD_RES);
-    section(SEC_IMAGE, M_HEAD_IMAGE);
+    section(SEC_PICTURE, M_HEAD_IMAGE);
     section(SEC_CITY, M_HEAD_CITY);
     section(SEC_BOTH, M_HEAD_BOTH);
     if (with_ui)
