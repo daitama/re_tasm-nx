@@ -10,6 +10,11 @@
 
 #include "forwarder.h"
 
+extern "C" {
+extern u32 __nx_applet_exit_mode;  // libnx (applet.c): 1 = ISelfController::Exit, then wait for the system
+NX_NORETURN void __libnx_exit(int rc);
+}
+
 namespace {
 
 bool IsAppletMode() {
@@ -81,5 +86,12 @@ extern "C" int RexSwitchEarlyGate(int argc, char** argv) {
     }
   }
   consoleExit(nullptr);
-  std::exit(0);
+  // tasm-nx (2026-12-19, the test of 5daccf96: "ketika di close melalui tombol + mengakibatkan crash"): std::exit returned
+  // to hbloader, which loads hbmenu into this same process while the threads of the engine's global objects (made
+  // before main) still own stacks in its heap; hbmenu then aborts (sdk/src/ui/windowed_app_main_switch.cpp, ExitProcess,
+  // the same crash on the engine's own exit). The process ends as the engine's does: libnx's applet exit asks the system
+  // to close it (back to the HOME Menu, not to hbmenu).
+  std::fflush(nullptr);
+  __nx_applet_exit_mode = 1;
+  __libnx_exit(0);
 }
