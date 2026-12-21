@@ -8,12 +8,12 @@ param([int]$Seconds = 240, [string]$Name = "emu", [string]$Toml = "", [double]$M
 $root = Split-Path -Parent $PSScriptRoot
 # tasm-nx (2026-11-30): Ryubing 1.4.0 built beside the repository with tools/ryubing-pseudo-handle.patch (the official
 # build refuses the current-process pseudo-handle the SDK passes without hbloader; docs/tasm-notes.md 17-18), and this
-# port's data folder, whose SD has switch\tasm-nx\game_root as a junction to ..\game\disc.
+# port's data folder, whose SD has switch\re_tasm-nx\game_root as a junction to ..\game\disc.
 $ryu = Join-Path $root "..\tools\ryubing-patched\Ryujinx.exe"
 $data = (Resolve-Path (Join-Path $root "..\tools\ryu-data\tasm")).Path
 # Ryujinx starts an NRO without argv: the app then takes REX_SWITCH_FALLBACK_EXE (app/CMakeLists.txt) as its own path.
-$sd = Join-Path $data "sdcard\switch\tasm-nx"
-$nro = Join-Path $sd "tasm-nx.nro"
+$sd = Join-Path $data "sdcard\switch\re_tasm-nx"
+$nro = Join-Path $sd "re_tasm-nx.nro"
 $out = Join-Path $root "out\emu_runs\$Name"
 if (Get-Process -Name Ryujinx -ErrorAction SilentlyContinue) { Write-Output "a Ryujinx is running (another port's?): not starting"; exit 2 }
 $os = Get-CimInstance Win32_OperatingSystem

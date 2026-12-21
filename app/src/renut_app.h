@@ -288,6 +288,7 @@ public:
 
     void OnPostSetup() override {
         REXLOG_INFO("[build] {}", RexAppBuildStamp());  // port 193 (TFU-nx's): ties this log to its build
+        if (!userdata_note_.empty()) REXLOG_INFO("tasm-nx userdata: {}", userdata_note_);
         // blur-nx (2026-11-17, #220; renut-ultimate port 151): the small-block arena, blur_small_alloc_mb (32 MB by
         // default, Blur's size; 0 in a game's toml turns it off). Before the DLC install, as Blur has it.
         blur::small_alloc::Enable();
@@ -419,8 +420,42 @@ public:
                 paths.update_data_root = update;
             }
         }
+        UseUserdataFolder(paths);
         renut::dlc::SetUserDataRoot(paths.user_data_root);  // the folder the DLC installer checks for installed ones
     }
+
+    // tasm-nx (2026-12-21, the user: "identitas renut sepenuhnya dirubah", "Jadi userdata"): the player's data (profile,
+    // saves, achievements, installed DLC list) in "userdata" beside the NRO, not in the app's name ("renut", the
+    // SDK's default: GetUserFolder() / GetName()). The app's name stays "renut": the build target, the PGO profiles'
+    // object paths and the renderer (reNut) carry it. A "renut" folder from an earlier build is moved once; when
+    // the move fails (or both exist) the folder that holds the data is used, so no save is ever left behind.
+    // OnConfigurePaths runs before the log is set up: what happened is kept and logged with the build stamp.
+    void UseUserdataFolder(rex::PathConfig& paths) {
+        const auto old_root = rex::filesystem::GetUserFolder() / "renut";
+        if (paths.user_data_root != old_root) return;  // a user_data_root the player set is kept
+        const auto new_root = old_root.parent_path() / "userdata";
+        std::error_code ec;
+        const bool had_old = std::filesystem::is_directory(old_root, ec);
+        const bool had_new = std::filesystem::is_directory(new_root, ec);
+        bool use_new = true;
+        if (had_old && !had_new) {
+            std::filesystem::rename(old_root, new_root, ec);
+            if (ec) {
+                use_new = false;
+                userdata_note_ = "could not move " + old_root.string() + " to " + new_root.string() + " (" +
+                                 ec.message() + "); the save data stays in " + old_root.string();
+            } else {
+                userdata_note_ = "the save data moved from " + old_root.string() + " to " + new_root.string();
+            }
+        } else if (had_old && had_new) {
+            userdata_note_ = "both " + old_root.string() + " and " + new_root.string() + " exist; " +
+                             new_root.string() + " is used (" + old_root.string() + " is left as it is)";
+        }
+        if (!use_new) return;
+        if (paths.cache_root == old_root / "cache") paths.cache_root = new_root / "cache";
+        paths.user_data_root = new_root;
+    }
+    std::string userdata_note_;  // UseUserdataFolder's outcome, logged once the log is up
 
 #if !REX_PLATFORM_SWITCH
     std::optional<rex::PathConfig> OnFinalizePaths(

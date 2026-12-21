@@ -4,7 +4,7 @@
 
 #define EXIT_DETECTION_STR "__TASM_FORWARDER_EXIT__"
 #ifndef FWD_CFG_DIR
-#define FWD_CFG_DIR "/switch/tasm-nx/forwarders/"
+#define FWD_CFG_DIR "/switch/re_tasm-nx/forwarders/"
 #endif
 _Static_assert(sizeof(FWD_CFG_DIR) + 20 <= 64, "forwarder config path is too long");
 
@@ -14,7 +14,7 @@ static char g_nextNroPath[FS_MAX_PATH] = {0};
 static char g_defaultArgv[2048] = {0};
 static char g_defaultNroPath[FS_MAX_PATH] = {0};
 
-static const char g_noticeText[] = { "tasm-nx " VERSION };
+static const char g_noticeText[] = { "re_tasm-nx " VERSION };
 
 static u64 g_nroSize = 0;
 static NroHeader g_nroHeader = {0};

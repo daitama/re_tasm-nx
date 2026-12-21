@@ -31,15 +31,15 @@ Status (handheld, retail Switch at stock clocks):
 
 ## Installing
 
-1. Copy the release's `tasm-nx.nro` to the SD card:
+1. Copy the release's `re_tasm-nx.nro` to the SD card:
 
    ```
-   sdmc:/switch/tasm-nx/tasm-nx.nro
-   sdmc:/switch/tasm-nx/game_root/Default.xex      your extracted disc
-   sdmc:/switch/tasm-nx/game_root/Data/
-   sdmc:/switch/tasm-nx/game_root/Video/
-   sdmc:/switch/tasm-nx/dlc/TU_...                 title update 2
-   sdmc:/switch/tasm-nx/dlc/...                    DLC packages (optional, sub-folders are fine)
+   sdmc:/switch/re_tasm-nx/re_tasm-nx.nro
+   sdmc:/switch/re_tasm-nx/game_root/Default.xex      your extracted disc
+   sdmc:/switch/re_tasm-nx/game_root/Data/
+   sdmc:/switch/re_tasm-nx/game_root/Video/
+   sdmc:/switch/re_tasm-nx/dlc/TU_...                 title update 2
+   sdmc:/switch/re_tasm-nx/dlc/...                    DLC packages (optional, sub-folders are fine)
    ```
 
 2. Start it as a full application, through a **forwarder** (for example Sphaira's "Install Forwarder" on the NRO). The
@@ -55,9 +55,10 @@ it three, the NRO writes `atmosphere/contents/<forwarder id>/exefs/main.npdm` on
 - **Start menu → Settings**, or hold **A+B+X+Y+L+R** in game: the port's menu (language, frame rate cap, dynamic
   resolution, city crowds and detail, effects, rumble, controller layout, Nintendo-style A/B in the game's menus, FPS
   counter, ...).
-- `sdmc:/switch/tasm-nx/tasm.toml` holds the same options and the button mapping per player. It is written at the first
+- `sdmc:/switch/re_tasm-nx/tasm.toml` holds the same options and the button mapping per player. It is written at the first
   start; delete it to get the defaults back. Extra lines go above the first `[table]`.
-- Saves are kept on the SD card next to the NRO.
+- Saves, the profile and achievements are kept in `sdmc:/switch/re_tasm-nx/userdata/` (an older build's `renut/` folder is
+  moved there at the first start).
 - **The first visit to each area can stutter**, and some things may appear a moment late: the console compiles the shaders
   it meets for the first time and keeps them in `deko3d_shaders.bin` and `pipeline_list.bin` next to the NRO. Keep both
   files when you update the NRO. Without them nothing breaks, they are only made again.
@@ -87,7 +88,7 @@ is in this repository (`app/generated`, `app/assets`, `out/` and `app/out/` are 
 5. `tools\build_switch.bat`: the NRO, in `app/out/switch/`.
 
 About 370 of the game's shaders are made while it runs and are in no file of the disc, so a first build lacks them:
-the NRO draws without each one the first time and saves it to `/switch/tasm-nx/shader_capture/` on the SD card (the PC
+the NRO draws without each one the first time and saves it to `/switch/re_tasm-nx/shader_capture/` on the SD card (the PC
 build to `app/out/pc/shader_capture/`). Copy those into `app/out/pc/shader_capture/`, then build again from step 3.
 
 For the NRO to share, `tools\build_switch_release.bat` (`app/out/switch-release`, about an hour): LTO, the PGO profile

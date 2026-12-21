@@ -6,7 +6,7 @@
 // in place. An install writes the package's header only (XAM lists the DLC from it), and every start registers each
 // package with the content manager, which mounts the package itself when the game opens it (StfsContainerDevice, read
 // only). Before this, an install unpacked every file of every package into the user data folder
-// (renut/0000000000000000/<title>/00000002/<package>/); those copies are no longer read (the log says where they are).
+// (renut/, now userdata/: 0000000000000000/<title>/00000002/<package>/); those copies are no longer read (the log says where they are).
 #include "renut_engine/dlc_install.h"
 
 #include <algorithm>

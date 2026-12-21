@@ -1,7 +1,7 @@
 // tasm-nx (2026-12-19, the user: "gunakan pendeteksi dari project CEMU milik naga dan implementasi install
 // forwadernya: https://github.com/NaGaa95/Cemu-nx"): Cemu-nx's switch_launcher/source/forwarder.cpp (NaGaa95; Cemu is
 // MPL-2.0, and this file stays under the Mozilla Public License 2.0: http://mozilla.org/MPL/2.0/). Changed for tasm-nx:
-// the config folder (sdmc:/switch/tasm-nx/forwarders), the title id's hash prefix, no SDL / libjpeg (the icon and the
+// the config folder (sdmc:/switch/re_tasm-nx/forwarders), the title id's hash prefix, no SDL / libjpeg (the icon and the
 // NACP are the NRO's own, see TasmInstallShortcut), the per-game variant left out, and the loader (tools/switch/fwd)
 // embedded instead of read from a romfs.
 #include "forwarder.h"
@@ -28,7 +28,7 @@ std::string g_forwarderSelfPath;
 
 namespace {
 
-constexpr const char *kLauncherNro = "sdmc:/switch/tasm-nx/tasm-nx.nro";
+constexpr const char *kLauncherNro = "sdmc:/switch/re_tasm-nx/re_tasm-nx.nro";
 
 #define FWD_TRY(x) do { const Result _rc_ = (x); if (R_FAILED(_rc_)) return _rc_; } while (0)
 
@@ -770,7 +770,7 @@ std::string forwarderConfigPath(u64 tid)
 {
     char path[128]{};
     const int length = snprintf(path, sizeof(path),
-        "sdmc:/switch/tasm-nx/forwarders/%016llx.cfg", static_cast<unsigned long long>(tid));
+        "sdmc:/switch/re_tasm-nx/forwarders/%016llx.cfg", static_cast<unsigned long long>(tid));
     return length > 0 && static_cast<size_t>(length) < sizeof(path) ? path : std::string{};
 }
 
@@ -850,14 +850,14 @@ struct ForwarderConfigTransaction
     Result stage(u64 tid, const std::string &nroPath, const std::string &args)
     {
         struct stat directoryStat{};
-        if (mkdir("sdmc:/switch/tasm-nx/forwarders", 0777) != 0 &&
-            (errno != EEXIST || stat("sdmc:/switch/tasm-nx/forwarders", &directoryStat) != 0 ||
+        if (mkdir("sdmc:/switch/re_tasm-nx/forwarders", 0777) != 0 &&
+            (errno != EEXIST || stat("sdmc:/switch/re_tasm-nx/forwarders", &directoryStat) != 0 ||
              !S_ISDIR(directoryStat.st_mode)))
             return kForwarderIoError;
 
         char pathBuffer[128];
         const int length = snprintf(pathBuffer, sizeof(pathBuffer),
-            "sdmc:/switch/tasm-nx/forwarders/%016llx.cfg", static_cast<unsigned long long>(tid));
+            "sdmc:/switch/re_tasm-nx/forwarders/%016llx.cfg", static_cast<unsigned long long>(tid));
         if (length < 0 || static_cast<size_t>(length) >= sizeof(pathBuffer))
             return kForwarderIoError;
         path = pathBuffer;
@@ -1255,7 +1255,7 @@ std::vector<LegacyForwarderConfig> findLegacyForwarders(
 {
     std::vector<LegacyForwarderConfig> matches;
     std::unordered_set<u64> matchedIds;
-    DIR *directory = opendir("sdmc:/switch/tasm-nx/forwarders");
+    DIR *directory = opendir("sdmc:/switch/re_tasm-nx/forwarders");
     if (!directory)
         return matches;
     constexpr size_t maxDirectoryEntries = 4096;
@@ -1269,7 +1269,7 @@ std::vector<LegacyForwarderConfig> findLegacyForwarders(
         if (!parseForwarderConfigName(entry->d_name, &tid) || tid == currentTid ||
             matchedIds.count(tid))
             continue;
-        const std::string path = std::string("sdmc:/switch/tasm-nx/forwarders/") + entry->d_name;
+        const std::string path = std::string("sdmc:/switch/re_tasm-nx/forwarders/") + entry->d_name;
         std::string configuredNro;
         std::string configuredArguments;
         if (!readForwarderConfigFile(path, configuredNro, configuredArguments) ||
@@ -1366,6 +1366,8 @@ Result install_forwarder(const std::string &gameKey, const std::string &legacyGa
         nroPath.size() + args.size() + 2 > 2046)
         return kForwarderIoError;
 
+    // re_tasm-nx (2026-12-21): the SD folder was renamed, the hash source was not: the shortcut keeps its title id, so
+    // installing it again replaces the old icon (whose loader looked in /switch/tasm-nx) instead of adding another.
     const std::string hashSource = gameKey.empty() ? "tasm-nx-forwarder:launcher" :
                                                      "tasm-nx-forwarder:" + gameKey;
     const u64 tid = makeForwarderTitleId(hashSource);

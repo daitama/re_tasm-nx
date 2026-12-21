@@ -24,7 +24,7 @@ bool IsAppletMode() {
 
 void Screen(const char* status, bool installed) {
   consoleClear();
-  printf("\n  The Amazing Spider-Man (tasm-nx)\n");
+  printf("\n  The Amazing Spider-Man (re_tasm-nx)\n");
   printf("  ================================\n\n");
   printf("  Started from the Album (applet mode).\n\n");
   printf("  Here the port gets only 3 CPU cores and a few hundred MB of\n");
