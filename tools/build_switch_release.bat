@@ -6,8 +6,10 @@ rem shaders inside (2026-12-12, the user), no tasm_patch.bin, the project's own 
 rem tools\renut_release_shaders.py, then -DBANJO_RENUT_RELEASE_SHADERS=ON (deko3d_glsl.bin beside the NRO). CMAKE_EXTRA (env) adds options, for example
 rem -DTASM_PLAYER_LOGS=OFF for a test.
 rem Output: app\out\switch-release\renut.nro
-set "BUILD_DIR=%~dp0..\app\out\switch-release"
-set "CMAKE_EXTRA=-DBANJO_PGO=use -DBANJO_SWITCH_LTO=ON -DTASM_PLAYER_LOGS=ON -DTASM_PUBLIC=ON %CMAKE_EXTRA%"
+rem tasm-nx (2026-12-21): tools\build_switch_installer.bat sets its own folder and the release shaders
+if "%BUILD_DIR%"=="" set "BUILD_DIR=%~dp0..\app\out\switch-release"
+if "%RELEASE_SHADERS%"=="" set "RELEASE_SHADERS=OFF"
+set "CMAKE_EXTRA=-DBANJO_PGO=use -DBANJO_SWITCH_LTO=ON -DTASM_PLAYER_LOGS=ON -DTASM_PUBLIC=ON -DBANJO_RENUT_RELEASE_SHADERS=%RELEASE_SHADERS% %CMAKE_EXTRA%"
 rem renut-ultimate (2026-11-11, port 78; sasrt-nx's idea 27, its -Final): the released NRO has no guard forms
 rem (SASRT_HOT_GUARD_FORMS OFF, held so in the folder's cache), unless GUARD_FORMS=ON is set (sasrt-nx's -GuardForms).
 if "%GUARD_FORMS%"=="" set "GUARD_FORMS=OFF"
