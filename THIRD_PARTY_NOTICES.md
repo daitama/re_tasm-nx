@@ -2,7 +2,7 @@
 
 This port is built on the work of other projects. Their licenses apply to their code and to the parts of this repository
 derived from it. Code written for the ports below is copyright (c) 2026 its authors (ChanseyIsTheBest's ports: copyright
-(c) 2026 ChanseyIsTheBest); code written for this port, tasm-nx (The Amazing Spider-Man), is copyright (c) 2026 DnD. All of
+(c) 2026 ChanseyIsTheBest); code written for this port, re_tasm-nx (The Amazing Spider-Man), is copyright (c) 2026 DnD. All of
 it is under the license of the folder it is in (see below).
 
 ## Projects this port is derived from

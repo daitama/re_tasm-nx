@@ -1,4 +1,4 @@
-<h1 align=center>tasm-nx</h1>
+<h1 align=center>re_tasm-nx</h1>
 
 <p align=center>An unofficial Nintendo Switch port of <b>The Amazing Spider-Man</b> (Xbox 360), made by static recompilation.</p>
 
@@ -24,28 +24,43 @@ Status (handheld, retail Switch at stock clocks):
 ## What you need
 
 - A Switch that runs homebrew (Atmosphère), with a recent firmware.
-- Your own Xbox 360 disc of The Amazing Spider-Man (title ID 415608B5), extracted: `Default.xex`, `Data` and `Video`
-  (about 7 GB in all). The ISO itself is not read.
+- Your own Xbox 360 disc of The Amazing Spider-Man (title ID 415608B5): its ISO, or its files extracted (`Default.xex`,
+  `Data` and `Video`, about 7 GB in all). On a FAT32 card, split an ISO into parts of under 4 GB first.
 - **Title update 2** for the game (its `TU_...` file), from your own console.
 - Optional: the game's DLC packages (Xbox LIVE content files), from your own console.
 
 ## Installing
 
-1. Copy the release's `re_tasm-nx.nro` to the SD card:
+The [releases page](https://github.com/daitama/re_tasm-nx/releases) has two NROs. Pick one way:
 
-   ```
-   sdmc:/switch/re_tasm-nx/re_tasm-nx.nro
-   sdmc:/switch/re_tasm-nx/game_root/Default.xex      your extracted disc
-   sdmc:/switch/re_tasm-nx/game_root/Data/
-   sdmc:/switch/re_tasm-nx/game_root/Video/
-   sdmc:/switch/re_tasm-nx/dlc/TU_...                 title update 2
-   sdmc:/switch/re_tasm-nx/dlc/...                    DLC packages (optional, sub-folders are fine)
-   ```
+**A. The web installer (recommended).** Open the
+[web installer](https://daitama.github.io/re_tasm-nx-installer/), choose the release's `re_tasm-nx.nro` and your
+extracted disc (or the ISO), and it makes a zip with the NRO, the game's shaders and, when ticked, the shaders compiled
+for the Switch's GPU, so the first visit to each area does not stutter. It runs in your browser: your files are read
+on your computer and never uploaded. Copy the zip's `switch/` folder to the SD card, then your game's files as below.
 
-2. Start it as a full application, through a **forwarder** (for example Sphaira's "Install Forwarder" on the NRO). The
-   game needs nearly all of the console's memory, which the album (applet) mode does not have.
-3. The start menu checks your files and says what is missing or the wrong version. Title update 2 is installed from
+**B. The NRO with the shaders built in.** Copy the release's `re_tasm-nx-full.nro` to the SD card as
+`re_tasm-nx.nro` (no other file needed; it is larger, and the shaders are compiled as they are met).
+
+Either way, the SD card holds:
+
+```
+sdmc:/switch/re_tasm-nx/re_tasm-nx.nro
+sdmc:/switch/re_tasm-nx/game_root/Default.xex      your extracted disc (or the .iso)
+sdmc:/switch/re_tasm-nx/game_root/Data/
+sdmc:/switch/re_tasm-nx/game_root/Video/
+sdmc:/switch/re_tasm-nx/dlc/TU_...                 title update 2
+sdmc:/switch/re_tasm-nx/dlc/...                    DLC packages (optional, sub-folders are fine)
+```
+
+1. Start it as a full application, through a **forwarder**: open the NRO once from the Album and install its HOME Menu
+   icon (A), or use Sphaira's "Install Forwarder" on the NRO. The game needs nearly all of the console's memory, which
+   the album (applet) mode does not have.
+2. The start menu checks your files and says what is missing or the wrong version. Title update 2 is installed from
    `dlc/` at the first start. When every line is ticked, press **Start**.
+
+Updating from a build that used `sdmc:/switch/tasm-nx/`: rename that folder to `re_tasm-nx` and its NRO to
+`re_tasm-nx.nro`, then install the HOME Menu icon again. The saves move from `renut/` to `userdata/` by themselves.
 
 The port uses the console's fourth core (Wwise audio and part of the renderer run there). If your forwarder only gives
 it three, the NRO writes `atmosphere/contents/<forwarder id>/exefs/main.npdm` once, and the next start has four.
