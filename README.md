@@ -9,17 +9,48 @@
 
 ## What it is
 
-The game's Xbox 360 program is translated ahead of time into native ARM64 code for the Switch (a ReXGlue static
-recompilation). Graphics go through reNut's Direct3D-level renderer on deko3d, and audio, input, saves and the rest run on
-the SDK's Switch layer. The release NRO contains the translated program and shaders and the port's code, but no textures,
-models, sounds, videos or text from the game; those are read from your own files at run time.
+re_tasm-nx runs the Xbox 360 version of The Amazing Spider-Man (2012) natively on the Nintendo Switch, from your own copy
+of the game. It is not an emulator: the game's PowerPC program was translated ahead of time into ARM64 code for the
+Switch's CPU, so the game runs as a regular homebrew program.
 
-Status (handheld, retail Switch at stock clocks):
+### How it works
+
+- **The program:** the game's `default.xex`, with title update 2, is translated function by function into C++ by the
+  [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk)'s static recompiler, then compiled for the Switch with LTO and a
+  profile of real play (PGO). The SDK's Switch layer stands in for the Xbox 360 kernel and system: files, threads,
+  memory, audio (the game's Wwise engine, on its own core), input, saves, profiles and achievements.
+- **The graphics:** [reNut](https://github.com/masterspike52/reNut)'s renderer takes the game's Direct3D 9 calls and draws
+  them with deko3d, the Switch's own GPU API. The game's Xenos shaders are translated ahead of time to GLSL and
+  compiled for the Switch's GPU, and the compiled ones are kept on the SD card.
+- **The game's data** (textures, models, sounds, videos, text) is never part of this project: the NRO reads it from your
+  disc's files, or straight from its ISO, at run time.
+
+### Features
+
+- **The whole game:** the story to the end, the open city, the DLC challenges and title update 2, in English, French,
+  German, Italian and Spanish as on the disc.
+- **A start menu** before the game: it checks your files (the base game as files or as an ISO, title update 2, each
+  DLC) and says what is missing or the wrong version, installs title update 2 by itself, and shows the steps when
+  something is not there.
+- **The port's menu** (from the start menu, or A+B+X+Y+L+R in game), in the game's five languages:
+  - Graphics and performance, with a profile for handheld and one for docked (ZL / ZR) and the presets Default,
+    Xbox 360 and Custom: frame rate cap, fixed or dynamic resolution, city crowds and detail distance, effects.
+  - Interface: language, Xbox or Nintendo button pictures (they change at once, with no restart), Nintendo-style A/B in
+    the game's menus, the menu's colour, a small FPS counter.
+  - Controls: the button mapping per player, laid out as the Switch's buttons, and rumble.
+  - Achievements: every achievement of the game with its icon, what unlocks it and its Gamerscore; a small notice with
+    the icon pops up when one unlocks.
+- **A HOME Menu icon:** open the NRO once from the Album and press A to install a shortcut that starts it as a full
+  application, with the memory and the fourth CPU core the game needs.
+- **QR codes** on the start menu to this repository and to the author's support page.
+
+### Status
+
+Tested on a retail Switch at stock clocks, handheld:
 
 - The story can be played to the end. The DLC challenges and title update 2 work.
 - Interiors run at about 30 fps. The open city runs at about 25-30 fps; the game lowers city crowds and detail distance by
   itself (Auto) while frames are slow, and the 3D resolution moves between 540 and 720 lines.
-- English, French, German, Italian and Spanish, as on the disc.
 
 ## What you need
 
