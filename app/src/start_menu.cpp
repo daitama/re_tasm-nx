@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cfloat>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -17,6 +18,7 @@
 
 #include "renut_engine/dlc_install.h"
 #include "tasm_wallpaper.h"
+#include "tasm_qr_codes.h"  // re_tasm-nx: the QR cards (tools/make_qr.py)
 #include "renut_engine/gpu/overlay/app_integration.h"
 #if defined(__SWITCH__)
 #include <switch.h>
@@ -719,6 +721,29 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
         const float ns = 12.0f * s, nw = small_font->CalcTextSizeA(ns, FLT_MAX, 0.0f, note).x;
         dl->AddText(small_font, ns, {b.x - 20.0f * s - nw, a.y + (62.0f * s - ns) * 0.5f},
                     on ? Rgba(0x4b, 0x55, 0x63) : Rgba(0xc3, 0xcf, 0xe4, 0.85f), note);
+      }
+    }
+
+    // re_tasm-nx (2026-12-22, the user: "link github dan link support sudah ada"): the board's two QR cards, SOURCE on
+    // white and SUPPORT on yellow, 108x124 at 1160 beside Start and Settings (tools/make_qr.py writes the codes).
+    {
+      const QrCode* codes[] = {&kQrSource, &kQrSupport};
+      const char* labels[] = {"SOURCE", "SUPPORT"};
+      for (int i = 0; i < 2; ++i) {
+        const ImVec2 a = at(1160.0f, 240.0f + i * 134.0f), b(a.x + 108.0f * s, a.y + 124.0f * s);
+        dl->AddRectFilled({a.x + 4.0f * s, a.y + 4.0f * s}, {b.x + 4.0f * s, b.y + 4.0f * s}, navy, 4.0f * s);
+        dl->AddRectFilled(a, b, i == 0 ? white : yellow, 4.0f * s);
+        const float ls = 11.0f * s, lw = SpacedWidth(small_font, ls, labels[i], 0.18f);
+        SpacedText(dl, small_font, ls, {a.x + (108.0f * s - lw) * 0.5f, a.y + 6.0f * s}, navy, labels[i], 0.18f);
+        // The modules on whole pixels (no seams between them); the card's 6 px round it is the quiet zone.
+        const QrCode& q = *codes[i];
+        const float ox = a.x + 6.0f * s, oy = a.y + 22.0f * s, mod = 96.0f * s / float(q.size);
+        auto px = [](float v) { return std::floor(v + 0.5f); };
+        for (int y = 0; y < q.size; ++y)
+          for (int x = 0; x < q.size; ++x)
+            if ((q.rows[y] >> x) & 1)
+              dl->AddRectFilled({px(ox + x * mod), px(oy + y * mod)}, {px(ox + (x + 1) * mod), px(oy + (y + 1) * mod)},
+                                navy);
       }
     }
 
