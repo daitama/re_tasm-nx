@@ -86,11 +86,11 @@ extern "C" int RexSwitchEarlyGate(int argc, char** argv) {
     }
   }
   consoleExit(nullptr);
-  // tasm-nx (2026-12-19, the test of 5daccf96: "ketika di close melalui tombol + mengakibatkan crash"): std::exit returned
-  // to hbloader, which loads hbmenu into this same process while the threads of the engine's global objects (made
-  // before main) still own stacks in its heap; hbmenu then aborts (sdk/src/ui/windowed_app_main_switch.cpp, ExitProcess,
-  // the same crash on the engine's own exit). The process ends as the engine's does: libnx's applet exit asks the system
-  // to close it (back to the HOME Menu, not to hbmenu).
+  // tasm-nx (2026-12-19, the test of 5daccf96: "ketika di close melalui tombol + mengakibatkan crash"): std::exit ran
+  // the SDK's atexit hook (sdk/src/ui/switch_crash_hooks.c, RexSwitchExitHook: "exit() outside an orderly shutdown"),
+  // which aborts with 2345-0103 on purpose (test 30's crash report and rex_crash.log). The process ends as the engine's
+  // does (sdk/src/ui/windowed_app_main_switch.cpp, ExitProcess): libnx's applet exit, without exit() and its atexit
+  // hooks, asks the system to close it (back to the HOME Menu).
   std::fflush(nullptr);
   __nx_applet_exit_mode = 1;
   __libnx_exit(0);
