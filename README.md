@@ -1,5 +1,7 @@
 <h1 align=center>re_tasm-nx</h1>
 
+<p align=center><img src="docs/icon.jpg" width="160" alt="The Amazing Spider-Man"></p>
+
 <p align=center>An unofficial Nintendo Switch port of <b>The Amazing Spider-Man</b> (Xbox 360), made by static recompilation,<br>
 with a native <b>deko3d</b> renderer based on <a href="https://github.com/masterspike52/reNut">reNut</a>: no CPU or GPU emulation.</p>
 
@@ -167,3 +169,5 @@ masseffect-nx, nfsmw-nx and NFSMW Recompiled, the [ReXGlue SDK](https://github.c
 
 GPL-3.0 ([LICENSE](LICENSE)) for `app/`, `tools/` and `docs/`; `sdk/` is BSD-3-Clause and `shaders/` MIT, as
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) explains.
+
+The game's cover image (`docs/icon.jpg`) belongs to its owners and is not under these licenses.
