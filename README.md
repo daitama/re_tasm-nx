@@ -3,17 +3,83 @@
 <p align=center>An unofficial Nintendo Switch port of <b>The Amazing Spider-Man</b> (Xbox 360), made by static recompilation.</p>
 
 > [!IMPORTANT]
-> This is a fan project. It is not affiliated with or endorsed by Activision, Marvel, Nintendo or Microsoft.
-> **No game files are included, here or in the releases.** You need your own copy of the Xbox 360 game. Do not ask for
-> game files, and do not share builds or packages that contain them.
+> This is a fan project, not affiliated with or endorsed by Activision, Beenox, Marvel, Nintendo or Microsoft.
+> **You need your own copy of the Xbox 360 game.** This repository holds no game files. The released NRO contains the
+> game's translated program and shaders and title update 2, but not the game's data: it does not run without your disc's
+> files. Do not ask for game files.
 
 ## What it is
 
-re_tasm-nx runs the Xbox 360 version of The Amazing Spider-Man (2012) natively on the Nintendo Switch, from your own copy
-of the game. It is not an emulator: the game's PowerPC program was translated ahead of time into ARM64 code for the
-Switch's CPU, so the game runs as a regular homebrew program.
+re_tasm-nx runs the Xbox 360 version of The Amazing Spider-Man (2012) natively on the Switch. It is not an emulator: the
+game's PowerPC program was translated ahead of time into ARM64 code, so it runs as a regular homebrew program.
 
-### How it works
+## Features
+
+- **The whole game:** the story, the open city and the DLC challenges, in English, French, German, Italian and Spanish.
+- **Start menu:** checks your game files and DLC, and says what is missing or the wrong version.
+- **Port menu in game:** hold **A+B+X+Y+L+R**. A small notice shows the buttons when the game starts.
+- **Graphics profiles:** separate settings for handheld and docked, with Default, Xbox 360 and Custom presets.
+- **Controls:** button mapping, rumble, and Xbox or Nintendo button pictures. Every connected controller plays as
+  player 1, so you can switch at any time.
+- **Achievements:** the full list with icons, and a notice when one unlocks.
+- **HOME Menu icon:** installed from the NRO itself.
+
+## Performance
+
+Tested on a retail Switch at stock clocks, handheld:
+
+- Interiors: about 30 fps.
+- Open city: about 25-30 fps, with a 3D resolution between 540p and 720p. Crowds and detail distance are lowered
+  automatically while frames are slow.
+
+## What you need
+
+- A Switch that runs homebrew (Atmosphère).
+- Your own Xbox 360 disc of the game (title ID 415608B5), as an ISO or extracted (`Default.xex`, `Data`, `Video`; about
+  7 GB). On a FAT32 card, split an ISO into parts under 4 GB.
+- Optional: the game's DLC packages, from your own console.
+
+Title update 2 is built in.
+
+## Installing
+
+1. Download `re_tasm-nx.nro` from the [releases page](https://github.com/daitama/re_tasm-nx/releases).
+2. Copy it and your game's files to the SD card:
+
+   ```
+   sdmc:/switch/re_tasm-nx/re_tasm-nx.nro
+   sdmc:/switch/re_tasm-nx/game_root/Default.xex    (or the .iso)
+   sdmc:/switch/re_tasm-nx/game_root/Data/
+   sdmc:/switch/re_tasm-nx/game_root/Video/
+   sdmc:/switch/re_tasm-nx/dlc/                     (optional)
+   ```
+
+3. Open the NRO once from the Album and press **A** to install its HOME Menu icon. Sphaira's "Install Forwarder" works
+   too.
+4. Start the game from that icon. It cannot run from the Album, which does not give it enough memory.
+5. When every required line is ticked, press **Start**.
+
+### Less stutter (optional)
+
+The first visit to each area can stutter while the console compiles new shaders. The
+[web installer](https://daitama.github.io/re_tasm-nx-installer/) compiles most of them ahead of time: choose the same NRO,
+wait about 15 minutes (longer on a slower PC), and copy the zip's `switch/` folder to the SD card. It runs in your browser
+and uploads nothing.
+
+## Your files
+
+All in `sdmc:/switch/re_tasm-nx/`:
+
+- `userdata/`: saves, profile and achievements. Back this up.
+- `tasm.toml`: settings. Delete it to restore the defaults.
+- `deko3d_shaders.bin`, `pipeline_list.bin`: compiled shaders. Keep them when you update the NRO.
+
+## Known issues
+
+- Busy city streets can drop below 30 fps.
+- A rare crash while loading, seen once in testing.
+
+## How it works
 
 - **The program:** the game's `default.xex`, with title update 2, is translated function by function into C++ by the
   [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk)'s static recompiler, then compiled for the Switch with LTO and a
@@ -22,95 +88,8 @@ Switch's CPU, so the game runs as a regular homebrew program.
 - **The graphics:** [reNut](https://github.com/masterspike52/reNut)'s renderer takes the game's Direct3D 9 calls and draws
   them with deko3d, the Switch's own GPU API. The game's Xenos shaders are translated ahead of time to GLSL and
   compiled for the Switch's GPU, and the compiled ones are kept on the SD card.
-- **The game's data** (textures, models, sounds, videos, text) is never part of this project: the NRO reads it from your
-  disc's files, or straight from its ISO, at run time.
-
-### Features
-
-- **The whole game:** the story to the end, the open city, the DLC challenges and title update 2, in English, French,
-  German, Italian and Spanish as on the disc.
-- **A start menu** before the game: it checks your files (the base game as files or as an ISO, title update 2, each
-  DLC) and says what is missing or the wrong version, installs title update 2 by itself, and shows the steps when
-  something is not there.
-- **The port's menu** (from the start menu, or A+B+X+Y+L+R in game), in the game's five languages:
-  - Graphics and performance, with a profile for handheld and one for docked (ZL / ZR) and the presets Default,
-    Xbox 360 and Custom: frame rate cap, fixed or dynamic resolution, city crowds and detail distance, effects.
-  - Interface: language, Xbox or Nintendo button pictures (they change at once, with no restart), Nintendo-style A/B in
-    the game's menus, the menu's colour, a small FPS counter.
-  - Controls: the button mapping per player, laid out as the Switch's buttons, and rumble.
-  - Achievements: every achievement of the game with its icon, what unlocks it and its Gamerscore; a small notice with
-    the icon pops up when one unlocks.
-- **A HOME Menu icon:** open the NRO once from the Album and press A to install a shortcut that starts it as a full
-  application, with the memory and the fourth CPU core the game needs.
-- **QR codes** on the start menu to this repository and to the author's support page.
-
-### Status
-
-Tested on a retail Switch at stock clocks, handheld:
-
-- The story can be played to the end. The DLC challenges and title update 2 work.
-- Interiors run at about 30 fps. The open city runs at about 25-30 fps; the game lowers city crowds and detail distance by
-  itself (Auto) while frames are slow, and the 3D resolution moves between 540 and 720 lines.
-
-## What you need
-
-- A Switch that runs homebrew (Atmosphère), with a recent firmware.
-- Your own Xbox 360 disc of The Amazing Spider-Man (title ID 415608B5): its ISO, or its files extracted (`Default.xex`,
-  `Data` and `Video`, about 7 GB in all). On a FAT32 card, split an ISO into parts of under 4 GB first.
-- **Title update 2** for the game (its `TU_...` file), from your own console.
-- Optional: the game's DLC packages (Xbox LIVE content files), from your own console.
-
-## Installing
-
-1. Copy `re_tasm-nx.nro` from the [releases page](https://github.com/daitama/re_tasm-nx/releases) to
-   `sdmc:/switch/re_tasm-nx/`. It has every shader built in: nothing else has to be made on a PC.
-2. Copy your game's files beside it, as below.
-
-**Optional, for less stutter: the web installer.** The console compiles each shader the first time the game uses it. The
-[web installer](https://daitama.github.io/re_tasm-nx-installer/) does that ahead of time: choose the same
-`re_tasm-nx.nro`, wait some minutes, and copy the zip's `switch/` folder to the SD card. It runs in your browser and
-uploads nothing.
-
-The SD card holds:
-
-```
-sdmc:/switch/re_tasm-nx/re_tasm-nx.nro
-sdmc:/switch/re_tasm-nx/game_root/Default.xex      your extracted disc (or the .iso)
-sdmc:/switch/re_tasm-nx/game_root/Data/
-sdmc:/switch/re_tasm-nx/game_root/Video/
-sdmc:/switch/re_tasm-nx/dlc/TU_...                 title update 2
-sdmc:/switch/re_tasm-nx/dlc/...                    DLC packages (optional, sub-folders are fine)
-```
-
-1. Start it as a full application, through a **forwarder**: open the NRO once from the Album and install its HOME Menu
-   icon (A), or use Sphaira's "Install Forwarder" on the NRO. The game needs nearly all of the console's memory, which
-   the album (applet) mode does not have.
-2. The start menu checks your files and says what is missing or the wrong version. Title update 2 is installed from
-   `dlc/` at the first start. When every line is ticked, press **Start**.
-
-Updating from a build that used `sdmc:/switch/tasm-nx/`: rename that folder to `re_tasm-nx` and its NRO to
-`re_tasm-nx.nro`, then install the HOME Menu icon again. The saves move from `renut/` to `userdata/` by themselves.
-
-The port uses the console's fourth core (Wwise audio and part of the renderer run there). If your forwarder only gives
-it three, the NRO writes `atmosphere/contents/<forwarder id>/exefs/main.npdm` once, and the next start has four.
-
-## Settings and controls
-
-- **Start menu → Settings**, or hold **A+B+X+Y+L+R** in game: the port's menu (language, frame rate cap, dynamic
-  resolution, city crowds and detail, effects, rumble, controller layout, Nintendo-style A/B in the game's menus, FPS
-  counter, ...).
-- `sdmc:/switch/re_tasm-nx/tasm.toml` holds the same options and the button mapping per player. It is written at the first
-  start; delete it to get the defaults back. Extra lines go above the first `[table]`.
-- Saves, the profile and achievements are kept in `sdmc:/switch/re_tasm-nx/userdata/` (an older build's `renut/` folder is
-  moved there at the first start).
-- **The first visit to each area can stutter** without the web installer's files, and some things may appear a moment
-  late: the console compiles the shaders it meets for the first time and keeps them in `deko3d_shaders.bin` and
-  `pipeline_list.bin` next to the NRO. Keep both files when you update the NRO. Without them nothing breaks, they are only made again.
-
-## Known issues
-
-- A rare crash while loading, seen once in testing.
-- Busy city streets can still drop below 30 fps.
+- **The game's data** (textures, models, sounds, videos) is not in the NRO: it is read from your disc's files, or straight
+  from its ISO, at run time.
 
 ## Building from source
 
@@ -146,10 +125,9 @@ ties theirs to the folder they were built in.
 [docs/building.md](docs/building.md) describes the shared base in detail (it was written for the base's first game, so
 its file names are that game's).
 
-A build for others must not contain anything from the game beyond the translated program and shaders: leave out
-`out/tasm_patch.bin` (button pictures and texts `tools/tasm_patch.py` takes from a Wii U copy, for your own use) and any
-cover art in `tools/switch/icon/tasm_icon.jpg`. Without them the NRO uses Kenney's Nintendo button pictures and this project's
-plain icon.
+Nothing made from the game goes into this repository. Leave `out/tasm_patch.bin` (button pictures and texts
+`tools/tasm_patch.py` takes from a Wii U copy) out of any build for others: it is for your own use. Without it the NRO uses
+Kenney's Nintendo button pictures.
 
 ## Credits
 
