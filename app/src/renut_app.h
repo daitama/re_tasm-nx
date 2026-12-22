@@ -26,6 +26,7 @@
 #include "profiler/profiler.h"
 #include "profiler/profiler_overlay.h"
 #include "game_menu.h"  // blur-nx (2026-11-18): the game menu (A+B+X+Y+L+R, F8)
+#include "menu_hint.h"  // tasm-nx (2026-12-22): the port menu's buttons, shown when the game starts
 #include "start_menu.h"  // tasm-nx (2026-12-08): the menu before the game
 #include "shader_prep_screen.h"  // S4ep2-XBLA-nx: the "Preparing shaders" screen (s4ep2_prepare_shaders_list)
 #include "me/me_native_system.h"
@@ -183,6 +184,7 @@ public:
 #if REX_PLATFORM_SWITCH
         start_menu_ = std::make_unique<tasm::StartMenuDialog>(drawer, game_menu_.get(),
                                                               [this] { return immediate_drawer(); });
+        menu_hint_ = std::make_unique<tasm::MenuHintDialog>(drawer);
 #else
         path_wizard_ = new PathSetupWizard(drawer);
         drawer->AddDialog(path_wizard_);
@@ -368,6 +370,7 @@ public:
         // ImGui::IsAnyMouseDown (~GameMenuDialog -> ~ImGuiDialog -> ImGuiDrawer::ClearInput). The game menu first, as
         // Peggle's fix; the overlays the same way. OnDestroy runs this on the UI thread, where the overlay pump records
         // them (app_integration.cpp); port 159's close path runs it on a worker while the UI thread waits for it.
+        menu_hint_.reset();
         start_menu_.reset();  // tasm-nx: it has a pointer to the game menu
         game_menu_.reset();
         profiler_dialog_.reset();
@@ -524,6 +527,7 @@ private:
     std::unique_ptr<ProfilerOverlayDialog> profiler_dialog_;
     std::unique_ptr<blur::GameMenuDialog> game_menu_;  // blur-nx (2026-11-18)
     std::unique_ptr<tasm::StartMenuDialog> start_menu_;  // tasm-nx (2026-12-08): the Switch only
+    std::unique_ptr<tasm::MenuHintDialog> menu_hint_;    // tasm-nx (2026-12-22): the Switch only
     std::thread census_reporter_;  // port 395 (Gears-NX): the census under the emulated GPU (OnPostSetup)
     std::thread apm_thread_;       // port 395 (Gears-NX): the handheld GPU profile (OnPreSetup)
     std::atomic<bool> census_stop_{false};

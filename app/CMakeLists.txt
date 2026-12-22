@@ -431,7 +431,7 @@ endif()
 # port sets its own here.
 set(RENUT_GAME_NAME "The Amazing Spider-Man")
 # tasm-nx (2026-12-09, the user): the port's own name and version (NRO, build stamp, start menu); author DnD.
-set(RENUT_PORT_NAME "tasm-recomp-nx")
+set(RENUT_PORT_NAME "re_tasm-nx")
 set(RENUT_PORT_VERSION "1.0.0")
 
 # pokersmash-nx (2026-11-25): the number of bulk-copy shards, set here only. tools/localize_native.py reads this line
@@ -455,6 +455,7 @@ set(RENUT_SOURCES
     src/renut_branch_thunks.cpp  # port 688: the `b target` thunks tools/branch_thunks.py lists (nothing without its .inc)
     src/katamari_keys.cpp
     src/game_menu.cpp  # blur-nx (2026-11-18): the game menu (A+B+X+Y+L+R on the Switch, F8 on the PC)
+    src/menu_hint.cpp  # tasm-nx (2026-12-22): the port menu's buttons, shown when the game starts
     src/start_menu.cpp  # tasm-nx (2026-12-08): Start, Settings and the files found, before the game
     src/tasm_files.cpp
     src/gamer_picture.cpp  # pokersmash-nx (2026-11-25): the gamer picture from a Switch user's icon (keys off here)
