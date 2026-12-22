@@ -49,7 +49,7 @@ Tested on a retail Switch at stock clocks, handheld:
 ## What you need
 
 - A Switch that runs homebrew (Atmosphère).
-- Your own Xbox 360 disc of the game (title ID 415608B5), as an ISO or extracted (`Default.xex`, `Data`, `Video`; about
+- Your own Xbox 360 disc of the game (title ID 415608B5), as an ISO or extracted (`Default.xex`, `Data`, `Video`, `nxeart`; about
   7 GB). On a FAT32 card, split an ISO into parts under 4 GB. The port was made from one release of the disc, media ID
   63461509: the start menu refuses a `Default.xex` or an ISO of another one.
 - Optional: the game's DLC packages, from your own console. The port knows four: Rhino Challenge, Oscorp Search and
@@ -67,8 +67,8 @@ The [web installer](https://daitama.github.io/re_tasm-nx-installer/) compiles mo
 of time, so the game stutters much less the first time you visit each area. It runs in your browser and uploads nothing.
 
 1. Open the [web installer](https://daitama.github.io/re_tasm-nx-installer/) in Chrome or Edge on a PC.
-2. Choose your game: the disc image (`.iso`) or the folder it was extracted to, and any DLC packages. If the game's files
-   are already on the SD card, untick the box instead.
+2. Choose your game: the disc image (`.iso`) or the folder it was extracted to, and any DLC, as packages or in a `.zip`. If
+   the game's files are already on the SD card, untick the box instead.
 3. Press **Create re_tasm-nx.zip**. The page adds the port by itself, and takes about 15 minutes, longer on a slower PC;
    leave the tab open. With the game's files the zip is about 7 GB.
 4. Copy the zip's `switch/` folder to the root of the SD card. The NRO is in it.
