@@ -3,6 +3,8 @@
 <p align=center>An unofficial Nintendo Switch port of <b>The Amazing Spider-Man</b> (Xbox 360), made by static recompilation,<br>
 with a native <b>deko3d</b> renderer based on <a href="https://github.com/masterspike52/reNut">reNut</a>: no CPU or GPU emulation.</p>
 
+<p align=center><a href="https://dnds.carrd.co/"><img src="docs/support.svg" width="480" alt="Support the dev: dnds.carrd.co"></a></p>
+
 > [!IMPORTANT]
 > This is a fan project, not affiliated with or endorsed by Activision, Beenox, Marvel, Nintendo or Microsoft.
 > **You need your own copy of the Xbox 360 game.** This repository holds no game files. The released NRO contains the
