@@ -50,8 +50,10 @@ Tested on a retail Switch at stock clocks, handheld:
 
 - A Switch that runs homebrew (Atmosphère).
 - Your own Xbox 360 disc of the game (title ID 415608B5), as an ISO or extracted (`Default.xex`, `Data`, `Video`; about
-  7 GB). On a FAT32 card, split an ISO into parts under 4 GB.
-- Optional: the game's DLC packages, from your own console.
+  7 GB). On a FAT32 card, split an ISO into parts under 4 GB. The port was made from one release of the disc, media ID
+  63461509: the start menu refuses a `Default.xex` or an ISO of another one.
+- Optional: the game's DLC packages, from your own console. The port knows four: Rhino Challenge, Oscorp Search and
+  Destroy Pack, Stan Lee Adventure Pack and Lizard Rampage Pack.
 
 Title update 2 is built in.
 
@@ -101,6 +103,23 @@ All in `sdmc:/switch/re_tasm-nx/`:
 - `userdata/`: saves, profile and achievements. Back this up.
 - `tasm.toml`: settings. Delete it to restore the defaults.
 - `deko3d_shaders.bin`, `pipeline_list.bin`: compiled shaders. Keep them when you update the NRO.
+
+## Updating
+
+Replace only `re_tasm-nx.nro`, and keep the rest of the folder: your saves are in it. The HOME Menu icon stays as it is
+unless a release says otherwise.
+
+## Troubleshooting
+
+- **Start is locked:** the start menu shows what is missing. For "not the supported version", see
+  [What you need](#what-you-need).
+- **Start asks for 4 CPU cores:** the game needs all four, and some forwarders give three. Start the game from its icon
+  once, close it and open it again: the port then has written
+  `sdmc:/atmosphere/contents/<the icon's ID>/exefs/main.npdm`, which gives that icon four. If it still asks, install the
+  icon again from the Album, or with Sphaira and its CPU cores option at 4.
+- **Reporting a problem:** open an [issue](https://github.com/daitama/re_tasm-nx/issues) with what you were doing and the
+  `sdmc:/switch/re_tasm-nx/logs/` folder. If the icon does not install, add `forwarder_log.txt` and `applet_log.txt` from
+  `sdmc:/switch/re_tasm-nx/`. Never attach game files.
 
 ## Known issues
 
