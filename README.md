@@ -1,6 +1,7 @@
 <h1 align=center>re_tasm-nx</h1>
 
-<p align=center>An unofficial Nintendo Switch port of <b>The Amazing Spider-Man</b> (Xbox 360), made by static recompilation.</p>
+<p align=center>An unofficial Nintendo Switch port of <b>The Amazing Spider-Man</b> (Xbox 360), made by static recompilation,<br>
+with a native <b>deko3d</b> renderer based on <a href="https://github.com/masterspike52/reNut">reNut</a>: no CPU or GPU emulation.</p>
 
 > [!IMPORTANT]
 > This is a fan project, not affiliated with or endorsed by Activision, Beenox, Marvel, Nintendo or Microsoft.
