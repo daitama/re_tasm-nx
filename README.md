@@ -62,18 +62,16 @@ Tested on a retail Switch at stock clocks, handheld:
 
 ## Installing
 
-The [releases page](https://github.com/daitama/re_tasm-nx/releases) has two NROs. Pick one way:
+1. Copy `re_tasm-nx.nro` from the [releases page](https://github.com/daitama/re_tasm-nx/releases) to
+   `sdmc:/switch/re_tasm-nx/`. It has every shader built in: nothing else has to be made on a PC.
+2. Copy your game's files beside it, as below.
 
-**A. The web installer (recommended).** Open the
-[web installer](https://daitama.github.io/re_tasm-nx-installer/), choose the release's `re_tasm-nx.nro` and your
-extracted disc (or the ISO), and it makes a zip with the NRO, the game's shaders and, when ticked, the shaders compiled
-for the Switch's GPU, so the first visit to each area does not stutter. It runs in your browser: your files are read
-on your computer and never uploaded. Copy the zip's `switch/` folder to the SD card, then your game's files as below.
+**Optional, for less stutter: the web installer.** The console compiles each shader the first time the game uses it. The
+[web installer](https://daitama.github.io/re_tasm-nx-installer/) does that ahead of time: choose the same
+`re_tasm-nx.nro`, wait some minutes, and copy the zip's `switch/` folder to the SD card. It runs in your browser and
+uploads nothing.
 
-**B. The NRO with the shaders built in.** Copy the release's `re_tasm-nx-full.nro` to the SD card as
-`re_tasm-nx.nro` (no other file needed; it is larger, and the shaders are compiled as they are met).
-
-Either way, the SD card holds:
+The SD card holds:
 
 ```
 sdmc:/switch/re_tasm-nx/re_tasm-nx.nro
@@ -105,9 +103,9 @@ it three, the NRO writes `atmosphere/contents/<forwarder id>/exefs/main.npdm` on
   start; delete it to get the defaults back. Extra lines go above the first `[table]`.
 - Saves, the profile and achievements are kept in `sdmc:/switch/re_tasm-nx/userdata/` (an older build's `renut/` folder is
   moved there at the first start).
-- **The first visit to each area can stutter**, and some things may appear a moment late: the console compiles the shaders
-  it meets for the first time and keeps them in `deko3d_shaders.bin` and `pipeline_list.bin` next to the NRO. Keep both
-  files when you update the NRO. Without them nothing breaks, they are only made again.
+- **The first visit to each area can stutter** without the web installer's files, and some things may appear a moment
+  late: the console compiles the shaders it meets for the first time and keeps them in `deko3d_shaders.bin` and
+  `pipeline_list.bin` next to the NRO. Keep both files when you update the NRO. Without them nothing breaks, they are only made again.
 
 ## Known issues
 
