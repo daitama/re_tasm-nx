@@ -67,10 +67,11 @@ The [web installer](https://daitama.github.io/re_tasm-nx-installer/) compiles mo
 of time, so the game stutters much less the first time you visit each area. It runs in your browser and uploads nothing.
 
 1. Open the [web installer](https://daitama.github.io/re_tasm-nx-installer/) in Chrome or Edge on a PC.
-2. Press **Create re_tasm-nx.zip**. The page gets the NRO by itself, and takes about 15 minutes, longer on a slower PC;
-   leave the tab open. (If it asks for the NRO, choose the one from the
-   [releases page](https://github.com/daitama/re_tasm-nx/releases).)
-3. Copy the zip's `switch/` folder to the root of the SD card. The NRO is in it.
+2. Choose your game: the disc image (`.iso`) or the folder it was extracted to, and any DLC packages. If the game's files
+   are already on the SD card, untick the box instead.
+3. Press **Create re_tasm-nx.zip**. The page adds the port by itself, and takes about 15 minutes, longer on a slower PC;
+   leave the tab open. With the game's files the zip is about 7 GB.
+4. Copy the zip's `switch/` folder to the root of the SD card. The NRO is in it.
 
 ### Manual
 
@@ -82,7 +83,7 @@ them, so this fades as you play.
 
 ### Game files and first start (both methods)
 
-1. Copy your game's files beside the NRO:
+1. If the zip did not include them, copy your game's files beside the NRO:
 
    ```
    sdmc:/switch/re_tasm-nx/re_tasm-nx.nro
