@@ -13,6 +13,13 @@
 re_tasm-nx runs the Xbox 360 version of The Amazing Spider-Man (2012) natively on the Switch. It is not an emulator: the
 game's PowerPC program was translated ahead of time into ARM64 code, so it runs as a regular homebrew program.
 
+The graphics are native too. The renderer, based on [reNut](https://github.com/masterspike52/reNut), does not emulate the
+Xbox 360's GPU: it takes the game's own Direct3D 9 calls and draws them with **deko3d**, the homebrew graphics API made for
+the Switch's NVIDIA GPU, with no Vulkan or OpenGL layer in between. All 13,309 of the game's Xenos shaders known so far
+were translated to GLSL ahead of time and are built into the NRO, which compiles them for the Switch's GPU and keeps the
+result on the SD card. The 3D image can follow a dynamic resolution that adjusts to the GPU's load, while the HUD and text
+stay sharp.
+
 ## Features
 
 - **The whole game:** the story, the open city and the DLC challenges, in English, French, German, Italian and Spanish.
@@ -85,9 +92,9 @@ All in `sdmc:/switch/re_tasm-nx/`:
   [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk)'s static recompiler, then compiled for the Switch with LTO and a
   profile of real play (PGO). The SDK's Switch layer stands in for the Xbox 360 kernel and system: files, threads,
   memory, audio (the game's Wwise engine, on its own core), input, saves, profiles and achievements.
-- **The graphics:** [reNut](https://github.com/masterspike52/reNut)'s renderer takes the game's Direct3D 9 calls and draws
-  them with deko3d, the Switch's own GPU API. The game's Xenos shaders are translated ahead of time to GLSL and
-  compiled for the Switch's GPU, and the compiled ones are kept on the SD card.
+- **The graphics:** a render thread turns the game's Direct3D 9 calls into draws, and a second thread on the fourth CPU
+  core encodes them for deko3d. When a draw needs a shader variant that is not compiled yet, it is compiled in the
+  background while the draw uses a general version of the same shader.
 - **The game's data** (textures, models, sounds, videos) is not in the NRO: it is read from your disc's files, or straight
   from its ISO, at run time.
 
