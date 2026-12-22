@@ -51,34 +51,44 @@ Tested on a retail Switch at stock clocks, handheld:
 
 Title update 2 is built in.
 
-## Installing
+## Installation
 
-**Recommended: with the [web installer](https://daitama.github.io/re_tasm-nx-installer/).** It compiles most of the game's
-shaders on your PC ahead of time, so the game stutters much less the first time you visit each area. It runs in your
-browser and uploads nothing.
+Download `re_tasm-nx.nro` from the [releases page](https://github.com/daitama/re_tasm-nx/releases), put it on the SD card
+with one of the two methods, then add your game's files.
 
-1. Download `re_tasm-nx.nro` from the [releases page](https://github.com/daitama/re_tasm-nx/releases).
-2. Open the [web installer](https://daitama.github.io/re_tasm-nx-installer/) in Chrome or Edge on a PC, choose that NRO and
-   press **Create re_tasm-nx.zip**. It takes about 15 minutes, longer on a slower PC; leave the tab open.
+### Web installer (recommended)
+
+The [web installer](https://daitama.github.io/re_tasm-nx-installer/) compiles most of the game's shaders on your PC ahead
+of time, so the game stutters much less the first time you visit each area. It runs in your browser and uploads nothing.
+
+1. Open the [web installer](https://daitama.github.io/re_tasm-nx-installer/) in Chrome or Edge on a PC.
+2. Choose the NRO you downloaded and press **Create re_tasm-nx.zip**. It takes about 15 minutes, longer on a slower PC;
+   leave the tab open.
 3. Copy the zip's `switch/` folder to the root of the SD card. The NRO is in it.
-4. Copy your game's files beside the NRO:
+
+### Manual
+
+1. Copy the NRO to `sdmc:/switch/re_tasm-nx/`.
+
+Everything works the same, but the first visit to each area can stutter while the console compiles new shaders. It keeps
+them, so this fades as you play.
+
+### Game files and first start (both methods)
+
+1. Copy your game's files beside the NRO:
 
    ```
-   sdmc:/switch/re_tasm-nx/re_tasm-nx.nro           (from the zip)
+   sdmc:/switch/re_tasm-nx/re_tasm-nx.nro
    sdmc:/switch/re_tasm-nx/game_root/Default.xex    (or the .iso)
    sdmc:/switch/re_tasm-nx/game_root/Data/
    sdmc:/switch/re_tasm-nx/game_root/Video/
    sdmc:/switch/re_tasm-nx/dlc/                     (optional)
    ```
 
-5. Open the NRO once from the Album and press **A** to install its HOME Menu icon. Sphaira's "Install Forwarder" works
+2. Open the NRO once from the Album and press **A** to install its HOME Menu icon. Sphaira's "Install Forwarder" works
    too.
-6. Start the game from that icon. It cannot run from the Album, which does not give it enough memory.
-7. When every required line is ticked, press **Start**.
-
-**Without the web installer:** skip steps 2 and 3, and copy the NRO itself to `sdmc:/switch/re_tasm-nx/`. Everything works
-the same, but the first visit to each area can stutter while the console compiles new shaders. It keeps them, so this
-fades as you play.
+3. Start the game from that icon. It cannot run from the Album, which does not give it enough memory.
+4. When every required line is ticked, press **Start**.
 
 ## Your files
 
