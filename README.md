@@ -27,6 +27,8 @@ stay sharp.
 - **Start menu:** checks your game files and DLC, and says what is missing or the wrong version.
 - **Port menu in game:** hold **A+B+X+Y+L+R**. A small notice shows the buttons when the game starts.
 - **Graphics profiles:** separate settings for handheld and docked, with Default, Xbox 360 and Custom presets.
+- **Frame rate cap:** 30 fps for a steady pace (the default), or Off for the game's own pace as on the Xbox 360. It can be
+  changed while you play, and a small FPS counter can be shown.
 - **Controls:** button mapping, rumble, and Xbox or Nintendo button pictures. Every connected controller plays as
   player 1, so you can switch at any time.
 - **Achievements:** the full list with icons, and a notice when one unlocks.
