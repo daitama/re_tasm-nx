@@ -90,6 +90,14 @@ Result ns_push_application_record(u64 tid, const FwdContentStorageRecord *record
         .buffers = {{records, sizeof(*records) * count}});
 }
 
+// re_tasm-nx (2026-12-22, the user: "mode applet untuk install forwarder kini belum berjalan"): the record alone (cmd 27,
+// not in libnx). The install called nsDeleteApplicationEntity here, which also deletes the title's contents: nothing on a
+// first install (no record yet), but installing over an existing icon deleted the contents registered a moment before.
+Result ns_delete_application_record(u64 tid)
+{
+    return serviceDispatchIn(&g_nsAppSrv, 27, tid);
+}
+
 Result ns_invalidate_control_cache(u64 tid)
 {
     return serviceDispatchIn(&g_nsAppSrv, 404, tid);
@@ -850,6 +858,7 @@ struct ForwarderConfigTransaction
     Result stage(u64 tid, const std::string &nroPath, const std::string &args)
     {
         struct stat directoryStat{};
+        mkdir("sdmc:/switch/re_tasm-nx", 0777);  // an NRO started from another folder: this one may not be there
         if (mkdir("sdmc:/switch/re_tasm-nx/forwarders", 0777) != 0 &&
             (errno != EEXIST || stat("sdmc:/switch/re_tasm-nx/forwarders", &directoryStat) != 0 ||
              !S_ISDIR(directoryStat.st_mode)))
@@ -1436,12 +1445,12 @@ Result install_forwarder(const std::string &gameKey, const std::string &legacyGa
     }
 
     stage = ForwarderStage::ApplicationRecord;
-    nsDeleteApplicationEntity(tid);
+    ns_delete_application_record(tid);
     rc = ns_push_application_record(tid, &meta.record, 1);
     if (R_FAILED(rc)) {
         config.rollback();
         const bool restored = rollbackContentMeta(storageId, meta.key, metaBackup);
-        nsDeleteApplicationEntity(tid);
+        ns_delete_application_record(tid);
         if (restored && metaBackup.existed) {
             FwdContentStorageRecord oldRecord{meta.key, static_cast<u8>(storageId), {0}};
             ns_push_application_record(tid, &oldRecord, 1);
@@ -1519,7 +1528,7 @@ bool readNroAssets(const std::string &nro, std::vector<u8> &icon, NacpStruct &na
 }
 }  // namespace
 
-bool TasmInstallShortcut(const char *selfNro, char *err, std::size_t errSize)
+static bool InstallShortcut(const char *selfNro, char *err, std::size_t errSize)
 {
     if (err && errSize)
         err[0] = '\0';
@@ -1569,4 +1578,22 @@ bool TasmInstallShortcut(const char *selfNro, char *err, std::size_t errSize)
         return false;
     }
     return true;
+}
+
+// The result also goes to forwarder_log.txt beside the config folder: the applet screen has no other log.
+bool TasmInstallShortcut(const char *selfNro, char *err, std::size_t errSize)
+{
+    char own[256] = "";
+    const bool ok = InstallShortcut(selfNro, own, sizeof(own));
+    if (err && errSize)
+        snprintf(err, errSize, "%s", own);
+    mkdir("sdmc:/switch/re_tasm-nx", 0777);
+    if (FILE *f = fopen("sdmc:/switch/re_tasm-nx/forwarder_log.txt", "w")) {
+        const u32 hos = hosversionGet();
+        fprintf(f, "%s\nNRO: %s\nfirmware: %u.%u.%u%s\n%s\n", ok ? "installed" : "failed", resolveLauncherPath().c_str(),
+                HOSVER_MAJOR(hos), HOSVER_MINOR(hos), HOSVER_MICRO(hos), hosversionIsAtmosphere() ? " (Atmosphere)" : "", own);
+        fclose(f);
+        fsdevCommitDevice("sdmc");
+    }
+    return ok;
 }

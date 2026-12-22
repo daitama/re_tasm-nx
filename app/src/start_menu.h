@@ -46,7 +46,7 @@ class StartMenuDialog : public rex::ui::ImGuiDialog {
   // tasm-nx (2026-12-14): board E's start menu (start_menu.cpp).
   void LoadWallpaper();
   void DrawBack(const blur::MenuLook& look, ImDrawList* dl, float w, float h, bool settings);
-  void DrawGuide(const blur::MenuLook& look, ImDrawList* dl, float s, bool cores);
+  float DrawGuide(const blur::MenuLook& look, ImDrawList* dl, float s, bool cores);
 
   blur::GameMenuDialog* settings_;
   std::function<rex::ui::ImmediateDrawer*()> immediate_;

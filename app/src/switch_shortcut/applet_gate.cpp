@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <sys/stat.h>
+
 #include <switch.h>
 
 #include "forwarder.h"
@@ -13,6 +15,7 @@
 extern "C" {
 extern u32 __nx_applet_exit_mode;  // libnx (applet.c): 1 = ISelfController::Exit, then wait for the system
 NX_NORETURN void __libnx_exit(int rc);
+const char* RexCodeBlocksStatus(void);  // sdk/src/ui/switch_code_blocks.cpp
 }
 
 namespace {
@@ -20,6 +23,22 @@ namespace {
 bool IsAppletMode() {
   const AppletType type = appletGetAppletType();
   return type != AppletType_Application && type != AppletType_SystemApplication;
+}
+
+// tasm-nx (2026-12-22): the applet start's stages, each written and closed at once (the emulator has no applet mode, so
+// the console's file is the only evidence). No file at all: it stopped before main.
+void Stage(const char* what, bool first = false) {
+  u64 total = 0, used = 0;
+  svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+  svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+  mkdir("sdmc:/switch/re_tasm-nx", 0777);
+  if (FILE* f = std::fopen("sdmc:/switch/re_tasm-nx/applet_log.txt", first ? "w" : "a")) {
+    std::fprintf(f, "%llu ms: %s (applet type %d, memory %llu of %llu MB)\n",
+                 static_cast<unsigned long long>(armTicksToNs(armGetSystemTick()) / 1000000), what,
+                 int(appletGetAppletType()), static_cast<unsigned long long>(used >> 20),
+                 static_cast<unsigned long long>(total >> 20));
+    std::fclose(f);
+  }
 }
 
 void Screen(const char* status, bool installed) {
@@ -59,13 +78,17 @@ extern "C" int RexSwitchEarlyGate(int argc, char** argv) {
   g_forwarderSelfPath = self;
   if (!IsAppletMode())
     return 0;
+  Stage("main", true);
+  Stage(RexCodeBlocksStatus());
   padConfigureInput(1, HidNpadStyleSet_NpadStandard);
   PadState pad;
   padInitializeDefault(&pad);
   consoleInit(nullptr);
+  Stage("console ready");
   char status[320] = "";
   bool installed = false;
   Screen(status, installed);
+  Stage("text screen shown");
   while (appletMainLoop()) {
     padUpdate(&pad);
     const u64 down = padGetButtonsDown(&pad);
@@ -76,7 +99,9 @@ extern "C" int RexSwitchEarlyGate(int argc, char** argv) {
       Screen(status, installed);
       appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
       char err[256] = "";
+      Stage("install");
       installed = TasmInstallShortcut(self, err, sizeof(err));
+      Stage(installed ? "installed" : "install failed (forwarder_log.txt)");
       appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
       if (installed)
         status[0] = '\0';
@@ -85,6 +110,7 @@ extern "C" int RexSwitchEarlyGate(int argc, char** argv) {
       Screen(status, installed);
     }
   }
+  Stage("closing");
   consoleExit(nullptr);
   // tasm-nx (2026-12-19, the test of 5daccf96: "ketika di close melalui tombol + mengakibatkan crash"): std::exit ran
   // the SDK's atexit hook (sdk/src/ui/switch_crash_hooks.c, RexSwitchExitHook: "exit() outside an orderly shutdown"),

@@ -396,6 +396,14 @@ __attribute__((constructor(101))) void RexCodeBlocksInit() {
     SelfTest(CUR_PROCESS_HANDLE);
     return;
   }
+  // tasm-nx (2026-12-22, the user: opening the NRO from the Album is a black screen for a long time): not in applet mode.
+  // The copy (about 190 MB for the NRO with the shaders) comes out of the few hundred MB an applet has, before main and
+  // so before the port's applet text screen, which has no use for it. The type is known here: __appInit came first.
+  const AppletType applet = appletGetAppletType();
+  if (applet != AppletType_Application && applet != AppletType_SystemApplication) {
+    snprintf(g_status, sizeof(g_status), "[code blocks] left where it is: applet mode");
+    return;
+  }
   if (TurnedOffInToml("banjo_code_blocks")) {
     snprintf(g_status, sizeof(g_status), "[code blocks] off (banjo_code_blocks = false)");
     return;

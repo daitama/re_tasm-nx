@@ -479,7 +479,7 @@ void StartMenuDialog::DrawBack(const blur::MenuLook& look, ImDrawList* dl, float
   (void)look;
 }
 
-void StartMenuDialog::DrawGuide(const blur::MenuLook& look, ImDrawList* dl, float s, bool cores) {
+float StartMenuDialog::DrawGuide(const blur::MenuLook& look, ImDrawList* dl, float s, bool cores) {
   ImFont* body = look.text_font;
   ImFont* bold = look.font ? look.font : ImGui::GetFont();
   const ImU32 accent = Color(look.accent), white = Rgba(255, 255, 255), soft = Rgba(0xdf, 0xe6, 0xf3);
@@ -536,6 +536,7 @@ void StartMenuDialog::DrawGuide(const blur::MenuLook& look, ImDrawList* dl, floa
     }
     height = y + pady - y0;
   }
+  return y0 + height;
 }
 
 void StartMenuDialog::OnDraw(ImGuiIO& io) {
@@ -724,29 +725,6 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
       }
     }
 
-    // re_tasm-nx (2026-12-22, the user: "link github dan link support sudah ada"): the board's two QR cards, SOURCE on
-    // white and SUPPORT on yellow, 108x124 at 1160 beside Start and Settings (tools/make_qr.py writes the codes).
-    {
-      const QrCode* codes[] = {&kQrSource, &kQrSupport};
-      const char* labels[] = {"SOURCE", "SUPPORT"};
-      for (int i = 0; i < 2; ++i) {
-        const ImVec2 a = at(1160.0f, 240.0f + i * 134.0f), b(a.x + 108.0f * s, a.y + 124.0f * s);
-        dl->AddRectFilled({a.x + 4.0f * s, a.y + 4.0f * s}, {b.x + 4.0f * s, b.y + 4.0f * s}, navy, 4.0f * s);
-        dl->AddRectFilled(a, b, i == 0 ? white : yellow, 4.0f * s);
-        const float ls = 11.0f * s, lw = SpacedWidth(small_font, ls, labels[i], 0.18f);
-        SpacedText(dl, small_font, ls, {a.x + (108.0f * s - lw) * 0.5f, a.y + 6.0f * s}, navy, labels[i], 0.18f);
-        // The modules on whole pixels (no seams between them); the card's 6 px round it is the quiet zone.
-        const QrCode& q = *codes[i];
-        const float ox = a.x + 6.0f * s, oy = a.y + 22.0f * s, mod = 96.0f * s / float(q.size);
-        auto px = [](float v) { return std::floor(v + 0.5f); };
-        for (int y = 0; y < q.size; ++y)
-          for (int x = 0; x < q.size; ++x)
-            if ((q.rows[y] >> x) & 1)
-              dl->AddRectFilled({px(ox + x * mod), px(oy + y * mod)}, {px(ox + (x + 1) * mod), px(oy + (y + 1) * mod)},
-                                navy);
-      }
-    }
-
     // The files: 340 wide at 814, from 418.
     {
       const float x = 814.0f * s, y0 = 418.0f * s, width = 340.0f * s, pad = 16.0f * s, inner = width - 2.0f * pad;
@@ -839,10 +817,48 @@ void StartMenuDialog::OnDraw(ImGuiIO& io) {
 
     // The guide over the key art when Start cannot start: how to install, or how to start with four cores.
     const bool base = files_.program.Complete() || !files_.image.empty();
+    float guide_bottom = 0.0f;
     if (!base)
-      DrawGuide(look, dl, s, false);
+      guide_bottom = DrawGuide(look, dl, s, false);
     else if (files_.Ready() && (album_ || CoresLocked()))
-      DrawGuide(look, dl, s, true);
+      guide_bottom = DrawGuide(look, dl, s, true);
+
+    // re_tasm-nx (2026-12-22, the user: "penempatan dua QR tidak sesuai dengan design papan E, fontnya juga ... BOLD dan
+    // uppercase ... Github Source dan Support the Dev"): board E's two cards at the bottom left (left 40, bottom 76, 16
+    // apart; 12 px round a 92 px code, the text 14 px right of it), white and yellow (tools/make_qr.py writes the codes).
+    // Not under a guide that reaches down to them.
+    if (const float top = 528.0f * s; guide_bottom <= top - 8.0f * s) {
+      // The board's three lines of text: the title on two of them (20 px), the link (11 px), 4 px apart.
+      const struct { const QrCode& qr; const char* title[2]; const char* link; ImU32 card, ink; } cards[] = {
+          {kQrSource, {"GITHUB", "SOURCE"}, "daitama/re_tasm-nx", white, Rgba(0x43, 0x50, 0x6e)},
+          {kQrSupport, {"SUPPORT", "THE DEV"}, "dnds.carrd.co", yellow, Rgba(0x3b, 0x34, 0x12)}};
+      const float box = 92.0f * s, ts = 20.0f * s, ls = 11.0f * s, gap = 4.0f * s;
+      float x = 40.0f * s;
+      for (const auto& c : cards) {
+        const float tw = std::max({SpacedWidth(font, ts, c.title[0], 0.04f) + 1.4f * s,
+                                   SpacedWidth(font, ts, c.title[1], 0.04f) + 1.4f * s,
+                                   small_font->CalcTextSizeA(ls, FLT_MAX, 0.0f, c.link).x});
+        const float cw = 12.0f * s + box + 14.0f * s + tw + 16.0f * s, ch = box + 24.0f * s;
+        dl->AddRectFilled({x, top}, {x + cw, top + ch}, c.card, 8.0f * s);
+        const ImVec2 q(x + 12.0f * s, top + 12.0f * s);
+        dl->AddRectFilled(q, {q.x + box, q.y + box}, white, 6.0f * s);
+        // Whole pixels a module, all the same size (a phone reads it off the screen), centred in the box.
+        const float mod = std::max(1.0f, std::floor(88.0f * s / float(c.qr.size)));
+        const float ox = std::floor(q.x + (box - mod * c.qr.size) * 0.5f), oy = std::floor(q.y + (box - mod * c.qr.size) * 0.5f);
+        for (int r = 0; r < c.qr.size; ++r)
+          for (int k = 0; k < c.qr.size; ++k)
+            if ((c.qr.rows[r] >> k) & 1)
+              dl->AddRectFilled({ox + k * mod, oy + r * mod}, {ox + (k + 1) * mod, oy + (r + 1) * mod},
+                                Rgba(0x11, 0x11, 0x11));
+        const float tx = q.x + box + 14.0f * s, ty = top + (ch - 2.0f * (ts + gap) - ls) * 0.5f;
+        // Bold: the menu's font (the console's own) has one weight, so its strokes are drawn three times, 0.7 px apart.
+        for (int line = 0; line < 2; ++line)
+          for (int b = 0; b < 3; ++b)
+            SpacedText(dl, font, ts, {tx + b * 0.7f * s, ty + line * (ts + gap)}, navy, c.title[line], 0.04f);
+        dl->AddText(small_font, ls, {tx, ty + 2.0f * (ts + gap)}, c.ink, c.link);
+        x += cw + 16.0f * s;
+      }
+    }
   }
   ImGui::End();
   ImGui::PopStyleVar(2);
