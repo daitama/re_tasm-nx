@@ -59,8 +59,7 @@ Title update 2 is built in.
 
 ## Installation
 
-Download `re_tasm-nx.nro` from the [releases page](https://github.com/daitama/re_tasm-nx/releases), put it on the SD card
-with one of the two methods, then add your game's files.
+Put the port on the SD card with one of the two methods, then add your game's files.
 
 ### Web installer (recommended)
 
@@ -68,13 +67,15 @@ The [web installer](https://daitama.github.io/re_tasm-nx-installer/) compiles mo
 of time, so the game stutters much less the first time you visit each area. It runs in your browser and uploads nothing.
 
 1. Open the [web installer](https://daitama.github.io/re_tasm-nx-installer/) in Chrome or Edge on a PC.
-2. Choose the NRO you downloaded and press **Create re_tasm-nx.zip**. It takes about 15 minutes, longer on a slower PC;
-   leave the tab open.
+2. Press **Create re_tasm-nx.zip**. The page gets the NRO by itself, and takes about 15 minutes, longer on a slower PC;
+   leave the tab open. (If it asks for the NRO, choose the one from the
+   [releases page](https://github.com/daitama/re_tasm-nx/releases).)
 3. Copy the zip's `switch/` folder to the root of the SD card. The NRO is in it.
 
 ### Manual
 
-1. Copy the NRO to `sdmc:/switch/re_tasm-nx/`.
+1. Download `re_tasm-nx.nro` from the [releases page](https://github.com/daitama/re_tasm-nx/releases).
+2. Copy it to `sdmc:/switch/re_tasm-nx/`.
 
 Everything works the same, but the first visit to each area can stutter while the console compiles new shaders. It keeps
 them, so this fades as you play.
