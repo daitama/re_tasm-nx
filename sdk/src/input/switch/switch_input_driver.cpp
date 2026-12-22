@@ -213,6 +213,7 @@ REXCVAR_DEFINE_STRING(input_play, "", "Input",
 void (*rex_switch_capture_combo)() = nullptr;
 
 REXCVAR_DECLARE(bool, input_rumble_shaped);  // input_system.cpp (port 543)
+REXCVAR_DECLARE(bool, input_single_player);  // input_system.cpp (port 552)
 
 namespace rex::ui {
 // rex/ui/overlay/debug_overlay.h (not included here because it pulls in ImGui).
@@ -1814,6 +1815,9 @@ void SwitchInputDriver::OnDevicesAssigned(const std::vector<DeviceInfo>& devices
     const DeviceInfo* assigned = nullptr;
     for (const DeviceInfo& device : devices)
       if (device.id == slot->id) ordinal = device.ordinal, assigned = &device;
+    // tasm-nx (2026-12-22): with input_single_player every controller is player 1, so it uses player 1's button map
+    // (the only one the menu edits), whatever number the Switch gives it.
+    if (REXCVAR_GET(input_single_player)) ordinal = 0;
     slot->ordinal = ordinal;
     // banjo-nx (2026-10-21): which controller is which player, in the log (two-player checks).
     if (assigned) {

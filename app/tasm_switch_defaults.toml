@@ -214,6 +214,11 @@ renut_record_heap_mb = 16
 renut_msaa_smaa_per_mode = false
 input_right_stick_throttle = false
 
+# tasm-nx (2026-12-22, the user: handheld with the Joy-Cons attached and another controller in use: the game showed its
+# profile message and took no buttons): a single-player game, so every controller is player 1. The handheld and No1 are
+# both the Switch's player 1; the handheld won, and the other controller was player 2, who has no profile.
+input_single_player = true
+
 # tasm-nx (2026-12-15, console test 24): the base's census (tools/acted_census.py) found these two never acting in
 # TASM (renut_edram_stencil: 0 depth-only stencil draws; sasrt_gpu_skip_cull_both: 0 cull-both pipelines) while they
 # cost the render thread at every draw (pgr4-nx: ~1.4 % and ~0.4 %).

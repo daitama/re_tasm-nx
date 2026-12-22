@@ -796,13 +796,17 @@ X_RESULT InputSystem::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration
   if (!REXCVAR_GET(input_rumble)) {
     vibration = &no_rumble;
   }
+  // tasm-nx (2026-12-22): with input_single_player the pads on this user may be a controller in the player's hands and
+  // the Joy-Cons on the console beside it: only the one last used rumbles, the others get zero.
+  const DeviceId in_use = REXCVAR_GET(input_single_player) ? active_devices_.Active(user_index) : DeviceId::kInvalid;
   for (DeviceId id : ids) {
     auto* driver = DriverForDevice(id);
     const DeviceInfo* info = DeviceInfoFor(id);
     if (!driver || !info) {
       continue;
     }
-    X_RESULT result = driver->SetDeviceVibration(id, vibration);
+    const bool idle = in_use != DeviceId::kInvalid && id != in_use && !info->synthetic;
+    X_RESULT result = driver->SetDeviceVibration(id, idle ? &no_rumble : vibration);
     if (info->synthetic) {
       any_synthetic = true;
       continue;
