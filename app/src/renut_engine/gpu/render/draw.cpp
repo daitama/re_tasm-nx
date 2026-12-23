@@ -4251,6 +4251,7 @@ uint32_t ShaderProfileLabel(const Targets &t, const ShaderRecord *ps, const Pipe
 // banjo-nx (2026-10-28, GPU block): 'depth_writes': the draw it binds for writes depth or stencil (a clear's binds do).
 // dmc_devil-nx (dmc_renut_color_handover_readonly): 'color_write_mask', the draw's colour mask (0xFFFF: a clear's and
 // every other caller's, as before).
+uint64_t g_target_bind_serial = 0;  // HostSurface::bound_serial's source (tasm-nx 2026-12-23: also ClearTargets')
 bool BindTargets(const Targets &t, bool depth_writes = true, u32 color_write_mask = 0xFFFFu) {
   ::renut::gpu::census::Scope census_scope(::renut::gpu::census::kBindTargets);  // blur-nx (2026-11-17)
   // ssasr-nx (2026-12-01, ssasr_ui_depth_partial): a bind other than a draw's whose rect is filled.
@@ -4333,10 +4334,9 @@ bool BindTargets(const Targets &t, bool depth_writes = true, u32 color_write_mas
     return false;
   // halo3-nx (2026-11-03): which of the formats over an EDRAM view was bound last (SyncColorViewLocked).
   if (g_bound.framebuffer != framebuffer) {
-    static uint64_t serial = 0;
-    ++serial;
+    ++g_target_bind_serial;
     for (uint32_t i = 0; i < t.color_count; ++i)
-      t.colors[i]->bound_serial = serial;
+      t.colors[i]->bound_serial = g_target_bind_serial;
   }
   if (banjo::renut_gpu::ResolveTraceOn() && g_bound.framebuffer != framebuffer) {
     RGPU_INFO("[trace] targets: {} draws before; now {} colour {:08X} {:08X} ({}x{} fmt {} samples {}), depth {:08X} "
@@ -17753,6 +17753,19 @@ bool LazyResolveMipsOn() {
 // banjo-nx (2026-10-28, banjo_renut_clear_repeat; from sa2-nx's sa2_renut_clear_repeat, credit sa2-nx): ClearTargets.
 // A/B 67's off half sends every clear (what the targets hold is still followed).
 uint64_t g_clear_repeats = 0, g_clears_whole = 0;  // the 10 s line's
+uint64_t g_clear_alias_repeats = 0, g_clears_alias = 0;  // tasm-nx (2026-12-23): of the EDRAM's other views
+// tasm-nx (2026-12-23): banjo_renut_clear_repeat for the other host targets of the cleared EDRAM. This game's four
+// 1120x632 colour targets share their tiles and are all cleared after nearly every resolve: in a captured city frame 40 of
+// 58 colour clears went to a target cleared the same way before with nothing drawn into it since.
+REXCVAR_DEFINE_BOOL(tasm_renut_clear_alias_repeat, true, "Tasm/Renut",
+                    "A whole clear reaching the other host targets over the same EDRAM is not sent to one that holds "
+                    "exactly that clear already (as banjo_renut_clear_repeat for the target itself; needs it). The same "
+                    "pixels. In-run A/B 260. Read at start")
+    .lifecycle(::rex::cvar::Lifecycle::kInitOnly);
+bool ClearAliasRepeatOn() {
+  static const bool on = REXCVAR_GET(tasm_renut_clear_alias_repeat);
+  return on && banjo::renut_gpu::g_ab_off_plain != 260;
+}
 // asura-nx (v1.0.0): ClearTargets binds only the attachments it clears (asura_renut_clear_binds_cleared_only).
 REXCVAR_DEFINE_BOOL(asura_renut_clear_binds_cleared_only, false, "Banjo/Renut",
                     "From asura-nx: a clear binds only the targets it clears (a depth-only clear no colour target, a "
@@ -20905,6 +20918,22 @@ std::string FastDrawReport() {
   if (g_clears_whole)  // banjo-nx (2026-10-28, banjo_renut_clear_repeat)
     out += fmt::format(" whole clears {}, of a target holding that clear already (not sent) {},",
                        std::exchange(g_clears_whole, 0), std::exchange(g_clear_repeats, 0));
+  if (g_clears_alias)  // tasm-nx (2026-12-23, tasm_renut_clear_alias_repeat)
+    out += fmt::format(" clears of the EDRAM's other targets {}, not sent {},", std::exchange(g_clears_alias, 0),
+                       std::exchange(g_clear_alias_repeats, 0));
+#if defined(PLUME_DEKO3D)
+  if (plume::g_deko3dOptions.zcullScene) {  // tasm-nx (2026-12-23, tasm_deko3d_zcull_scene)
+    static uint64_t last[6] = {};
+    uint64_t d[6];
+    for (int i = 0; i < 6; ++i) {
+      const uint64_t now = plume::GetDeko3DStats().zcullScene[i].load(std::memory_order_relaxed);
+      d[i] = now - std::exchange(last[i], now);
+    }
+    out += fmt::format(" Zcull: draws with it {}, without {} (shadow maps or the A/B's off half {}, a shader's own depth {}, "
+                       "a depth bias {}), switched {}, dropped {},",
+                       d[0], d[1] + d[2] + d[3], d[1], d[2], d[3], d[4], d[5]);
+  }
+#endif
   if (g_lazy_mips_deferred || g_lazy_mips_made)  // banjo-nx (2026-10-28, banjo_renut_lazy_resolve_mips)
     out += fmt::format(" resolve host levels: {} left for their first read, {} made at it (the rest never read),",
                        std::exchange(g_lazy_mips_deferred, 0), std::exchange(g_lazy_mips_made, 0));
@@ -27039,6 +27068,9 @@ void ClearTargets(const Targets &t, u32 flags, const plume::RenderRect &rect, co
     d->clear_writes = d->writes;
   }
   const bool aliases_32bpp = AsuraClearAliases32bppOn();  // asura-nx
+  // tasm-nx (2026-12-23, tasm_renut_clear_alias_repeat): not with asura's form, whose alias may get another colour.
+  const bool alias_repeat_on = repeat_on && !aliases_32bpp && ClearAliasRepeatOn();
+  bool alias_kept = false;
   for (const auto &[alias, src_c] : aliases) {
     Targets a;
     a.colors[a.color_count++] = alias;
@@ -27049,15 +27081,36 @@ void ClearTargets(const Targets &t, u32 flags, const plume::RenderRect &rect, co
         std::min(rect.left, int32_t(alias->width)), std::min(rect.top, int32_t(alias->height)),
         std::min(rect.right, int32_t(alias->width)), std::min(rect.bottom, int32_t(alias->height)));
     const uint64_t prev_bound_serial = alias->bound_serial;
-    if (alias_rect.right <= alias_rect.left || alias_rect.bottom <= alias_rect.top || !BindTargets(a))
+    if (alias_rect.right <= alias_rect.left || alias_rect.bottom <= alias_rect.top)
       continue;
+    // tasm-nx (2026-12-23): the same test as 'repeat' above; one with a resolve handed over is bound (and drawn out).
+    const bool alias_whole = whole(alias);
+    const bool alias_repeat = alias_repeat_on && alias_whole && !alias->handed && alias->clear_known &&
+                              alias->clear_generation == alias->generation && alias->clear_writes == alias->writes &&
+                              std::memcmp(alias->clear_color, color, sizeof(alias->clear_color)) == 0;
+    if (alias_repeat) {
+      alias->bound_serial = ++g_target_bind_serial;  // the order the bind would have left (SyncColorViewLocked)
+      alias_kept = true;
+      ++g_clear_alias_repeats;
+    } else if (!BindTargets(a)) {
+      continue;
+    }
+    ++g_clears_alias;
     if (aliases_32bpp)
       alias->bound_serial = prev_bound_serial;  // asura-nx: a clear's bind is no draw (halo3-nx's latest view)
     const plume::RenderRect alias_host = ScaleRect(alias_rect, a.scale);
     ++alias->writes;  // banjo-nx (banjo_renut_resolve_skip)
     NoteSiblingClear(*alias, alias_host);  // vivapinata-nx (2026-11-11, vivapinata_resolve_from_sibling)
-    alias->clear_known = false;  // banjo-nx (banjo_renut_clear_repeat): not followed through aliases
-    if (!aliases_32bpp) {
+    // banjo-nx (banjo_renut_clear_repeat); tasm-nx (2026-12-23): followed through aliases with the key only
+    alias->clear_known = alias_repeat_on && alias_whole;
+    if (alias->clear_known) {
+      alias->clear_generation = alias->generation;
+      alias->clear_writes = alias->writes;
+      std::memcpy(alias->clear_color, color, sizeof(alias->clear_color));
+    }
+    if (alias_repeat) {
+      // nothing sent
+    } else if (!aliases_32bpp) {
       cmd->clearColor(0, clear_color, &alias_host, 1);
     } else {
       // asura-nx: between the 32bpp layouts the alias gets the clear's bits as its own layout reads them.
@@ -27090,6 +27143,10 @@ void ClearTargets(const Targets &t, u32 flags, const plume::RenderRect &rect, co
     if (EdramCarryOn()) [[unlikely]]
       alias->carry_cleared_frame = TextureFrameLocked();  // port 179: cleared through another view: nothing carried in
   }
+  // tasm-nx (2026-12-23): an alias not bound would leave the framebuffer before it taken as bound, and its next bind no new
+  // place in the order.
+  if (alias_kept)
+    g_bound.framebuffer = nullptr;
   if (!aliases_32bpp)
     return;
   bool any_depth_alias = false;

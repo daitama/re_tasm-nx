@@ -69,6 +69,10 @@ namespace plume {
         std::atomic<uint64_t> compileWaits{0}, compileWaitNs{0}, compileBackgroundWaits{0}, backgroundRestNs{0};
         std::atomic<uint64_t> fastCompiles{0};  // port 56: the drawWaits compiles made with fastFirstCompile
         std::atomic<uint64_t> discardClears{0};  // port 558: targets cleared by discardTexture (discardClears)
+        // tasm-nx (2026-12-23, Deko3DOptions::zcullScene): draws on a depth target by what Zcull did ([0] on, [1] off for
+        // the target, [2] off for a shader that writes depth, [3] off for a depth bias), [4] the register's changes, [5]
+        // the invalidates before Zcull comes on for a target written without it.
+        std::atomic<uint64_t> zcullScene[6] = {};
         std::atomic<uint64_t> compileBoosts{0}, compileBoostNs{0};
         std::atomic<uint64_t> imageBytes{0}, bufferBytes{0}, codeBytes{0}, commandBytes{0};
         std::atomic<uint64_t> descriptorWrites{0}, pipelineBinds{0}, stateBinds{0}, draws{0};
@@ -194,6 +198,9 @@ namespace plume {
         // writes depth or stencil, a clear, a copy, upload, blit or resolve into it), cleared by dkCmdBufResolveDepthValues
         // on it; kept in the order the lists are recorded (the order the GPU runs them).
         mutable bool depthUnresolved = true;
+        // tasm-nx (2026-12-23, Deko3DOptions::zcullScene): written (depth or stencil) while Zcull was off: the Zcull data
+        // may not describe it, dropped before the next work with Zcull on. In the order the lists are recorded.
+        mutable bool zcullStale = true;
         // ssasr-nx (2026-11-28, Deko3DRowAlias; ssasr_handover_pingpong): a texture over this one's first rows, owned here
         // (gone with this texture's memory), and in an alias the texture it is over: sampling an alias marks that one too
         // (markSampled), so a write to it waits for the alias's reads.
@@ -321,6 +328,8 @@ namespace plume {
         // sasrt-nx (2026-11-08, Deko3DOptions::vsInputMask): a vertex variant's generic attributes its program reads
         // (bit a: location a), from its shader program header's input map; all ones when not known.
         uint32_t vsInputs = ~0u;
+        // tasm-nx (2026-12-23, Deko3DOptions::zcullScene): a fragment variant that writes its own depth.
+        bool writesDepth = false;
     };
 
     struct Deko3DPipelineLayout : RenderPipelineLayout {
@@ -413,6 +422,7 @@ namespace plume {
         bool noUserClip = false;
         bool dynamicStencilReference = false;
         bool dynamicDepthBias = false;
+        bool staticDepthBias = false;  // tasm-nx (2026-12-23, Deko3DOptions::zcullScene): a bias of its own, not dynamic
         std::atomic<bool> provisional{false};  // (see pending, below; counted in g_deko3dProvisionalPipelines)
         Deko3DGraphicsPipeline();   // banjo-nx (2026-11-01): counted (Deko3DPipelineCount)
         ~Deko3DGraphicsPipeline();  // banjo-nx (2026-10-28): a provisional pipeline that goes leaves the count
@@ -487,6 +497,7 @@ namespace plume {
         DkImageView depth{};
         bool hasDepth = false;
         bool depthCompressed = false;  // sasrt-nx (2026-10-21): the depth target has hardware compression
+        bool zcullScene = false;  // tasm-nx (2026-12-23, Deko3DOptions::zcullScene): not a square (shadow map) target
         const Deko3DTexture *depthTexture = nullptr;  // renut-ultimate (2026-11-08): its texture (depthResolveLazy)
         const Deko3DTexture *colorTextures[8] = {};  // sasrt-nx (2026-11-08, Deko3DOptions::trackedReadWait)
         uint64_t serial = 0;  // sasrt-nx (2026-11-08, Deko3DOptions::sameTargetsKept): unique to this object
@@ -734,6 +745,13 @@ namespace plume {
             copyRunFenced = false;
         }
         void beforeBufferCopy();  // plume_deko3d_commands.cpp
+        // tasm-nx (2026-12-23, Deko3DOptions::zcullScene): the 3D engine's Zcull enable for the clear (draw false) or draw
+        // about to be recorded, written when it differs from this list's last (zcullSet; -1: unknown).
+        int zcullSet = -1;
+        bool zcullBias = true;     // the dynamic depth bias in effect is not zero (true: not set in this list yet)
+        bool zcullPsDepth = false;  // the bound fragment variant writes depth
+        uint64_t statZcull[6] = {};
+        void applyZcull(bool draw);
         void invalidateZcullAfterCopy(const Deko3DTexture *dst);
         // sasrt-nx (2026-11-08, Deko3DOptions::preciseDepthResolve): the draw about to be recorded may write the bound
         // compressed depth target: it is dirty (decompressed before it is read or leaves the bind point).
@@ -1049,7 +1067,7 @@ namespace plume {
         void finishAsync(CompileJob *job);
         // banjo-nx (2026-10-21): Deko3DRefreshPipeline's work; true while a stage still waits.
         bool refreshPipeline(Deko3DGraphicsPipeline *p, bool &changed);
-        bool loadCode(const std::vector<uint8_t> &dksh, DkShader &shader, const char *what, uint32_t *vsInputs = nullptr);
+        bool loadCode(const std::vector<uint8_t> &dksh, DkShader &shader, const char *what, uint32_t *vsInputs = nullptr, bool *writesDepth = nullptr);
         void compileWorker();
         void applyCompilePriority();
     };
@@ -1438,6 +1456,12 @@ namespace plume {
         bool swapchainLoadStore = false;
         bool depthCompression = false;
         bool zcull = false;
+        // tasm-nx (2026-12-23, tasm_deko3d_zcull_scene; with zcull, the queue's context): Zcull enabled per draw and clear,
+        // not for all: 0 always (as the queue starts), 1 on only for a depth target that is not square (shadow maps are)
+        // and draws with neither a depth bias nor a shader that writes depth; 2 as 1 without stencil culling.
+        // zcullSceneOff: off for everything (the in-run A/B's off half; the same command words otherwise).
+        uint32_t zcullScene = 0;
+        bool zcullSceneOff = false;
         // sasrt-nx (2026-11-11, port 82; its GPU list's row 2; UNTESTED), sasrt_gpu_precise_stencil_write: a pipeline's
         // "may write the depth target" (writesDepthStencil, the mark a read decompresses after) leaves out the stencil
         // outcomes that cannot happen (fail when it compares always, depth-fail when the depth test cannot fail) and a

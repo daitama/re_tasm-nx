@@ -807,6 +807,13 @@ REXCVAR_DEFINE_BOOL(banjo_deko3d_barrier_lean, true, "Banjo/Enhancements",
 REXCVAR_DEFINE_BOOL(banjo_deko3d_zcull, true, "Banjo/Enhancements",
                     "deko3d renderer (2026-10-18): hierarchical depth culling (Zcull) on the queue: tiles a draw cannot "
                     "pass the depth test in are skipped before shading. Same pixels");
+REXCVAR_DEFINE_INT32(tasm_deko3d_zcull_scene, 0, "Tasm/Enhancements",
+                     "deko3d renderer (tasm-nx, 2026-12-23): Zcull for the scene's depth target only, off for the shadow "
+                     "maps (square depth targets), for draws with a depth bias and for shaders that write depth: with "
+                     "banjo_deko3d_zcull (Zcull for everything) this game's building shadows flickered on the console. 0: "
+                     "banjo_deko3d_zcull decides; 1: on; 2: on without its stencil test. In-run A/B 261. Read at start")
+    .range(0, 2)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_deko3d_msaa_positions, true, "Banjo/Enhancements",
                     "deko3d renderer (2026-10-30, from sasrt-nx): a multisampled target's pipelines get the "
                     "standard sample positions for their sample count (dkMultisampleStateSetLocations, as nouveau). "
@@ -1487,6 +1494,8 @@ const char *AbName(int target) {
   case 251: return "the mesh objects in sets of two entries (renut_mesh_objects_2way)";
   case 252: return "the bound fetches' stream sources from their slot's last source (renut_stream_source_memo)";
   case 253: return "an eager kick's list ended and submitted by the command stage, no drain (banjo_deko3d_stage_kick_submit)";
+  case 260: return "clears of the EDRAM's other targets not sent to one holding that clear already (tasm_renut_clear_alias_repeat)";
+  case 261: return "Zcull for the scene's depth target (tasm_deko3d_zcull_scene; off half: Zcull off for every draw)";
   case 254: return "SMAA's blend-pass framebuffers kept for four target surfaces (renut_smaa_target_framebuffers)";
   // Ports 639-656 (pgr4-nx's second render-thread round, 2026-12-09): its own numbers, 478-547, free in the base and
   // kept (the keys renamed pgr4_* -> renut_*).
@@ -2329,7 +2338,10 @@ bool RecordWorkerAbOn() {
 
 
 bool Deko3DDepthCompressionOn() { return REXCVAR_GET(banjo_deko3d_depth_compression); }
-bool Deko3DZcullOn() { return REXCVAR_GET(banjo_deko3d_zcull); }
+bool Deko3DZcullOn() { return REXCVAR_GET(banjo_deko3d_zcull) || Deko3DZcullScene() != 0; }
+uint32_t Deko3DZcullScene() {  // tasm-nx (2026-12-23)
+  return uint32_t(std::clamp<int32_t>(REXCVAR_GET(tasm_deko3d_zcull_scene), 0, 2));
+}
 bool Deko3DMsaaPositionsOn() { return REXCVAR_GET(banjo_deko3d_msaa_positions); }  // 2026-10-30, from sasrt-nx
 bool Deko3DA2cDitherOn() { return REXCVAR_GET(banjo_deko3d_a2c_dither); }
 bool Deko3DStripRestartOn() { return REXCVAR_GET(banjo_deko3d_strip_restart); }

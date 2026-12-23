@@ -3178,7 +3178,8 @@ namespace plume {
         if (job->ok) {
             if (g_cacheStore)
                 g_cacheStore(key, job->ownDksh);
-            fresh->valid = loadCode(job->ownDksh, fresh->shader, job->request.name.c_str(), &fresh->vsInputs);
+            fresh->valid = loadCode(job->ownDksh, fresh->shader, job->request.name.c_str(), &fresh->vsInputs,
+                                    &fresh->writesDepth);
         }
         else {
             g_deko3dStats.shaderCompileFailures++;
@@ -3345,9 +3346,29 @@ namespace plume {
     // Shader code: 16 MB blocks, bump allocated (deko3d maps every code block into its one code segment).
     static constexpr uint32_t CodeBlockSize = 16u << 20;
 
-    bool Deko3DDevice::loadCode(const std::vector<uint8_t> &dksh, DkShader &shader, const char *what, uint32_t *vsInputs) {
+    bool Deko3DDevice::loadCode(const std::vector<uint8_t> &dksh, DkShader &shader, const char *what, uint32_t *vsInputs, bool *writesDepth) {
         if (dksh.size() < 64)
             return false;
+        // tasm-nx (2026-12-23, Deko3DOptions::zcullScene): a fragment program's header (SPH type 2, shader type 5) names in
+        // word 19 what it outputs besides colour: bit 0 the sample mask, bit 1 the depth.
+        if (writesDepth) {
+            *writesDepth = false;
+            uint32_t controlSz = 0, programsOff = 0, entry = 0;
+            memcpy(&controlSz, dksh.data() + 8, 4);
+            memcpy(&programsOff, dksh.data() + 16, 4);
+            if (uint64_t(programsOff) + 8 <= dksh.size()) {
+                memcpy(&entry, dksh.data() + programsOff + 4, 4);
+                const uint64_t sph = uint64_t(controlSz) + entry;
+                uint32_t w[20];
+                if (sph + sizeof(w) <= dksh.size()) {
+                    memcpy(w, dksh.data() + sph, sizeof(w));
+                    *writesDepth = (w[0] & 0x1F) == 2 && ((w[0] >> 10) & 0xF) == 5 && (w[19] & 2u);
+                    static std::atomic<uint32_t> logged{0};
+                    if (*writesDepth && g_deko3dOptions.zcullScene && logged.fetch_add(1) < 16)
+                        logf("fragment shader %s writes its own depth: Zcull off for its draws (tasm_deko3d_zcull_scene)", what);
+                }
+            }
+        }
         // sasrt-nx (2026-11-08, Deko3DOptions::vsInputMask): a vertex program's input map. The DKSH header has control_sz
         // at byte 8 and programs_off at 16; the program header its type (0 vertex) and entrypoint; the program starts with
         // its shader program header (SPH type 1, shader type 1 for a vertex shader), whose words 6-9 map the 32 generic
@@ -3698,7 +3719,7 @@ namespace plume {
             }
             auto fresh = std::make_unique<Deko3DShaderVariant>();
             if (have)
-                fresh->valid = loadCode(dksh, fresh->shader, shader->name.c_str(), &fresh->vsInputs);
+                fresh->valid = loadCode(dksh, fresh->shader, shader->name.c_str(), &fresh->vsInputs, &fresh->writesDepth);
             std::lock_guard<std::mutex> lock(variantMutex);
             auto &slot = variants[key];
             if (!slot)
@@ -3943,6 +3964,7 @@ namespace plume {
         p->dynamicDepthBias = desc.dynamicDepthBiasEnabled;
         if (desc.dynamicDepthBiasEnabled || desc.depthBias != 0 || desc.slopeScaledDepthBias != 0.0f)
             p->rasterizer.depthBiasEnableMask = DkPolygonFlag_All;
+        p->staticDepthBias = !desc.dynamicDepthBiasEnabled && (desc.depthBias != 0 || desc.slopeScaledDepthBias != 0.0f);
 
         dkMultisampleStateDefaults(&p->multisample);
         p->multisample.mode = toDkMsMode(desc.multisampling.sampleCount);
@@ -4201,6 +4223,7 @@ namespace plume {
             fb->hasDepth = true;
             fb->depthCompressed = t->compressed;  // sasrt-nx (2026-10-21)
             fb->depthTexture = t;  // renut-ultimate (2026-11-08, depthResolveLazy)
+            fb->zcullScene = t->desc.width != t->desc.height;  // tasm-nx (2026-12-23, Deko3DOptions::zcullScene)
             if (fb->colorCount == 0) {
                 fb->width = t->desc.width;
                 fb->height = t->desc.height;

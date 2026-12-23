@@ -729,6 +729,8 @@ void ApplyPlume() {
         banjo::renut_gpu::g_ab_off.load(std::memory_order_relaxed) != 173;  // banjo-nx (2026-11-21)
   }
   plume::g_deko3dCounts = banjo::renut_gpu::Latch().counts;  // banjo-nx (2026-11-20): plume's stats bumps
+  // tasm-nx (2026-12-23, A/B 261)
+  plume::g_deko3dOptions.zcullSceneOff = banjo::renut_gpu::g_ab_off.load(std::memory_order_relaxed) == 261;
   plume::g_deko3dOptions.preciseDepthResolve = On(kPreciseDepth);
   plume::g_deko3dOptions.decompressMerge = On(kDecompressMerge);
   plume::g_deko3dOptions.readbackMerge = On(kReadbackMerge);

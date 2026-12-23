@@ -1153,6 +1153,7 @@ void InstallShaderCache() {
   options.swapchainLoadStore = SsasrPresentComputeOn();           // ssasr-nx (2026-12-01): present_lut_cs's target
   options.depthCompression = Deko3DDepthCompressionOn();
   options.zcull = Deko3DZcullOn();
+  options.zcullScene = Deko3DZcullScene();  // tasm-nx (2026-12-23)
   options.msaaPositions = Deko3DMsaaPositionsOn();  // 2026-10-30, from sasrt-nx
   options.alphaToCoverageDither = Deko3DA2cDitherOn();
   options.stripRestart = Deko3DStripRestartOn();

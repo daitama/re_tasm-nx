@@ -628,6 +628,7 @@ extern std::atomic<uint64_t> g_depth_float_sampled;
 // banjo_deko3d_depth_compression / banjo_deko3d_zcull (2026-10-18): read before the deko3d device is made.
 bool Deko3DDepthCompressionOn();
 bool Deko3DZcullOn();
+uint32_t Deko3DZcullScene();  // tasm-nx (2026-12-23, tasm_deko3d_zcull_scene)
 // 2026-10-30, from sasrt-nx: banjo_deko3d_msaa_positions, _a2c_dither, _strip_restart (plume Deko3DOptions).
 bool Deko3DMsaaPositionsOn();
 bool Deko3DA2cDitherOn();

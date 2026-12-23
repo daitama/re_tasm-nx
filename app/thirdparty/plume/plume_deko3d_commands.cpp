@@ -232,6 +232,9 @@ namespace plume {
         copyRunFenced = false;  // port 161
         sampleMaskSet = 0xFFFFFFFFu;  // port 166
         srgbSet = 0xFFu;  // dmc_devil-nx (Deko3DOptions::srgbRegisterKept): unknown in a new list
+        zcullSet = -1;  // tasm-nx (2026-12-23, Deko3DOptions::zcullScene)
+        zcullBias = true;
+        zcullPsDepth = false;
         memoryUsed = 0;
         // banjo-nx (2026-11-21, cachedCommands): this list's kind of command memory, for all its blocks.
         memoryCachedUsed = 0;
@@ -375,6 +378,11 @@ namespace plume {
         statDraws = statWindowDraws = 0;
         statStripRestarts = 0;
         statTexRuns = statTexSkips = 0;
+        for (int i = 0; i < 6; i++) {  // tasm-nx (2026-12-23, Deko3DOptions::zcullScene)
+            if (statZcull[i])
+                st.zcullScene[i].store(st.zcullScene[i].load(std::memory_order_relaxed) + statZcull[i], std::memory_order_relaxed);
+            statZcull[i] = 0;
+        }
     }
 
     void Deko3DCommandList::flushDescriptorInvalidate() {
@@ -1035,6 +1043,26 @@ namespace plume {
         boundUserClip = want;
     }
 
+    // tasm-nx (2026-12-23, Deko3DOptions::zcullScene): each called where its deko3d function was, never inlined there: the
+    // hot callers keep the shape (branches and calls) their PGO profile was taken with; with one call more GCC drops it
+    // without a word (tools/pgo_profile_check.py).
+    [[gnu::noinline]] static void drawNoted(Deko3DCommandList *c, DkPrimitive prim, uint32_t vertexCount, uint32_t instanceCount,
+                                            uint32_t startVertex, uint32_t startInstance) {
+        c->applyZcull(true);
+        dkCmdBufDraw(c->cmd, prim, vertexCount, instanceCount, startVertex, startInstance);
+    }
+    [[gnu::noinline]] static void drawIndexedNoted(Deko3DCommandList *c, DkPrimitive prim, uint32_t indexCount, uint32_t instanceCount,
+                                                   uint32_t startIndex, int32_t baseVertex, uint32_t startInstance) {
+        c->applyZcull(true);
+        dkCmdBufDrawIndexed(c->cmd, prim, indexCount, instanceCount, startIndex, baseVertex, startInstance);
+    }
+    // The fragment stage's variant (its DkShader's address, bindVertexInput) with it.
+    [[gnu::noinline]] static void bindShadersNoted(Deko3DCommandList *c, uint32_t mask, DkShader const *const shaders[], uint32_t count,
+                                                   const DkShader *fragment) {
+        c->zcullPsDepth = fragment && reinterpret_cast<const Deko3DShaderVariant *>(fragment)->writesDepth;
+        dkCmdBufBindShaders(c->cmd, mask, shaders, count);
+    }
+
     void Deko3DCommandList::drawInstanced(uint32_t vertexCount, uint32_t instanceCount, uint32_t startVertex, uint32_t startInstance) {
         if (!graphicsPipeline || !graphicsPipeline->valid)
             return;
@@ -1057,7 +1085,7 @@ namespace plume {
         // sasrt-nx (2026-11-08, sasrt_gpu_export_list_topology): Deko3DSetNextPrimitive's, once
         const DkPrimitive drawPrim = nextPrimitive ? DkPrimitive(nextPrimitive - 1) : graphicsPipeline->primitive;
         nextPrimitive = 0;
-        dkCmdBufDraw(cmd, drawPrim, vertexCount, instanceCount, startVertex, startInstance);
+        drawNoted(this, drawPrim, vertexCount, instanceCount, startVertex, startInstance);
         if (discard) {
             const uint32_t on = (4u << 29) | (1u << 16) | (0u << 13) | 0x0DFu;
             dkCmdBufReplayCmds(cmd, &on, 1);
@@ -1097,7 +1125,7 @@ namespace plume {
             dkCmdBufReplayCmds(cmd, &off, 1);
         }
         workSinceFragmentWait = true;  // sasrt-nx (2026-11-08, leanBarrierSkip)
-        dkCmdBufDrawIndexed(cmd, prim, indexCount, instanceCount, startIndex, baseVertex, startInstance);
+        drawIndexedNoted(this, prim, indexCount, instanceCount, startIndex, baseVertex, startInstance);
         if (discard) {
             const uint32_t on = (4u << 29) | (1u << 16) | (0u << 13) | 0x0DFu;
             dkCmdBufReplayCmds(cmd, &on, 1);
@@ -1151,7 +1179,7 @@ namespace plume {
         const DkShader *const want[3] = {p->stageShaders[0], p->stageShaders[1], p->stageShaders[2]};
         if (want[0] != boundShaders[0] || want[1] != boundShaders[1] || want[2] != boundShaders[2]) {
             if (boundShaders[0] == kDeko3DShadersUnknown) {
-                dkCmdBufBindShaders(cmd, DkStageFlag_GraphicsMask, p->shaders, p->shaderCount);
+                bindShadersNoted(this, DkStageFlag_GraphicsMask, p->shaders, p->shaderCount, want[2]);
             } else {
                 static constexpr uint32_t kStageFlags[3] = {DkStageFlag_Vertex, DkStageFlag_Geometry, DkStageFlag_Fragment};
                 const DkShader *list[3];
@@ -1163,7 +1191,7 @@ namespace plume {
                             list[count++] = want[st];
                     }
                 }
-                dkCmdBufBindShaders(cmd, mask, list, count);
+                bindShadersNoted(this, mask, list, count, want[2]);
             }
             boundShaders[0] = want[0];
             boundShaders[1] = want[1];
@@ -1709,6 +1737,7 @@ namespace plume {
 
     void Deko3DCommandList::setDepthBias(float depthBias, float depthBiasClamp, float slopeScaledDepthBias) {
         dkCmdBufSetDepthBias(cmd, depthBias, depthBiasClamp, slopeScaledDepthBias);
+        zcullBias = depthBias != 0.0f || slopeScaledDepthBias != 0.0f;  // tasm-nx (2026-12-23, Deko3DOptions::zcullScene)
         boundGroups[7] = 0;  // banjo-nx (2026-10-19): unknown for the next pipeline that sets a bias
         boundStateHash = 0;  // port 458 (the cache-key audit): or setPipeline's equal stateHash skips the groups
     }
@@ -1767,6 +1796,7 @@ namespace plume {
                 bumpStat(GetDeko3DStats().diagClears);  // sasrt-nx (2026-11-08): the census
             if (g_deko3dTrace)
                 Deko3DTraceToken("Cd");
+            applyZcull(false);  // tasm-nx (2026-12-23)
             dkCmdBufClearDepthStencil(cmd, clearDepth, depthValue, clearStencil ? 0xFF : 0, uint8_t(stencilValue));
         }
         else {
@@ -1780,6 +1810,7 @@ namespace plume {
                     bumpStat(GetDeko3DStats().diagClears);  // sasrt-nx (2026-11-08): the census
                 if (g_deko3dTrace)
                     Deko3DTraceToken("Cd");
+                applyZcull(false);  // tasm-nx (2026-12-23)
                 dkCmdBufClearDepthStencil(cmd, clearDepth, depthValue, clearStencil ? 0xFF : 0, uint8_t(stencilValue));
             }
         }
@@ -1991,6 +2022,43 @@ namespace plume {
             workSinceFragmentWait = true;  // sasrt-nx (2026-11-08, leanBarrierSkip)
             dkCmdBufCopyImage(cmd, &sv, &srect, &dv, &drect, 0);
             invalidateZcullAfterCopy(dt);
+        }
+    }
+
+    // tasm-nx (2026-12-23, Deko3DOptions::zcullScene; the console's 2026-12-01 run with Zcull on for everything: building
+    // shadows flickered, the only fault seen). SET_ZCULL (3D method 0x65A, an immediate word): bit 0 the culling, bit 4 its
+    // stencil test; dkQueueCreate writes 0x11 on a queue with a Zcull context. The culling tests a primitive's own depth, so
+    // it is off where the depth compared is another one (a bias, a depth the fragment shader writes) and for the shadow maps.
+    // What is written with it off leaves the data stale: dropped before the culling is on again.
+    void Deko3DCommandList::applyZcull(bool draw) {
+        const Deko3DOptions &o = Deko3DGetOptions();
+        if (!o.zcullScene || !framebuffer || !framebuffer->hasDepth || !framebuffer->depthTexture)
+            return;
+        const Deko3DTexture *t = framebuffer->depthTexture;
+        uint32_t why = framebuffer->zcullScene && !o.zcullSceneOff ? 0u : 1u;
+        if (draw && why == 0) {
+            if (zcullPsDepth)
+                why = 2;
+            else if (graphicsPipeline->dynamicDepthBias ? zcullBias : graphicsPipeline->staticDepthBias)
+                why = 3;
+        }
+        if (draw)
+            ++statZcull[why];
+        const int want = why == 0 ? (o.zcullScene == 2 ? 0x01 : 0x11) : 0;
+        if (!want) {
+            if (!draw || graphicsPipeline->writesDepthStencil)
+                t->zcullStale = true;
+        } else if (t->zcullStale) {
+            flushBarriers();
+            dkCmdBufBarrier(cmd, DkBarrier_None, DkInvalidateFlags_Zcull);
+            t->zcullStale = false;
+            ++statZcull[5];
+        }
+        if (want != zcullSet) {
+            const uint32_t word = (4u << 29) | (uint32_t(want) << 16) | (0u << 13) | 0x65Au;
+            dkCmdBufReplayCmds(cmd, &word, 1);
+            zcullSet = want;
+            ++statZcull[4];
         }
     }
 
@@ -2330,6 +2398,7 @@ namespace plume {
             }
             t->depthUnresolved = false;
             t->depthPending = false;
+            t->zcullStale = true;  // tasm-nx (2026-12-23): cleared here whatever Zcull was
         } else {
             dkCmdBufClearColorFloat(cmd, 0, DkColorMask_RGBA, 0.0f, 0.0f, 0.0f, 0.0f);
         }
