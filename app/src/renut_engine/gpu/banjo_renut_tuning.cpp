@@ -807,11 +807,12 @@ REXCVAR_DEFINE_BOOL(banjo_deko3d_barrier_lean, true, "Banjo/Enhancements",
 REXCVAR_DEFINE_BOOL(banjo_deko3d_zcull, true, "Banjo/Enhancements",
                     "deko3d renderer (2026-10-18): hierarchical depth culling (Zcull) on the queue: tiles a draw cannot "
                     "pass the depth test in are skipped before shading. Same pixels");
-REXCVAR_DEFINE_INT32(tasm_deko3d_zcull_scene, 0, "Tasm/Enhancements",
+REXCVAR_DEFINE_INT32(tasm_deko3d_zcull_scene, 1, "Tasm/Enhancements",
                      "deko3d renderer (tasm-nx, 2026-12-23): Zcull for the scene's depth target only, off for the shadow "
                      "maps (square depth targets), for draws with a depth bias and for shaders that write depth: with "
                      "banjo_deko3d_zcull (Zcull for everything) this game's building shadows flickered on the console. 0: "
-                     "banjo_deko3d_zcull decides; 1: on; 2: on without its stencil test. In-run A/B 261. Read at start")
+                     "banjo_deko3d_zcull decides; 1: on (the default since v1.1.0: 0.4 ms of GPU a frame less on the console, no "
+                     "flicker); 2: on without its stencil test. In-run A/B 261. Read at start")
     .range(0, 2)
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_deko3d_msaa_positions, true, "Banjo/Enhancements",

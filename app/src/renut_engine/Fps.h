@@ -7,12 +7,15 @@ REXCVAR_DECLARE(bool, banjo_show_fps);  // profiler.cpp  // renut_engine/FPS.cpp
 #include <rex/ui/keybinds.h>
 #include "imgui.h"
 #include "renut_engine/overlays/app_imgui.h"  // renut-ultimate (port 66)
+#include <atomic>
 #include <chrono>
 #include <cfloat>
 #include <cstdio>
 #include <memory>
 #include <vector>
 #include <string>
+
+extern std::atomic<float> g_renut_lsfg_shown_fps;  // katamari_keys.cpp, set by lsfg_present.cpp
 
 inline double cpuMS;
 inline double gpuMS;
@@ -83,7 +86,7 @@ public:
         // deadpool-nx (2026-11-19, v1.0.0): no window when there is nothing to show in it (no counter yet, no host or
         // generated rate): an empty dark box in the corner otherwise.
         float hostFps = static_cast<float>(rex::cvar::Query<double>("present_host_fps"));
-        float generatedFps = static_cast<float>(rex::cvar::Query<double>("present_fsr3_generated_fps"));
+        float generatedFps = g_renut_lsfg_shown_fps.load(std::memory_order_relaxed);  // tasm-nx (2026-12-24)
         if (REXCVAR_GET(deadpool_fps_overlay_skip_empty) && fpsManager->counters.empty() && hostFps <= 0.5f &&
             generatedFps <= 0.5f)
             return;

@@ -103,6 +103,7 @@ inline std::atomic<bool> g_renut_game_menu_open{false};
 }
 static int BlurFrameCapNow() { return 0; }
 inline std::atomic<int> g_renut_lsfg_hold_fps{0};
+inline std::atomic<float> g_renut_lsfg_shown_fps{0.0f};
 #else
 namespace blur {
 extern std::atomic<bool> g_renut_game_menu_open;  // game_menu.cpp: Renut's menu open (LSFG pauses)
@@ -111,6 +112,7 @@ extern std::atomic<bool> g_renut_game_menu_open;  // game_menu.cpp: Renut's menu
 int BlurFrameCapNow();
 // Port 742 (katamari_keys.cpp renutFrameLimit): the rate LSFG's 25 x2 / 20 x2 hold the game to, 0: none.
 extern std::atomic<int> g_renut_lsfg_hold_fps;
+extern std::atomic<float> g_renut_lsfg_shown_fps;  // tasm-nx (2026-12-24): for the FPS counter
 #endif
 
 namespace renut::gpu::lsfg_present {
@@ -632,6 +634,18 @@ void PresentWorker() {
         over25 += ms > 25.0;
       }
       (generated ? gens : reals) += 1;
+      // tasm-nx (2026-12-24): the rate for the FPS counter, once a second; a gap of half a second (the menu was open)
+      // starts a new count.
+      static uint64_t rate_start = 0;
+      static uint32_t rate_images = 0;
+      if (!rate_start || !last || t - last > 500000000ull) {
+        rate_start = t;
+        rate_images = 0;
+      } else if (++rate_images, t - rate_start >= 1000000000ull) {
+        g_renut_lsfg_shown_fps.store(float(double(rate_images) * 1e9 / double(t - rate_start)), std::memory_order_relaxed);
+        rate_start = t;
+        rate_images = 0;
+      }
       last = t;
       if (!start)
         start = t;
@@ -743,6 +757,7 @@ void Drain() {
     st.cv.wait(lock, [&] { return st.jobs.empty() && !st.busy[0] && !st.busy[1]; });
     st.active = false;
   }
+  g_renut_lsfg_shown_fps.store(0.0f, std::memory_order_relaxed);  // tasm-nx (2026-12-24): only real frames from here
   dkQueueWaitIdle(st.present_queue);
   if (st.interval_now != 1 && st.swap && st.swap->swapchain) {
     dkSwapchainSetSwapInterval(st.swap->swapchain, 1);

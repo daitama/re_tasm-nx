@@ -432,7 +432,7 @@ endif()
 set(RENUT_GAME_NAME "The Amazing Spider-Man")
 # tasm-nx (2026-12-09, the user): the port's own name and version (NRO, build stamp, start menu); author DnD.
 set(RENUT_PORT_NAME "re_tasm-nx")
-set(RENUT_PORT_VERSION "1.0.0")
+set(RENUT_PORT_VERSION "1.1.0")
 
 # pokersmash-nx (2026-11-25): the number of bulk-copy shards, set here only. tools/localize_native.py reads this line
 # (one app/generated/hot/banjo_hot_bulk_<k>.inc per shard) and each shard k is compiled by src/cpu/banjo_hot_shard_<k>.cpp

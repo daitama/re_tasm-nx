@@ -105,6 +105,9 @@ int BlurFrameCapNow() {
 // Port 742 (blacklight_reswitch; renut_lsfg_low_latency): the rate LSFG holds the game to (30, 25 or 20; 0: none), from
 // lsfg_present.cpp at each frame it shows. A port with a limiter of its own takes this and the line that reads it.
 std::atomic<int> g_renut_lsfg_hold_fps{0};
+// tasm-nx (2026-12-24): the images a second LSFG's present thread shows, real and generated (0: LSFG not presenting), for
+// the FPS counter (Fps.h); it read present_fsr3_generated_fps, which nothing sets, so the counter showed the real rate only.
+std::atomic<float> g_renut_lsfg_shown_fps{0.0f};
 
 void renutFrameLimit() {
   using clock = std::chrono::steady_clock;
