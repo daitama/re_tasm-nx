@@ -146,6 +146,9 @@ std::vector<std::string> CacheDirectories(bool performance) {
     shared.pop_back();
   if (!shared.empty())
     dirs.push_back(shared + "/Cache/Deko3D" + mode);  // port 733: the Switch's (deko3d) shaders, beside Drako3D's
+  // tasm-nx (2026-12-24, the user's console test: the shared folder's lsfg copied as it is beside the NRO was not read):
+  // the port's own folder in either layout.
+  dirs.push_back(PortFolder() + "/lsfg/Cache/Deko3D" + mode);
   dirs.push_back(PortFolder() + "/lsfg/Cache" + mode);
   return dirs;
 }
@@ -711,6 +714,19 @@ void EnsurePresentThread(DkDevice dev) {
 
 }  // namespace
 
+// tasm-nx (2026-12-24, the user: LSFG on "did nothing" and nothing on the screen said why): the generator with the light
+// (1) and the full network (0) would not start, for the menu's line (MenuStatus).
+static std::atomic<bool> g_generator_failed[2]{};
+
+int MenuStatus(bool performance) {
+  for (const std::string &dir : CacheDirectories(performance)) {
+    struct stat st;
+    if (stat((dir + "/" + std::string(::lsfg::cache::manifest_name)).c_str(), &st) == 0)
+      return g_generator_failed[performance ? 1 : 0].load(std::memory_order_relaxed) ? 2 : 0;
+  }
+  return 1;
+}
+
 uint32_t Planned(bool, uint32_t swap_images) {
   const int mode = REXCVAR_GET(renut_lsfg_mode);
   static bool logged = false;
@@ -725,8 +741,11 @@ uint32_t Planned(bool, uint32_t swap_images) {
   // pgr4-nx (2026-12-11, the user: "Make framegen apply when its turnes on in the settings it will be off by default and
   // when framerate cap is set to 40fps or above so both conditions must be met"): the frame cap 40 frames a second or
   // more, or none ("Off": up to the display's 60). "Game" is the game's own 30: no frame generation.
+  // tasm-nx (2026-12-24, the user: "Ya, perbaiki"): the usual 30 cap no longer turns it off. Since port 750 LSFG holds the
+  // game at 30, 25 or 20 with the same limiter (renutFrameLimit takes the lower of the two), so a 30 cap changes nothing
+  // while it runs, and stays for when it does not. Only a cap under its lowest rate does.
   const int cap = BlurFrameCapNow();
-  if (cap > 0 && cap < 40) {
+  if (cap > 0 && cap < 20) {
     g_renut_lsfg_hold_fps.store(0, std::memory_order_relaxed);  // port 742
     return 0;
   }
@@ -823,8 +842,10 @@ void SubmitFrame(plume::Deko3DSwapChain *swap, const DkImage &real) {
   if (!st.gen && st.failed_key != key) {
     try {
       st.gen = std::make_unique<FrameGen>(dev, gw, gh, flow, perf, gens_wanted);
+      g_generator_failed[perf ? 1 : 0].store(false, std::memory_order_relaxed);
     } catch (const std::exception &e) {
       st.failed_key = key;
+      g_generator_failed[perf ? 1 : 0].store(true, std::memory_order_relaxed);
       REXLOG_WARN("[lsfg] unavailable: {} (real frames only)", e.what());
     }
   }

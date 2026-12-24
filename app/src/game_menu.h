@@ -141,6 +141,10 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   // in-game panel's Settings tab is 0 and 2 together (with_ui).
   std::vector<Entry> PageEntries(int page, bool with_ui);
   bool Shown(const Setting& s);
+  // tasm-nx (2026-12-24): why a chosen row's setting does nothing now (LSFG without its shader cache), over its help; else
+  // null. The card is looked at once per opening of the menu.
+  const char* RowNote(const Setting& s);
+  int lsfg_status_[2] = {-1, -1};
   Setting* Row(const std::string& key);
   std::string RowRaw(Setting& s, bool docked);
   void SetRowRaw(Setting& s, bool docked, const std::string& raw);

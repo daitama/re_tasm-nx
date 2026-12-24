@@ -36,6 +36,11 @@
 #include "tasm_mode_profile.h"  // tasm-nx (2026-12-14): the handheld and docked profiles
 
 float RenutShownFps();  // renut_engine/FPS.cpp: the frames the player sees a second
+#if REX_PLATFORM_SWITCH
+namespace renut::gpu::lsfg_present {
+int MenuStatus(bool performance);  // tasm-nx (2026-12-24): renut_engine/gpu/backend/lsfg_present.h (which takes deko3d)
+}
+#endif
 namespace renut::gpu {
 bool ConsoleDocked();
 uint32_t InternalHeightsWord();
@@ -447,7 +452,7 @@ enum MenuText2 {
   M_PRESET, M_P_DEFAULT, M_P_XBOX, M_P_CUSTOM, H_PRESET, M_RESOLUTION, M_DYNAMIC, M_STATIC, H_RESOLUTION, M_LOWEST,
   H_LOWEST, M_HIGHEST, H_HIGHEST, M_STATICRES, H_STATICRES, M_HEAD_RES, M_HEAD_IMAGE, M_HEAD_CITY, M_HEAD_BOTH,
   M_HEAD_MAPPING, M_HEAD_UI, M_BOTTOM, M_RIGHT, M_LEFT, M_TOP, M_BTNLAYOUT, M_BTN_NINTENDO, M_BTN_XBOX, H_BTNLAYOUT,
-  H_SSAO_NEXT, M2_COUNT
+  H_SSAO_NEXT, H_LSFG_NOCACHE, H_LSFG_FAILED, M2_COUNT
 };
 const char* const kMenuText2[5][M2_COUNT] = {
     {"Preset", "Default", "Xbox 360", "Custom",
@@ -466,7 +471,11 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Button layout", "Nintendo", "Xbox",
      "Nintendo: Switch button pictures, and A selects and B goes back in menus. Xbox: the game's own Xbox 360 button "
      "pictures, and the bottom button selects as on the Xbox. In both, the bottom button jumps. Takes effect at the next start.",
-     "Soft shade in corners and between buildings. Off: a flatter image and less GPU time. Takes effect at the next start."},
+     "Soft shade in corners and between buildings. Off: a flatter image and less GPU time. Takes effect at the next start.",
+     "LSFG is not running: no shader cache for this quality on the SD card. It belongs in config/lsfg/Cache/Deko3D (made "
+     "from your own Lossless.dll).",
+     "LSFG could not start, so only real frames are shown. Make its shader cache again from your own Lossless.dll; the "
+     "reason is in the log."},
     {"Préréglage", "Par défaut", "Xbox 360", "Personnalisé",
      "Par défaut : les réglages de ce portage pour un 30 i/s stable. Xbox 360 : le rendu de la console (720p, tous les "
      "effets), plus lent ici. Modifier une ligne ci-dessous passe en Personnalisé, conservé si vous changez de préréglage.",
@@ -486,7 +495,11 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Nintendo : images des boutons Switch ; A valide et B revient dans les menus. Xbox : les images Xbox 360 du jeu ; "
      "le bouton du bas valide comme sur Xbox. Dans les deux cas, le bouton du bas saute. Pris en compte au prochain démarrage.",
      "Ombre douce dans les coins et entre les immeubles. Désactivé : image plus plate, moins de temps GPU. Pris en compte "
-     "au prochain démarrage."},
+     "au prochain démarrage.",
+     "LSFG ne tourne pas : aucun cache de shaders pour cette qualité sur la carte SD. Sa place est dans "
+     "config/lsfg/Cache/Deko3D (créé à partir de votre propre Lossless.dll).",
+     "LSFG n'a pas pu démarrer : images réelles uniquement. Recréez son cache de shaders à partir de votre propre "
+     "Lossless.dll ; la raison est dans le journal."},
     {"Voreinstellung", "Standard", "Xbox 360", "Eigene",
      "Standard: die Einstellungen dieser Portierung für stabile 30 fps. Xbox 360: das Bild der Konsole (720p, alle "
      "Effekte), hier langsamer. Eine Änderung unten macht daraus Eigene; sie bleiben erhalten, wenn du eine andere "
@@ -504,7 +517,11 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Tastenlayout", "Nintendo", "Xbox",
      "Nintendo: Switch-Tastenbilder; A wählt und B geht in Menüs zurück. Xbox: die Xbox-360-Tastenbilder des Spiels; "
      "die untere Taste wählt wie auf der Xbox. In beiden springt die untere Taste. Gilt ab dem nächsten Start.",
-     "Weicher Schatten in Ecken und zwischen Gebäuden. Aus: flacheres Bild, weniger GPU-Zeit. Gilt ab dem nächsten Start."},
+     "Weicher Schatten in Ecken und zwischen Gebäuden. Aus: flacheres Bild, weniger GPU-Zeit. Gilt ab dem nächsten Start.",
+     "LSFG läuft nicht: kein Shader-Cache für diese Qualität auf der SD-Karte. Er gehört nach config/lsfg/Cache/Deko3D "
+     "(aus deiner eigenen Lossless.dll erstellt).",
+     "LSFG konnte nicht starten: nur echte Bilder. Erstelle den Shader-Cache neu aus deiner eigenen Lossless.dll; der Grund "
+     "steht im Protokoll."},
     {"Preimpostazione", "Predefinito", "Xbox 360", "Personalizzato",
      "Predefinito: le impostazioni di questo port per 30 fps stabili. Xbox 360: l'aspetto della console (720p, tutti gli "
      "effetti), qui più lento. Cambiare una riga qui sotto passa a Personalizzato, che resta salvato se scegli un'altra "
@@ -522,7 +539,11 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Layout dei pulsanti", "Nintendo", "Xbox",
      "Nintendo: immagini dei pulsanti Switch; A seleziona e B torna indietro nei menu. Xbox: le immagini Xbox 360 del "
      "gioco; il pulsante in basso seleziona come su Xbox. In entrambi il pulsante in basso salta. Vale dal prossimo avvio.",
-     "Ombra morbida negli angoli e tra gli edifici. Off: immagine più piatta, meno tempo GPU. Vale dal prossimo avvio."},
+     "Ombra morbida negli angoli e tra gli edifici. Off: immagine più piatta, meno tempo GPU. Vale dal prossimo avvio.",
+     "LSFG non è in funzione: nessuna cache degli shader per questa qualità sulla scheda SD. Va in config/lsfg/Cache/Deko3D "
+     "(creata dal tuo Lossless.dll).",
+     "LSFG non è riuscito ad avviarsi: solo fotogrammi reali. Ricrea la cache degli shader dal tuo Lossless.dll; il motivo è "
+     "nel registro."},
     {"Preajuste", "Predeterminado", "Xbox 360", "Personalizado",
      "Predeterminado: los ajustes de este port para 30 fps estables. Xbox 360: el aspecto de la consola (720p, todos los "
      "efectos), aquí más lento. Cambiar una fila de abajo pasa a Personalizado, que se guarda si eliges otro preajuste.",
@@ -539,7 +560,11 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Disposición de botones", "Nintendo", "Xbox",
      "Nintendo: imágenes de botones de Switch; A selecciona y B vuelve en los menús. Xbox: las imágenes de Xbox 360 del "
      "juego; el botón inferior selecciona como en Xbox. En ambos, el botón inferior salta. Se aplica en el próximo inicio.",
-     "Sombra suave en esquinas y entre edificios. No: imagen más plana, menos tiempo de GPU. Se aplica en el próximo inicio."},
+     "Sombra suave en esquinas y entre edificios. No: imagen más plana, menos tiempo de GPU. Se aplica en el próximo inicio.",
+     "LSFG no está en marcha: no hay caché de shaders para esta calidad en la tarjeta SD. Va en config/lsfg/Cache/Deko3D "
+     "(creada con tu propio Lossless.dll).",
+     "LSFG no pudo iniciarse: solo fotogramas reales. Vuelve a crear su caché de shaders con tu propio Lossless.dll; el "
+     "motivo está en el registro."},
 };
 const char* M2(int id) { return kMenuText2[g_lang >= 0 && g_lang < 5 ? g_lang : 0][id]; }
 
@@ -1138,6 +1163,7 @@ void GameMenuDialog::Open() {
   // tasm-nx (2026-12-14): board E's full-screen layout from the start menu (no game yet).
   full_ = !(runtime_ && runtime_());
   ach_cache_read_ = false;  // the cache again (the game may have written it since)
+  lsfg_status_[0] = lsfg_status_[1] = -1;
   rex::ui::SetGameInputBlocked(true);
   state_ = State::kOpening;
   g_renut_game_menu_open.store(true, std::memory_order_relaxed);
@@ -1311,6 +1337,27 @@ int GameMenuDialog::PresetOf(bool docked) {
     xbox = xbox && rex::string::compare_case(raw.c_str(), p.xbox) == 0;
   }
   return def ? 0 : xbox ? 1 : 2;
+}
+
+const char* GameMenuDialog::RowNote(const Setting& s) {
+#if REX_PLATFORM_SWITCH
+  if (s.key != "renut_lsfg_mode" && s.key != "renut_lsfg_performance")
+    return nullptr;
+  const std::string mode = rex::cvar::GetFlagByName("renut_lsfg_mode");
+  if (mode.empty() || mode == "0")
+    return nullptr;
+  const bool performance = rex::cvar::GetFlagByName("renut_lsfg_performance") == "true";
+  int& status = lsfg_status_[performance ? 1 : 0];
+  if (status < 0) {
+    status = renut::gpu::lsfg_present::MenuStatus(performance);
+    REXLOG_INFO("game menu: LSFG {} network: {}", performance ? "light" : "full",
+                status == 0 ? "shader cache found" : status == 1 ? "no shader cache on the card" : "would not start");
+  }
+  return status == 1 ? M2(H_LSFG_NOCACHE) : status == 2 ? M2(H_LSFG_FAILED) : nullptr;
+#else
+  (void)s;
+  return nullptr;
+#endif
 }
 
 void GameMenuDialog::RefreshPreset() {
@@ -2711,6 +2758,11 @@ void GameMenuDialog::DrawFull(ImGuiIO& io) {
         dl->AddText(font, ps, {hx, hy}, accent == white ? kMuted : Col(0xff, 0xd3, 0x7a), pt, nullptr, hw);
         hy += font->CalcTextSizeA(ps, FLT_MAX, hw, pt).y + 10.0f * s;
       }
+      if (const char* note = RowNote(x)) {  // tasm-nx (2026-12-24): why it does nothing now
+        const float ns = 14.0f * s;
+        dl->AddText(small, ns, {hx, hy}, Col(0xff, 0xd3, 0x7a), note, nullptr, hw);
+        hy += small->CalcTextSizeA(ns, FLT_MAX, hw, note).y + 14.0f * s;
+      }
       if (!x.help.empty()) {
         const float bs = 14.0f * s;
         dl->AddText(small, bs, {hx, hy}, kSoft, x.help.c_str(), nullptr, hw);
@@ -3140,8 +3192,9 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
       const ImVec2 ha = at(14, 576), hb = at(446, 628);
       dl->AddRectFilled(ha, hb, Col(0, 0, 0, 0.25f), 4.0f * s);
       dl->PushClipRect(ha, hb, true);
-      dl->AddText(small, 12.0f * s, {ha.x + 12.0f * s, ha.y + 8.0f * s}, kSoft, x.help.c_str(), nullptr,
-                  hb.x - ha.x - 24.0f * s);
+      const char* note = RowNote(x);  // tasm-nx (2026-12-24): in the help's place (the box has three lines)
+      dl->AddText(small, 12.0f * s, {ha.x + 12.0f * s, ha.y + 8.0f * s}, note ? Col(0xff, 0xd3, 0x7a) : kSoft,
+                  note ? note : x.help.c_str(), nullptr, hb.x - ha.x - 24.0f * s);
       dl->PopClipRect();
     }
 

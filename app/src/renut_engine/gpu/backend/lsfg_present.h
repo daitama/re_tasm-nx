@@ -12,6 +12,9 @@ namespace renut::gpu::lsfg_present {
 // Render thread, before a present: 1 when this present goes through frame generation (renut_lsfg_mode on and Renut's
 // menu closed), else 0.
 uint32_t Planned(bool unused, uint32_t swap_images);
+// tasm-nx (2026-12-24): for the game menu, whether LSFG can run with this network: 0 yes (or not tried yet), 1 no shader
+// cache for it on the card, 2 its generator would not start (the reason is in the log). Reads the card: once per opening.
+int MenuStatus(bool performance);
 // The present thread has presented since the last Drain (Renut must not acquire a swap image until Drain).
 bool Active();
 // Render thread, before Renut acquires a swap image itself or rebuilds the swap chain: every job presented, the present
