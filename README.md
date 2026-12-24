@@ -5,6 +5,26 @@
 <p align=center>An unofficial Nintendo Switch port of <b>The Amazing Spider-Man</b> (Xbox 360), made by static recompilation,<br>
 with a native <b>deko3d</b> renderer based on <a href="https://github.com/masterspike52/reNut">reNut</a>: no CPU or GPU emulation.</p>
 
+<p align=center>
+  <b><a href="https://github.com/daitama/re_tasm-nx/releases/latest">Download</a></b> ·
+  <b><a href="https://daitama.github.io/re_tasm-nx-installer/">Web&nbsp;installer</a></b>
+  <br>
+  <a href="#what-it-is">What&nbsp;it&nbsp;is</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#performance">Performance</a> ·
+  <a href="#what-you-need">What&nbsp;you&nbsp;need</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#your-files">Your&nbsp;files</a>
+  <br>
+  <a href="#updating">Updating</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="#known-issues">Known&nbsp;issues</a> ·
+  <a href="#how-it-works">How&nbsp;it&nbsp;works</a> ·
+  <a href="#building-from-source">Building</a> ·
+  <a href="#credits">Credits</a> ·
+  <a href="#license">License</a>
+</p>
+
 <p align=center><a href="https://dnds.carrd.co/"><img src="docs/support.svg" width="480" alt="Support the dev: dnds.carrd.co"></a></p>
 
 > [!IMPORTANT]
@@ -33,6 +53,10 @@ stay sharp.
 - **Graphics profiles:** separate settings for handheld and docked, with Default, Xbox 360 and Custom presets.
 - **Frame rate cap:** 30 fps for a steady pace (the default), or Off for the game's own pace as on the Xbox 360. It can be
   changed while you play, and a small FPS counter can be shown.
+- **Frame generation (LSFG), optional:** a generated frame between each two of the game's own, for smoother motion. It
+  needs shaders made from your own copy of [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/):
+  the web installer makes them from its `Lossless.dll`. Off by default; switch it on in the port menu
+  (v1.0.0 also needs the frame rate cap Off).
 - **Controls:** button mapping, rumble, and Xbox or Nintendo button pictures. Every connected controller plays as
   player 1, so you can switch at any time.
 - **Achievements:** the full list with icons, and a notice when one unlocks.
