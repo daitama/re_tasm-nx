@@ -718,13 +718,19 @@ void EnsurePresentThread(DkDevice dev) {
 // (1) and the full network (0) would not start, for the menu's line (MenuStatus).
 static std::atomic<bool> g_generator_failed[2]{};
 
-int MenuStatus(bool performance) {
+static bool CacheOnCard(bool performance) {
   for (const std::string &dir : CacheDirectories(performance)) {
     struct stat st;
     if (stat((dir + "/" + std::string(::lsfg::cache::manifest_name)).c_str(), &st) == 0)
-      return g_generator_failed[performance ? 1 : 0].load(std::memory_order_relaxed) ? 2 : 0;
+      return true;
   }
-  return 1;
+  return false;
+}
+
+int MenuStatus(bool performance) {
+  if (!CacheOnCard(performance))
+    return 1;
+  return g_generator_failed[performance ? 1 : 0].load(std::memory_order_relaxed) ? 2 : 0;
 }
 
 uint32_t Planned(bool, uint32_t swap_images) {
@@ -734,8 +740,14 @@ uint32_t Planned(bool, uint32_t swap_images) {
     logged = true;
     REXLOG_INFO("[lsfg] mode {}, {} swap images", mode, swap_images);
   }
+  // tasm-nx (2026-12-24): each network's shader cache on the card, looked for when LSFG first wants it and again after the
+  // menu was open (-1: not looked for yet).
+  static int cache_seen[2] = {-1, -1};
   if (mode <= 0 || blur::g_renut_game_menu_open.load(std::memory_order_relaxed)) {
     g_renut_lsfg_hold_fps.store(0, std::memory_order_relaxed);  // port 742
+    for (int &seen : cache_seen)
+      if (seen == 0)
+        seen = -1;
     return 0;
   }
   // pgr4-nx (2026-12-11, the user: "Make framegen apply when its turnes on in the settings it will be off by default and
@@ -756,6 +768,24 @@ uint32_t Planned(bool, uint32_t swap_images) {
     if (!said)
       REXLOG_WARN("[lsfg] off: it needs ssasr_present_uncompressed = true (swap images without hardware compression)");
     said = true;
+    g_renut_lsfg_hold_fps.store(0, std::memory_order_relaxed);
+    return 0;
+  }
+  // tasm-nx (2026-12-24): without its shader cache the usual present, as with LSFG off. Before, every frame still went the
+  // present thread's way (a copy more), and the generator's throw stopped Ryujinx (GCC 16's unwinder reads a register its
+  // translator does not know; the console's CPU never gets there).
+  const bool performance = REXCVAR_GET(renut_lsfg_performance);
+  int &seen = cache_seen[performance ? 1 : 0];
+  if (seen < 0) {
+    seen = CacheOnCard(performance) ? 1 : 0;
+    if (!seen) {
+      std::string looked;
+      for (const std::string &dir : CacheDirectories(performance))
+        looked += (looked.empty() ? "" : ", ") + dir;
+      REXLOG_WARN("[lsfg] off: no shader cache for the {} network (looked in {})", performance ? "light" : "full", looked);
+    }
+  }
+  if (!seen) {
     g_renut_lsfg_hold_fps.store(0, std::memory_order_relaxed);
     return 0;
   }
