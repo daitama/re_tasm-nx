@@ -472,8 +472,8 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Nintendo: Switch button pictures, and A selects and B goes back in menus. Xbox: the game's own Xbox 360 button "
      "pictures, and the bottom button selects as on the Xbox. In both, the bottom button jumps. Takes effect at the next start.",
      "Soft shade in corners and between buildings. Off: a flatter image and less GPU time. Takes effect at the next start.",
-     "LSFG is not running: no shader cache for this quality on the SD card. It belongs in config/lsfg/Cache/Deko3D (made "
-     "from your own Lossless.dll).",
+     "LSFG is not running: no shader cache for this quality on the SD card. Make it with the "
+     "web installer from your own Lossless.dll; it goes in switch/re_tasm-nx/lsfg.",
      "LSFG could not start, so only real frames are shown. Make its shader cache again from your own Lossless.dll; the "
      "reason is in the log."},
     {"Préréglage", "Par défaut", "Xbox 360", "Personnalisé",
@@ -496,8 +496,8 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "le bouton du bas valide comme sur Xbox. Dans les deux cas, le bouton du bas saute. Pris en compte au prochain démarrage.",
      "Ombre douce dans les coins et entre les immeubles. Désactivé : image plus plate, moins de temps GPU. Pris en compte "
      "au prochain démarrage.",
-     "LSFG ne tourne pas : aucun cache de shaders pour cette qualité sur la carte SD. Sa place est dans "
-     "config/lsfg/Cache/Deko3D (créé à partir de votre propre Lossless.dll).",
+     "LSFG ne tourne pas : aucun cache de shaders pour cette qualité sur la carte SD. Créez-le avec "
+     "l'installateur web à partir de votre propre Lossless.dll ; sa place est dans switch/re_tasm-nx/lsfg.",
      "LSFG n'a pas pu démarrer : images réelles uniquement. Recréez son cache de shaders à partir de votre propre "
      "Lossless.dll ; la raison est dans le journal."},
     {"Voreinstellung", "Standard", "Xbox 360", "Eigene",
@@ -518,8 +518,8 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Nintendo: Switch-Tastenbilder; A wählt und B geht in Menüs zurück. Xbox: die Xbox-360-Tastenbilder des Spiels; "
      "die untere Taste wählt wie auf der Xbox. In beiden springt die untere Taste. Gilt ab dem nächsten Start.",
      "Weicher Schatten in Ecken und zwischen Gebäuden. Aus: flacheres Bild, weniger GPU-Zeit. Gilt ab dem nächsten Start.",
-     "LSFG läuft nicht: kein Shader-Cache für diese Qualität auf der SD-Karte. Er gehört nach config/lsfg/Cache/Deko3D "
-     "(aus deiner eigenen Lossless.dll erstellt).",
+     "LSFG läuft nicht: kein Shader-Cache für diese Qualität auf der SD-Karte. Erstelle ihn mit dem "
+     "Web-Installer aus deiner eigenen Lossless.dll; er gehört nach switch/re_tasm-nx/lsfg.",
      "LSFG konnte nicht starten: nur echte Bilder. Erstelle den Shader-Cache neu aus deiner eigenen Lossless.dll; der Grund "
      "steht im Protokoll."},
     {"Preimpostazione", "Predefinito", "Xbox 360", "Personalizzato",
@@ -540,8 +540,8 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Nintendo: immagini dei pulsanti Switch; A seleziona e B torna indietro nei menu. Xbox: le immagini Xbox 360 del "
      "gioco; il pulsante in basso seleziona come su Xbox. In entrambi il pulsante in basso salta. Vale dal prossimo avvio.",
      "Ombra morbida negli angoli e tra gli edifici. Off: immagine più piatta, meno tempo GPU. Vale dal prossimo avvio.",
-     "LSFG non è in funzione: nessuna cache degli shader per questa qualità sulla scheda SD. Va in config/lsfg/Cache/Deko3D "
-     "(creata dal tuo Lossless.dll).",
+     "LSFG non è in funzione: nessuna cache degli shader per questa qualità sulla scheda SD. Creala con "
+     "l'installer web dal tuo Lossless.dll; va in switch/re_tasm-nx/lsfg.",
      "LSFG non è riuscito ad avviarsi: solo fotogrammi reali. Ricrea la cache degli shader dal tuo Lossless.dll; il motivo è "
      "nel registro."},
     {"Preajuste", "Predeterminado", "Xbox 360", "Personalizado",
@@ -561,8 +561,8 @@ const char* const kMenuText2[5][M2_COUNT] = {
      "Nintendo: imágenes de botones de Switch; A selecciona y B vuelve en los menús. Xbox: las imágenes de Xbox 360 del "
      "juego; el botón inferior selecciona como en Xbox. En ambos, el botón inferior salta. Se aplica en el próximo inicio.",
      "Sombra suave en esquinas y entre edificios. No: imagen más plana, menos tiempo de GPU. Se aplica en el próximo inicio.",
-     "LSFG no está en marcha: no hay caché de shaders para esta calidad en la tarjeta SD. Va en config/lsfg/Cache/Deko3D "
-     "(creada con tu propio Lossless.dll).",
+     "LSFG no está en marcha: no hay caché de shaders para esta calidad en la tarjeta SD. Créala con el "
+     "instalador web a partir de tu propio Lossless.dll; va en switch/re_tasm-nx/lsfg.",
      "LSFG no pudo iniciarse: solo fotogramas reales. Vuelve a crear su caché de shaders con tu propio Lossless.dll; el "
      "motivo está en el registro."},
 };
