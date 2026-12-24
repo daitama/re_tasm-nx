@@ -3189,12 +3189,20 @@ void GameMenuDialog::DrawPanel(ImGuiIO& io) {
       dl->PopClipRect();
       // The help.
       const Setting& x = *entries[size_t(chosen_entry)].row;
-      const ImVec2 ha = at(14, 576), hb = at(446, 628);
+      const ImVec2 ha = at(14, 572), hb = at(446, 634);
       dl->AddRectFilled(ha, hb, Col(0, 0, 0, 0.25f), 4.0f * s);
       dl->PushClipRect(ha, hb, true);
-      const char* note = RowNote(x);  // tasm-nx (2026-12-24): in the help's place (the box has three lines)
-      dl->AddText(small, 12.0f * s, {ha.x + 12.0f * s, ha.y + 8.0f * s}, note ? Col(0xff, 0xd3, 0x7a) : kSoft,
-                  note ? note : x.help.c_str(), nullptr, hb.x - ha.x - 24.0f * s);
+      const char* note = RowNote(x);  // tasm-nx (2026-12-24): in the help's place
+      const char* help = note ? note : x.help.c_str();
+      // tasm-nx (2026-12-24): four lines fit; a longer text (the preset's, some translations) smaller, not cut off
+      const float wrap = hb.x - ha.x - 24.0f * s, room = hb.y - ha.y - 10.0f * s;
+      float hs = 12.0f * s, hh = small->CalcTextSizeA(hs, FLT_MAX, wrap, help).y;
+      while (hh > room && hs > 9.5f * s) {
+        hs -= 0.5f * s;
+        hh = small->CalcTextSizeA(hs, FLT_MAX, wrap, help).y;
+      }
+      dl->AddText(small, hs, {ha.x + 12.0f * s, ha.y + std::clamp((hb.y - ha.y - hh) * 0.5f, 5.0f * s, 8.0f * s)},
+                  note ? Col(0xff, 0xd3, 0x7a) : kSoft, help, nullptr, wrap);
       dl->PopClipRect();
     }
 
